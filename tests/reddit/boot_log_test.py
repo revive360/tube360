@@ -8,23 +8,24 @@ import time
 from PIL import Image
 ROOT=Path(__file__).resolve().parents[2]
 base=Path(sys.argv[1]).resolve();base.mkdir(parents=True,exist_ok=True)
-for name in ('normal','missing-fonts','video-fail','sdl-fail','long-path'):
+for name in ('normal','missing-fonts','embedded-fonts','video-fail','sdl-fail','long-path'):
     folder=base/name
     if name=='long-path':folder=folder/('USB external with spaces '+('x'*90))/('folder '+('y'*90))
     assets=folder/'assets';assets.mkdir(parents=True,exist_ok=True)
     for old in assets.glob('boot-*.log'):old.unlink()
     (assets/'settings.txt').write_text('lang=pt\nsound=tv\n')
-    if name!='missing-fonts':
+    if name not in ('missing-fonts','embedded-fonts'):
         for font in (ROOT/'client/assets').glob('inter-*.ttf'):shutil.copy(font,assets)
     (folder/'error.txt').write_text('network')
     shot=folder/'screen.ppm';shot.unlink(missing_ok=True)
     env={k:v for k,v in os.environ.items() if not k.startswith('XT_')}
     env.update(HOME=str(folder),XDG_CACHE_HOME=str(folder/'cache'),SDL_VIDEO_DRIVER='offscreen',SDL_AUDIO_DRIVER='dummy',XT_CAST_DISABLE='1',XT_ASSETS=str(assets),XT_YT_REPLAY=str(folder),XT_SHOT=str(shot),XT_SHOT_MS='1000',XT_KEYS='B' if name.endswith('fail') or name=='missing-fonts' else '')
     if name=='video-fail':env['XT_STARTUP_ERROR']='video'
+    if name=='missing-fonts':env['XT_NO_EMBEDDED_FONTS']='1'  # sem a reserva embutida, o preflight de fontes ainda reprova
     if name=='sdl-fail':env['SDL_AUDIO_DRIVER']='tube360-missing'
     run=subprocess.run([str(ROOT/'client/build/tube360')],cwd=folder,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=15)
     (folder/'stdout.log').write_bytes(run.stdout)
-    expected=0 if name in ('normal','long-path') else 1
+    expected=0 if name in ('normal','long-path','embedded-fonts') else 1
     assert run.returncode==expected,(name,run.returncode,run.stdout[-1500:])
     text=(assets/'boot-app.log').read_text()
     assert 'begin entry' in text and 'info main' in text and 'info storage.paths' in text,text
@@ -35,6 +36,7 @@ for name in ('normal','missing-fonts','video-fail','sdl-fail','long-path'):
             assert end>=0,(name,stage,text[-3000:])
             if stage!='app.exit':assert 0<=text.find(f'begin {stage} ')<end,(name,stage,'unordered checkpoints')
         assert text.count('begin frame.acquire ')==1,'steady-state frames should not write boot checkpoints'
+        if name=='embedded-fonts':assert 'detect fonts.header file=inter-400.ttf valid=0 embedded=1' in text and 'error fonts.header' not in text and 'embedded=1' in text.split('end fonts.read')[1],text
         assert 'desktop recorded responses; no TLS request made' in text,text
     else:
         assert 'error startup.fail' in text,text

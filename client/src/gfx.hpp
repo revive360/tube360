@@ -15,6 +15,7 @@
 #include <vector>
 #include "decoded_video.hpp"
 #include "boot_log.h"
+#include "font_source.hpp"
 #include "video_policy.h"
 #include "board_sim.h"
 #include "display_layout.hpp"
@@ -287,13 +288,11 @@ inline bool loadFonts(Gfx& g, const std::string& dir, const std::vector<FontSpec
     auto& data = files[s.file];
     if (data.empty()) {
       boot_event("begin","fonts.read","file=%s",s.file);
-      FILE* f = std::fopen((dir + s.file).c_str(), "rb");
-      if (!f) { stbtt_PackEnd(&pc); LOG("fonte ausente: %s%s", dir.c_str(), s.file); return false; }
-      std::fseek(f, 0, SEEK_END); long n = std::ftell(f); std::fseek(f, 0, SEEK_SET);
-      if(n<12 || n>16*1024*1024){std::fclose(f);stbtt_PackEnd(&pc);return false;}
-      data.resize((size_t)n); size_t got = std::fread(data.data(), 1, data.size(), f); std::fclose(f);
-      boot_event("end","fonts.read","file=%s bytes=%zu expected=%zu",s.file,got,data.size());
-      if (got != data.size()) {stbtt_PackEnd(&pc);return false;}
+      bool embedded = false;
+      // O TTF ao lado do xex vale primeiro; ausente ou inválido, a cópia embutida no executável.
+      if (!fontsrc::load(dir, s.file, data, &embedded)) { stbtt_PackEnd(&pc); LOG("fonte ausente: %s%s", dir.c_str(), s.file); return false; }
+      boot_event("end","fonts.read","file=%s bytes=%zu expected=%zu embedded=%d",s.file,data.size(),data.size(),embedded);
+      if (embedded) LOG("fonte embutida: %s (ausente ou inválida em %s)", s.file, dir.c_str());
     }
     stbtt_fontinfo info; if(!stbtt_InitFont(&info, data.data(), 0)){stbtt_PackEnd(&pc);return false;}
     int asc, desc, gap; stbtt_GetFontVMetrics(&info, &asc, &desc, &gap);
@@ -349,12 +348,10 @@ inline bool loadArabic(Gfx& g) {
     std::string file=g.fontFiles[fi]; file.replace(0,6,"noto-sans-arabic-");
     auto& data=files[file];
     if (data.empty()) {
-      FILE* f=std::fopen((g.fontDir+file).c_str(),"rb");
-      if (!f) { stbtt_PackEnd(&pc); LOG("Arabic font missing: %s. Copy all inter-*.ttf and noto-sans-arabic-*.ttf beside default.xex and tube360.xex.",file.c_str()); return false; }
-      std::fseek(f,0,SEEK_END); long n=std::ftell(f); std::fseek(f,0,SEEK_SET);
-      if (n<=0 || n>4*1024*1024) { std::fclose(f); stbtt_PackEnd(&pc); return false; }
-      data.resize((size_t)n); size_t got=std::fread(data.data(),1,data.size(),f); std::fclose(f);
-      if (got!=data.size()) { stbtt_PackEnd(&pc); return false; } fileBytes+=data.size();
+      bool embedded=false;
+      if (!fontsrc::load(g.fontDir,file.c_str(),data,&embedded)) { stbtt_PackEnd(&pc); LOG("Arabic font missing: %s. Copy all inter-*.ttf and noto-sans-arabic-*.ttf beside default.xex and tube360.xex.",file.c_str()); return false; }
+      if (embedded) LOG("fonte embutida: %s (ausente ou inválida em %s)", file.c_str(), g.fontDir.c_str());
+      fileBytes+=data.size();
     }
     stbtt_fontinfo info;
     if (!stbtt_InitFont(&info,data.data(),0)) { stbtt_PackEnd(&pc); return false; }
@@ -607,7 +604,7 @@ inline void playerIsland(Gfx& g, float x, float w) {
 }
 
 // Onde Cb e Cr começam no staging. O V4X só copia buffer para imagem em offsets múltiplos de 4 e o YUV chega colado: numa fonte 854x468
-// o Cr cairia no byte 499590 e o vkEndCommandBuffer falharia no primeiro quadro (relatório 35 da 0.3.3, caminho safe).
+// o Cr cairia no byte 499590 e o vkEndCommandBuffer falharia no primeiro quadro (um relatório da 0.3.3, caminho safe).
 struct VideoPlanes { size_t cb, cr, bytes; };
 inline VideoPlanes videoPlanes(int w, int h) {
   size_t y = (size_t)w * h, c = (size_t)((w + 1) / 2) * ((h + 1) / 2);
@@ -673,7 +670,7 @@ inline void makeSwapchain(Gfx& g, int w, int h) {
   si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (g.readback ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0);
   si.preTransform = caps.currentTransform; si.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; si.presentMode = VK_PRESENT_MODE_FIFO_KHR; si.clipped = VK_TRUE;
 #ifdef __XSDK__
-  // O kernel pode mudar o viewport entre a escolha da saída e a abertura do display (relatório 25 da 0.3.3): o V4X então fecha o display,
+  // O kernel pode mudar o viewport entre a escolha da saída e a abertura do display (um relatório da 0.3.3): o V4X então fecha o display,
   // reescolhe a saída e devolve OUT_OF_DATE; superfície e extensão são refeitas uma vez em vez de falhar a partida.
   VkResult created = vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap);
   if (created == VK_ERROR_OUT_OF_DATE_KHR) {

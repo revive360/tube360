@@ -21,6 +21,7 @@ for lang in ('pt','en','es','ar'):
         shot=proofs/(name+'.ppm');shot.unlink(missing_ok=True)
         env={**os.environ,'HOME':str(folder),'XDG_CACHE_HOME':str(folder/'cache'),'SDL_VIDEO_DRIVER':'offscreen','SDL_AUDIO_DRIVER':'dummy','XT_CAST_DISABLE':'1','XT_ASSETS':str(assets),'XT_YT_REPLAY':str(folder),'XT_SHOT':str(shot),'XT_SHOT_MS':'400','XT_KEYS':'B'}
         if case in ('video','launch','timeout'):env['XT_STARTUP_ERROR']=case
+        if case=='fonts':env['XT_NO_EMBEDDED_FONTS']='1'  # sem a reserva embutida, a tela de erro de fontes continua sendo exercitada
         if case=='sdl':env['SDL_AUDIO_DRIVER']='tube360-driver-missing'
         if case=='folder':
             # Uma pasta real sem permissão de escrita, mantendo o idioma legível.
@@ -48,7 +49,7 @@ for lang in ('pt','en','es','ar'):
         print('PASS screenshot',name,flush=True)
 # Prova de espera real: sem XT_KEYS, tela de fontes não fecha por tempo.
 waitdir=base/'wait';waitdir.mkdir(exist_ok=True)
-env={**os.environ,'SDL_VIDEO_DRIVER':'offscreen','SDL_AUDIO_DRIVER':'dummy','XT_ASSETS':str(waitdir),'XT_SHOT':str(proofs/'wait.ppm')}
+env={**os.environ,'SDL_VIDEO_DRIVER':'offscreen','SDL_AUDIO_DRIVER':'dummy','XT_ASSETS':str(waitdir),'XT_SHOT':str(proofs/'wait.ppm'),'XT_NO_EMBEDDED_FONTS':'1'}
 for key in ('XT_KEYS','XT_STARTUP_ERROR','XT_YT_REPLAY'):env.pop(key,None)
 (proofs/'wait.ppm').unlink(missing_ok=True)
 with (proofs/'wait.log').open('w') as log:
