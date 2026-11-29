@@ -21,13 +21,16 @@ parser = argparse.ArgumentParser()
 parser.add_argument('work', type=Path)
 parser.add_argument('media', type=Path)
 parser.add_argument('--fixture', type=Path, default=ROOT / 'client/build/tube360-quality-fixture')
-parser.add_argument('--cases', default='select,small-missing,slow-xbox')
+parser.add_argument('--cases', default='select,small-missing,vertical,slow-xbox')
 parser.add_argument('--seconds', type=int, default=40, help='duração do caso slow-xbox')
 args = parser.parse_args()
 work = args.work.resolve()
 media = args.media.resolve()
 LADDER = ((137, 1080, 30, 1920, '1080.mp4'), (136, 720, 30, 1280, '720.mp4'), (298, 720, 60, 1280, '72060.mp4'),
           (135, 480, 30, 854, '480.mp4'), (134, 360, 30, 640, '360.mp4'))
+# Short vertical como o YouTube lista (UQylIKBqqts, 2026-11-29): height é o lado maior, 480p = 480x854.
+VERTICAL = ((137, 1920, 30, 1080, 'v1080.mp4'), (136, 1280, 30, 720, 'v720.mp4'), (135, 854, 30, 480, 'v480.mp4'),
+            (134, 640, 30, 360, 'v360.mp4'), (133, 426, 30, 240, 'v240.mp4'))
 
 
 def prepare():
@@ -40,14 +43,19 @@ def prepare():
                             '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-b:v', rate, '-maxrate', rate, '-bufsize', rate,
                             '-g', str(fps * 2), '-keyint_min', str(fps * 2), '-sc_threshold', '0', '-x264-params', 'bframes=2', '-an',
                             '-movflags', '+faststart', str(media / name)], check=True)
+    for _, height, fps, width, name in VERTICAL:
+        if not (media / name).exists():
+            subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc2=size={width}x{height}:rate={fps}', '-t', '80',
+                            '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-g', str(fps * 2), '-an', '-movflags', '+faststart',
+                            str(media / name)], check=True)
     if not (media / 'audio.m4a').exists():
         subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=1000:sample_rate=44100', '-t', '80', '-c:a', 'aac',
                         '-b:a', '128k', '-movflags', '+faststart', str(media / 'audio.m4a')], check=True)
 
 
-def formats(heights):
+def formats(heights, ladder=LADDER):
     out = []
-    for itag, height, fps, width, name in LADDER:
+    for itag, height, fps, width, name in ladder:
         if height in heights:
             out.append(dict(itag=itag, height=height, width=width, fps=fps, bitrate=int((media / name).stat().st_size * 8 / 80),
                             mimeType='video/mp4; codecs="avc1.640028"', url=f'https://fixture.googlevideo.com/{name}'))
@@ -55,7 +63,7 @@ def formats(heights):
     return out
 
 
-def run(name, settings, heights, ms, extra=None, metrics=False):
+def run(name, settings, heights, ms, extra=None, metrics=False, ladder=LADDER):
     """Uma sessão do app numa pasta própria. Devolve o log inteiro."""
     case = work / name
     shutil.rmtree(case, ignore_errors=True)
@@ -67,7 +75,7 @@ def run(name, settings, heights, ms, extra=None, metrics=False):
     (assets / 'settings.txt').write_text('lang=pt\nsound=tv\n' + settings)
     if metrics:
         (assets / 'video-metrics.txt').write_text('1\n')
-    fmts = formats(heights)
+    fmts = formats(heights, ladder)
     for fmt in fmts:
         target = fixtures / fmt['url'].rsplit('/', 1)[1]
         if not target.exists():
@@ -132,6 +140,18 @@ if 'small-missing' in cases:
     assert source(log) in (1080, 720), source(log)
     assert 'sem fonte ate 480p' in log, log[-3000:]
     print(f'PASS small-missing: sem fonte <= 480p toca {source(log)}p em vez de falhar', flush=True)
+
+if 'vertical' in cases:
+    # Short 9:16: "480p" é o lado menor (480x854). Em HD o Automático abre 480x854 (o cliente não aceita altura > 1080);
+    # em SD o teto de 480p não pode derrubar o Short para 240x426 só porque a altura dele é 854.
+    heights = (1920, 1280, 854, 640, 426)
+    log = run('vertical-hd', 'output_height=720\n', heights, 6000, ladder=VERTICAL)
+    hd = re.search(r'qualidade: selecao auto fixa=0 fonte=(\d+)p itag=(\d+)', log)
+    log = run('vertical-sd', 'output_height=480\n', heights, 6000, ladder=VERTICAL)
+    sd = re.search(r'qualidade: selecao auto fixa=0 fonte=(\d+)p itag=(\d+)', log)
+    print(f'vertical: HD itag {hd[2]} ({hd[1]} de altura), SD itag {sd[2]} ({sd[1]} de altura)', flush=True)
+    assert hd[2] == '135' and sd[2] == '135', ('Short 480x854 deveria abrir em HD e em SD', hd[2], sd[2])
+    print('PASS vertical: Short abre 480x854 (480p) em HD e em SD', flush=True)
 
 if 'slow-xbox' in cases:
     # Console lento (rede ~3 Mbit/s, decodificação 44/19/8 ms por quadro em 1080/720/480) numa saída SD. A fonte nunca sobe

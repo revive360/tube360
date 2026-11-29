@@ -79,14 +79,21 @@ inline void Player::decodeOriginal() {
     youtube = std::make_unique<yt::Client>(*transport, cacheBase);
   }
   const int sourceLimit = playback::sourceCeiling(quality, videoMode, outputHeight);
+  // O teto da saída SD corta a escada pedida com o teto normal: um pedido só, e vídeo sem fonte até o teto toca a escada inteira.
+  auto capSource = [&]() {
+    if (sourceLimit >= quality || media.status != "OK" || media.muxed || media.videoLadder.empty()) return;
+    auto& ladder = media.videoLadder;
+    auto first = std::find_if(ladder.begin(), ladder.end(), [&](const yt::Format& f) { return playback::withinCeiling(f.width, f.height, sourceLimit); });
+    if (first == ladder.end()) { LOG("qualidade: saida %dp sem fonte ate %dp neste video; teto %dp", outputHeight.load(), sourceLimit, quality); return; }
+    ladder.erase(ladder.begin(), first);
+    media.video = ladder.front();
+    media.lowerVideo.assign(ladder.begin() + 1, ladder.end());
+    media.fallbackVideo = media.lowerVideo.empty() ? yt::Format{} : media.lowerVideo.front();
+  };
   if (media.id != id || sourceLimit != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || SDL_GetTicks() >= validUntil) {
     youtube->setLanguage(requestLanguage);
-    media = youtube->player(id, sourceLimit, nullptr,videoMode,audioSelection,memberResponse());
-    // Vídeo sem nenhuma fonte AVC até o teto da saída SD: vale o teto normal, melhor um 720p reduzido que erro.
-    if (sourceLimit < quality && media.status == "OK" && media.hls.empty() && media.video.url.empty() && !stop) {
-      LOG("qualidade: saida %dp sem fonte ate %dp neste video; teto %dp", outputHeight.load(), sourceLimit, quality);
-      media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
-    }
+    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
+    capSource();
     validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
     cachedQuality = sourceLimit;
     cachedVideoMode=videoMode; cachedAudio=audioSelection;
@@ -99,7 +106,8 @@ inline void Player::decodeOriginal() {
     transport = yt::https(&stop);
     youtube = std::make_unique<yt::Client>(*transport, cacheBase);
     youtube->setLanguage(requestLanguage);
-    media = youtube->player(id, sourceLimit, nullptr,videoMode,audioSelection,memberResponse());
+    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
+    capSource();
     validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
   }
   if (stop) return;

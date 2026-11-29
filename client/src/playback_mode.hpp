@@ -15,6 +15,10 @@ inline int rate(int mode) { return mode == DETAIL || manual(mode) ? 30 : 60; }
 constexpr int sourceCeiling(int quality,int mode,int outputHeight) {
   return mode==AUTO && outputHeight>0 && outputHeight<=576 ? std::min(quality,480) : quality;
 }
+// Fonte dentro do teto pelo lado menor: o Short 480x854 é 480p como o 854x480. Pela altura o Short caía para 240x426 na saída SD.
+constexpr bool withinCeiling(int width,int height,int ceiling) {
+  return (width>0 && height>0 ? std::min(width,height) : height)<=ceiling;
+}
 inline const char* modeName(int mode){static const char* names[]={"auto","720p60","1080p30","480p","360p","240p","144p"};return mode>=0 && mode<COUNT?names[mode]:names[AUTO];}
 inline int modeFromName(const char* name){for(int i=0;i<COUNT;++i)if(!std::strcmp(name,modeName(i)))return i;return AUTO;}
 inline unsigned offeredMode(int height,double fps,int width=0){

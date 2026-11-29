@@ -13,6 +13,9 @@ int main() {
   static_assert(sourceCeiling(720, AUTO, 720) == 720);
   static_assert(sourceCeiling(720, AUTO, 1080) == 720);
   static_assert(sourceCeiling(720, AUTO, 0) == 720);
+  // O lado menor decide: Short 480x854 cabe em 480p, 720x1280 não; 4:3 640x480 cabe, 960x720 não; largura desconhecida usa a altura.
+  static_assert(withinCeiling(480, 854, 480) && !withinCeiling(720, 1280, 480));
+  static_assert(withinCeiling(640, 480, 480) && !withinCeiling(960, 720, 480) && withinCeiling(0, 480, 480) && !withinCeiling(0, 854, 480));
   // Perfis e alturas escolhidos pela pessoa não são limitados pela saída.
   for (int mode : {FAST, DETAIL, FIXED480, FIXED360, FIXED240, FIXED144})
     if (sourceCeiling(720, mode, 480) != 720) { std::printf("FAIL modo %s foi limitado\n", modeName(mode)); return 1; }
