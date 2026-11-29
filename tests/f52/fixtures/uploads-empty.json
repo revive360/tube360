@@ -1,0 +1,15 @@
+{
+ "contents": {
+  "tvBrowseRenderer": {
+   "content": {
+    "tvSurfaceContentRenderer": {
+     "content": {
+      "gridRenderer": {
+       "items": []
+      }
+     }
+    }
+   }
+  }
+ }
+}

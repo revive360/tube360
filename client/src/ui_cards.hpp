@@ -394,7 +394,7 @@ static void navCard(NavDraw& d, const NavMetrics& m, const NavItem& item, bool s
     return;
   }
   if (item.image.empty()) {
-    K k = item.type == "history" ? K::History : item.type == "later" ? K::WatchLater : item.type == "mixes" ? K::Mixes : K::Playlists;
+    K k = item.type == "history" ? K::History : item.type == "later" ? K::WatchLater : item.type == "mixes" ? K::Mixes : item.type == "uploads" ? K::YourVideos : K::Playlists;
     if (y+h/2-12+g.fonts[ui::F_H2].lineH <= 646) gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, tr(k), art - 32), x + 16, y + h / 2 - 12, ui::MUTED);
   }
   float ty = y + artH + 16, textW=shorts ? m.shortW : cw;

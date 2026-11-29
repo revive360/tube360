@@ -284,7 +284,7 @@ inline void Navigation::drawEmpty(NavDraw& d, float top) {
   auto& g = d.g; auto& p = d.p;
   bool home = p.musicHome(), channel = p.kind == "channel";
   if ((home ? p.items.empty() : p.rows.empty()) && !p.loading && !p.more) {
-    std::string msg = !p.error.empty() ? p.error : d.tr(channel && p.tab == "live" ? K::NoLive : K::Empty);
+    std::string msg = !p.error.empty() ? p.error : d.tr(channel && p.tab == "live" ? K::NoLive : p.kind == "uploads" ? K::NoUploads : K::Empty);
     float y = top + 42;
     for (const auto& line : gfx::wrap(g, ui::F_H2, msg, ui::W-200, 3)) { gfx::textBox(g, ui::F_H2, line, 136, y, ui::W-200, ui::MUTED); y += 34; }
   }

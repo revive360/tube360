@@ -265,6 +265,8 @@ inline const char* arabic(Key key) {
     case Key::QuickPicks: return "اختيارات سريعة";
     case Key::Charts: return "الأكثر رواجًا";
     case Key::Mixes: return "مزيج";
+    case Key::YourVideos: return "مقاطع الفيديو الخاصة بك";
+    case Key::NoUploads: return "لا توجد مقاطع محمّلة بعد. تظهر هنا مقاطع الفيديو التي تحمّلها إلى قناتك، بما فيها الخاصة وغير المدرجة.";
     case Key::Songs: return "الأغاني";
     case Key::Albums: return "الألبومات";
     case Key::Artists: return "الفنانون";

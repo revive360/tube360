@@ -6,7 +6,7 @@ static std::string feedFixture() {
   return {std::istreambuf_iterator<char>(file),{}};
 }
 struct FeedMock : yt::Transport {
-  std::string body=feedFixture(), nextBody, expectedBrowse;
+  std::string body=feedFixture(), nextBody, expectedBrowse, cursor="F52_NEXT";
   bool account=false;
   int posts=0, continuations=0;
   yt::Response request(const std::string& url,const std::string& body={},bool=false) override { return send({url,body}); }
@@ -22,7 +22,7 @@ struct FeedMock : yt::Transport {
     require(bearer==account,"public feed anonymous, account feed uses fictional Bearer");
     ++posts;
     if (!str(data,"continuation").empty()) {
-      require(str(data,"continuation")=="F52_NEXT" && !nextBody.empty(),"continuation cursor belongs to feed");
+      require(str(data,"continuation")==cursor && !nextBody.empty(),"continuation cursor belongs to feed");
       ++continuations; return {200,nextBody};
     }
     auto browse=str(data,"browseId");
@@ -39,6 +39,74 @@ static Feed parseNativeFeed(const yt::AccountReply& reply) {
   require(reply.ok(),"native account feed succeeds");
   Feed feed; parseFeed(std::vector<uint8_t>(reply.body.begin(),reply.body.end()),feed);
   require(feed.error==K::None,"native feed wire parses"); return feed;
+}
+static std::string uploadsFixture(const char* name) {
+  std::ifstream file(std::filesystem::path(__FILE__).parent_path()/"fixtures"/name);
+  require(bool(file),"uploads fixture exists");
+  return {std::istreambuf_iterator<char>(file),{}};
+}
+// "Seus vídeos" (#6): browse `FEmy_videos` do cliente de TV com o Bearer da conta. Tudo inventado (canal, títulos, ids f83upl…);
+// só a estrutura é a que projetos abertos leem da resposta real: tvBrowseRenderer > gridRenderer > tileRenderer + nextContinuationData.
+static void uploadsContract(const std::string& dir) {
+  const std::string path=dir+"uploads-token.json"; seedFeedAccount(path);
+  require(yt::ConsoleAccount::supports("/api/nav?kind=uploads") && !yt::ConsoleAccount::supports("/api/feed?kind=uploads") && !yt::ConsoleAccount::supports("/api/nav/play?kind=uploads"),
+          "uploads is a native account listing, not a feed or a play queue");
+  {  // conta fechada: nada de rede
+    FeedMock none; none.account=true; yt::ConsoleAccount account(none,dir+"uploads-no-such-token.json");
+    require(account.request("/api/nav?kind=uploads",1000,10).error=="signed_out" && none.posts==0,"uploads needs the account and sends nothing without it");
+  }
+  FeedMock net; net.account=true; net.expectedBrowse="FEmy_videos"; net.cursor="F83_NEXT";
+  net.body=uploadsFixture("uploads.json"); net.nextBody=uploadsFixture("uploads-next.json");
+  yt::ConsoleAccount account(net,path);
+  auto reply=account.request("/api/nav?kind=uploads&lang=en",1000,10);
+  NavPage page; page.kind="uploads";
+  require(reply.ok() && Navigation::parse(reply.body,page),"uploads listing parses in the real navigation");
+  require(net.posts==2 && net.continuations==1,"the short first page is filled from the continuation (browse FEmy_videos + one cursor)");
+  require(!page.more && page.items.size()==5,"4 videos + 1 Short; the channel tile is dropped and the repeated video is skipped");
+  const char* ids[]={"f83upl00001","f83upl00002","f83upl00003","f83upl00004","f83upl00005"};
+  for (size_t i=0;i<5;++i) require(page.items[i].type=="video" && page.items[i].id==ids[i],"uploads keep the channel's order and only videos");
+  require(page.items[0].title=="Ensaio da banda no quintal, take 3" && page.items[0].channel=="Estúdio Quintal" && page.items[0].duration==754,"title, channel and 12:34 -> 754 s");
+  require(page.items[2].duration==3730 && page.items[1].duration==485,"1:02:10 -> 3730 s");
+  require(page.items[4].shortForm && !page.items[3].shortForm,"the Short overlay marks the Short");
+  // miniatura do próprio cartão (vídeo privado não tem a pública por id): a estática maior, nunca o id
+  for (const auto& item:page.items) require(item.image.rfind("~yt",0)==0,"upload thumbnails come from the account's own tile");
+  require(account.pictureUrl(page.items[0].image)=="https://i.ytimg.com/vi/f83upl00001/hqdefault.jpg?sqp=F83FIXTURE336&rs=F83FIXTURE336","largest still of the tile header");
+  page.grid(4,false);
+  require(page.rows.size()==2 && !page.rows[0].shorts && page.rows[0].items.size()==4 && page.rows[1].shorts && page.rows[1].items.size()==1,"grid: a row of videos and the Short row");
+  page.grid(4,true);
+  require(page.rows.size()==1 && page.rows[0].items.size()==4,"hide-Shorts setting applies to uploads like every other grid");
+  // de volta: a lista fica em cache por 5 min
+  auto again=account.request("/api/nav?kind=uploads&lang=en",1001,11);
+  require(again.ok() && again.body==reply.body && net.posts==2,"second open inside 5 min reuses the cached list");
+  {  // sem envios (ou sem vídeos): resposta válida e vazia, nunca erro
+    FeedMock empty; empty.account=true; empty.expectedBrowse="FEmy_videos"; empty.body=uploadsFixture("uploads-empty.json");
+    yt::ConsoleAccount none(empty,path);
+    NavPage blank; blank.kind="uploads"; auto r=none.request("/api/nav?kind=uploads",1000,10);
+    require(r.ok() && Navigation::parse(r.body,blank) && blank.items.empty() && !blank.more && empty.posts==1,"an empty grid is an empty page, not an error");
+  }
+  {  // Biblioteca: o atalho entra depois de Histórico e Assistir mais tarde, antes de Mixes e das playlists
+    FeedMock lib; lib.account=true; yt::ConsoleAccount libAccount(lib,path);
+    auto r=libAccount.request("/api/nav?kind=library&lang=en",1000,10);
+    require(r.ok(),"library reply");
+    gfx::Gfx g; g.fonts.resize(ui::F_BADGE+1);
+    for (auto& font:g.fonts) { font.size=20; font.lineH=24; for (unsigned cp=32;cp<127;++cp) font.glyphs[cp].adv=10; }
+    // árabe fica de fora: o desenho de texto árabe carrega fonte real (coberto pelo teste visual lang=ar e por bench/arabic)
+    for (auto lang:{i18n::Lang::EN,i18n::Lang::PT,i18n::Lang::ES}) {
+      Navigation nav; NavPage p; p.kind="library"; p.stamp=7; nav.pages.push_back(p);
+      Result result; result.stamp=7; result.localAccount=true; result.feed.title=r.body; nav.arrived(result,g,lang);
+      const auto& items=nav.page().items;
+      require(nav.page().error.empty() && items.size()>4,"library arrives with the shortcuts and the account's items");
+      require(items[0].type=="history" && items[1].type=="later" && items[2].type=="uploads" && items[3].type=="mixes","Your videos sits with the account shortcuts: History, Watch later, Your videos, Mixes");
+      require(items[2].id=="UPLOADS" && items[2].image=="local:uploads" && items[2].title==i18n::get(lang,K::YourVideos) && !items[2].titleLines.empty(),"shortcut: id, local art, title in the interface language");
+      require(items[4].type!="uploads" && items[4].type!="mixes","the account's own items follow the shortcuts");
+    }
+    require(std::string(i18n::get(i18n::Lang::EN,K::YourVideos))=="Your videos" && std::string(i18n::get(i18n::Lang::PT,K::YourVideos))=="Seus vídeos" && std::string(i18n::get(i18n::Lang::ES,K::YourVideos))=="Tus videos","Your videos label, en/pt/es");
+    NavPage u; u.kind="uploads"; require(Navigation::titleKey(u)==K::YourVideos,"the uploads page is titled Your videos");
+  }
+  for (auto lang:{i18n::Lang::EN,i18n::Lang::PT,i18n::Lang::ES,i18n::Lang::AR})
+    for (auto key:{K::YourVideos,K::NoUploads})
+      require(*i18n::get(lang,key) && (lang!=i18n::Lang::AR || i18n::arabic(key)),"uploads strings translated in all four languages");
+  std::cout<<"PASS uploads: FEmy_videos listing, continuation, dedupe, videos only, own thumbnails, Shorts row, empty page, Library shortcut order, four languages\n";
 }
 static void feedContract(const std::string& dir) {
   FeedMock web; yt::Client client(web);
@@ -168,4 +236,5 @@ static void feedContract(const std::string& dir) {
   require(shorts.ok() && Navigation::parse(shorts.body,tab),"native channel Shorts listing parses"); tab.grid(4,true);
   require(tab.items.size()==1 && tab.items[0].shortForm && tab.rows.size()==1 && tab.rows[0].shorts,"native channel Shorts tab remains available in hide mode");
   std::cout<<"PASS account listings: subscription channels, TV overlays/badges, playability and channel Shorts tab\n";
+  uploadsContract(dir);
 }

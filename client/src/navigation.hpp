@@ -157,9 +157,10 @@ struct Navigation {
         NavItem history; history.type = "history"; history.id = "HISTORY"; history.title = i18n::get(lang, K::History);
         NavItem later; later.type = "later"; later.id = "WL"; later.title = i18n::get(lang, K::WatchLater);
         NavItem mixes; mixes.type = "mixes"; mixes.id = "MIXES"; mixes.title = i18n::get(lang, K::Mixes);
+        NavItem uploads; uploads.type = "uploads"; uploads.id = "UPLOADS"; uploads.title = i18n::get(lang, K::YourVideos); uploads.image = "local:uploads";
         history.image = p.historyVideo; later.image = p.laterVideo;
         for (const auto& item : p.items) if (item.id.starts_with("RD") || item.id.starts_with("VLRD")) { mixes.image = item.image; break; }
-        p.items.insert(p.items.begin(), {history, later, mixes});
+        p.items.insert(p.items.begin(), {history, later, uploads, mixes});
       }
       format(p,g,lang,start);
       // A Home da Música abre no conteúdo, não nos chips do topo
@@ -191,7 +192,7 @@ struct Navigation {
       }
       for (auto& item : p.channels) item.byline = gfx::ellipsize(g, ui::F_CHAN, item.title, 142);
       int font = p.music && !p.musicHome() ? ui::F_HERO : ui::F_BIG;
-      std::string title = p.kind == "music" || p.kind == "library" || p.kind == "subscriptions" || p.kind == "later" || p.kind == "history" || p.title.empty() ? i18n::get(lang, titleKey(p)) : p.title;
+      std::string title = p.kind == "music" || p.kind == "library" || p.kind == "subscriptions" || p.kind == "later" || p.kind == "history" || p.kind == "uploads" || p.title.empty() ? i18n::get(lang, titleKey(p)) : p.title;
       p.displayTitle = gfx::ellipsize(g, font, title, ui::W-200-(p.kind=="channel" || p.kind=="playlist" || p.kind=="album" || p.kind=="music_playlist" ? 280 : 0)-(p.image.empty() ? 0 : p.music ? 110 : 96));
       std::string sub = p.subtitle;
       if (p.kind == "playlist" || p.kind == "music_playlist" || p.kind == "album" || p.kind == "later" || p.kind == "radio")
@@ -234,6 +235,7 @@ struct Navigation {
     if (p.kind == "subscriptions") return K::Subscriptions;
     if (p.kind == "history") return K::History;
     if (p.kind == "later") return K::WatchLater;
+    if (p.kind == "uploads") return K::YourVideos;
     if (p.kind == "music" || p.kind == "chip") return K::Music;
     if (p.kind == "music_recent") return K::MusicRecent;
     if (p.kind == "music_library") return K::Playlists;

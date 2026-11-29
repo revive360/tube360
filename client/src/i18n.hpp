@@ -307,6 +307,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(QuickPicks, "Quick picks", "Escolhas rápidas", "Selecciones rápidas") \
   X(Charts, "Charts", "Paradas", "Listas de éxitos") \
   X(Mixes, "Mixes", "Mixes", "Mixes") \
+  X(YourVideos, "Your videos", "Seus vídeos", "Tus videos") \
+  X(NoUploads, "No uploads yet. Videos you upload to your own channel, private and unlisted included, appear here.", "Nenhum envio ainda. Os vídeos que você envia ao seu canal, inclusive os privados e não listados, aparecem aqui.", "Aún no hay subidas. Los videos que subes a tu propio canal, incluidos los privados y no listados, aparecen aquí.") \
   X(Songs, "Songs", "Músicas", "Canciones") \
   X(Albums, "Albums", "Álbuns", "Álbumes") \
   X(Artists, "Artists", "Artistas", "Artistas") \

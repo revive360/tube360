@@ -1,0 +1,321 @@
+{
+ "contents": {
+  "tvBrowseRenderer": {
+   "content": {
+    "tvSurfaceContentRenderer": {
+     "content": {
+      "gridRenderer": {
+       "items": [
+        {
+         "tileRenderer": {
+          "style": "TILE_STYLE_YTLR_DEFAULT",
+          "contentType": "TILE_CONTENT_TYPE_VIDEO",
+          "contentId": "f83upl00001",
+          "header": {
+           "tileHeaderRenderer": {
+            "thumbnail": {
+             "thumbnails": [
+              {
+               "url": "https://i.ytimg.com/vi/f83upl00001/hqdefault.jpg?sqp=F83FIXTURE&rs=F83FIXTURE",
+               "width": 168,
+               "height": 94
+              },
+              {
+               "url": "https://i.ytimg.com/vi/f83upl00001/hqdefault.jpg?sqp=F83FIXTURE336&rs=F83FIXTURE336",
+               "width": 336,
+               "height": 188
+              }
+             ]
+            },
+            "thumbnailOverlays": [
+             {
+              "thumbnailOverlayTimeStatusRenderer": {
+               "text": {
+                "simpleText": "12:34"
+               },
+               "style": "DEFAULT"
+              }
+             }
+            ]
+           }
+          },
+          "metadata": {
+           "tileMetadataRenderer": {
+            "title": {
+             "simpleText": "Ensaio da banda no quintal, take 3"
+            },
+            "lines": [
+             {
+              "lineRenderer": {
+               "items": [
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "runs": [
+                    {
+                     "text": "Estúdio Quintal"
+                    }
+                   ]
+                  }
+                 }
+                }
+               ]
+              }
+             },
+             {
+              "lineRenderer": {
+               "items": [
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "1 view"
+                  }
+                 }
+                },
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "•"
+                  }
+                 }
+                },
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "2 days ago"
+                  }
+                 }
+                }
+               ]
+              }
+             }
+            ]
+           }
+          },
+          "onSelectCommand": {
+           "watchEndpoint": {
+            "videoId": "f83upl00001"
+           }
+          }
+         }
+        },
+        {
+         "tileRenderer": {
+          "style": "TILE_STYLE_YTLR_DEFAULT",
+          "contentType": "TILE_CONTENT_TYPE_VIDEO",
+          "contentId": "f83upl00002",
+          "header": {
+           "tileHeaderRenderer": {
+            "thumbnail": {
+             "thumbnails": [
+              {
+               "url": "https://i.ytimg.com/vi/f83upl00002/hqdefault.jpg?sqp=F83FIXTURE&rs=F83FIXTURE",
+               "width": 168,
+               "height": 94
+              },
+              {
+               "url": "https://i.ytimg.com/vi/f83upl00002/hqdefault.jpg?sqp=F83FIXTURE336&rs=F83FIXTURE336",
+               "width": 336,
+               "height": 188
+              }
+             ]
+            },
+            "thumbnailOverlays": [
+             {
+              "thumbnailOverlayTimeStatusRenderer": {
+               "text": {
+                "simpleText": "8:05"
+               },
+               "style": "DEFAULT"
+              }
+             }
+            ]
+           }
+          },
+          "metadata": {
+           "tileMetadataRenderer": {
+            "title": {
+             "simpleText": "Receita de pão de queijo, versão sem cortes"
+            },
+            "lines": [
+             {
+              "lineRenderer": {
+               "items": [
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "runs": [
+                    {
+                     "text": "Estúdio Quintal"
+                    }
+                   ]
+                  }
+                 }
+                }
+               ]
+              }
+             },
+             {
+              "lineRenderer": {
+               "items": [
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "37 views"
+                  }
+                 }
+                },
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "•"
+                  }
+                 }
+                },
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "3 weeks ago"
+                  }
+                 }
+                }
+               ]
+              }
+             }
+            ]
+           }
+          },
+          "onSelectCommand": {
+           "watchEndpoint": {
+            "videoId": "f83upl00002"
+           }
+          }
+         }
+        },
+        {
+         "tileRenderer": {
+          "style": "TILE_STYLE_YTLR_DEFAULT",
+          "contentType": "TILE_CONTENT_TYPE_CHANNEL",
+          "contentId": "UC0000000000000000000083",
+          "metadata": {
+           "tileMetadataRenderer": {
+            "title": {
+             "simpleText": "Estúdio Quintal"
+            }
+           }
+          },
+          "onSelectCommand": {
+           "browseEndpoint": {
+            "browseId": "UC0000000000000000000083"
+           }
+          }
+         }
+        },
+        {
+         "tileRenderer": {
+          "style": "TILE_STYLE_YTLR_DEFAULT",
+          "contentType": "TILE_CONTENT_TYPE_VIDEO",
+          "contentId": "f83upl00003",
+          "header": {
+           "tileHeaderRenderer": {
+            "thumbnail": {
+             "thumbnails": [
+              {
+               "url": "https://i.ytimg.com/vi/f83upl00003/hqdefault.jpg?sqp=F83FIXTURE&rs=F83FIXTURE",
+               "width": 168,
+               "height": 94
+              },
+              {
+               "url": "https://i.ytimg.com/vi/f83upl00003/hqdefault.jpg?sqp=F83FIXTURE336&rs=F83FIXTURE336",
+               "width": 336,
+               "height": 188
+              }
+             ]
+            },
+            "thumbnailOverlays": [
+             {
+              "thumbnailOverlayTimeStatusRenderer": {
+               "text": {
+                "simpleText": "1:02:10"
+               },
+               "style": "DEFAULT"
+              }
+             }
+            ]
+           }
+          },
+          "metadata": {
+           "tileMetadataRenderer": {
+            "title": {
+             "simpleText": "Filme caseiro: férias em Cabo Frio, parte 1 (muito longo, para conferir o corte do título em duas linhas)"
+            },
+            "lines": [
+             {
+              "lineRenderer": {
+               "items": [
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "runs": [
+                    {
+                     "text": "Estúdio Quintal"
+                    }
+                   ]
+                  }
+                 }
+                }
+               ]
+              }
+             },
+             {
+              "lineRenderer": {
+               "items": [
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "No views"
+                  }
+                 }
+                },
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "•"
+                  }
+                 }
+                },
+                {
+                 "lineItemRenderer": {
+                  "text": {
+                   "simpleText": "5 months ago"
+                  }
+                 }
+                }
+               ]
+              }
+             }
+            ]
+           }
+          },
+          "onSelectCommand": {
+           "watchEndpoint": {
+            "videoId": "f83upl00003"
+           }
+          }
+         }
+        }
+       ],
+       "continuations": [
+        {
+         "nextContinuationData": {
+          "continuation": "F83_NEXT"
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}
