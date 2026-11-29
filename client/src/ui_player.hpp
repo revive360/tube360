@@ -519,9 +519,12 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     gfx::vgrad(g, 0, s0, ui::W, s1 - s0, {0,0,0,0}, {0,0,0,.5f});
     gfx::vgrad(g, 0, s1, ui::W, s2 - s1, {0,0,0,.5f}, {0,0,0,.82f});
     gfx::vgrad(g, 0, s2, ui::W, 720 - s2, {0,0,0,.82f}, {0,0,0,.9f});
-    // A dica do botão de pausar (foco inicial da linha de ícones) cairia sobre o começo da linha de meta: a meta começa depois dela.
+    // A dica do botão de pausar (foco inicial da linha de ícones) vai ao lado da ilha da esquerda quando cabe entre as duas ilhas; em cima
+    // dela cobria o começo da barra de progresso (a bolinha no começo do vídeo). Sem espaço (4:3), fica em cima e a meta começa depois dela.
     static float metaShiftDrawn = -1;  // largura com que a meta foi composta pela última vez
-    const float metaShift = transportFocus ? gfx::textWidth(g, ui::F_CARD, tr(pl.paused ? K::Resume : K::Pause)) + 24 + 4 : 0;
+    const float pauseTipW = gfx::textWidth(g, ui::F_CARD, tr(pl.paused ? K::Resume : K::Pause)) + 24;
+    const bool pauseTipBeside = 32 + 78 * k + clockText + 12 + pauseTipW + 12 <= ui::W - 32 - (8 + slots * 48) * k;
+    const float metaShift = transportFocus && !pauseTipBeside ? pauseTipW + 4 : 0;
     const std::string& title = !captions.title.empty() ? captions.title : pl.title.empty() ? playing.title : pl.title;
     const std::string& channel = captions.channel.empty() ? playing.channel : captions.channel;
     if (metaChannel != channel || metaShift != metaShiftDrawn || metaDate != captions.date || metaLang != settings.lang) {
@@ -664,7 +667,8 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
       }
       tipLabel.update(g, ui::F_CARD, tr(labels[playerUI.selected]), 310 * k);
       tipValue.update(g, ui::F_DETAIL, value, 360 * k);
-      playerTip(g, focusX, tipLabel, tipValue, transportFocus, islandTop);
+      if (transportFocus && pauseTipBeside) playerTipBeside(g, 32 + leftW + 12, cy, tipLabel);
+      else playerTip(g, focusX, tipLabel, tipValue, transportFocus, islandTop);
       if (playerUI.selected==PlayerUI::DISLIKE && extras.votes.available)
         gfx::text(g,ui::F_DETAIL,tr(K::DislikeEstimate),40,hintY-g.fonts[ui::F_DETAIL].lineH-6,ui::TEXT);
     }

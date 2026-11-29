@@ -201,6 +201,13 @@ static void playerTip(gfx::Gfx& g, float cx, const PlayerText& label, const Play
   if (!value.text.empty()) gfx::text(g, ui::F_DETAIL, value.text, x + w / 2, y + 6 + lh + 6, ui::MUTED, 1);
 }
 
+// A mesma dica, à direita de x e centrada na altura cy (o botão de pausar, ao lado da sua ilha).
+static void playerTipBeside(gfx::Gfx& g, float x, float cy, const PlayerText& label) {
+  const float w = label.width + 24, h = g.fonts[ui::F_CARD].lineH + 12;
+  gfx::rect(g, x, cy - h / 2, w, h, ui::alpha(rgb(0x18181b), 0.94f), 10);
+  gfx::text(g, ui::F_CARD, label.text, x + w / 2, cy - h / 2 + 6, ui::TEXT, 1);
+}
+
 // Ícones desenhados com formas (24 px), centrados em (cx, cy).
 static void icon(gfx::Gfx& g, int which, float cx, float cy, Color c, Color bg) {
   if (which == 0) {  // início: casa
