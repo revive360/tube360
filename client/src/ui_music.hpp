@@ -599,8 +599,15 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
   float tx = 136;
   if (!home && !p.image.empty()) { artwork(g, d.thumbs, d.worker, p.image, d.frame, tx, 46, 86, 86, true, p.kind == "channel" || p.kind == "artist"); tx += 110; }
   int titleFont = !home ? ui::F_HERO : ui::F_BIG;
-  gfx::textBox(g, titleFont, p.displayTitle.empty() ? d.tr(titleKey(p)) : p.displayTitle, tx, !home ? 42 : 28, home ? (ui::narrow ? 150 : 480) : ui::W-tx-64, ui::TEXT);
-  if (home && !p.musicLabel.empty()) gfx::textBox(g, ui::F_TINY, p.musicLabel, ui::narrow ? 300 : tx, ui::narrow ? 32 : 69, ui::W-(ui::narrow ? 300 : tx)-64, ui::MUTED);
+  const std::string pageTitle = p.displayTitle.empty() ? d.tr(titleKey(p)) : p.displayTitle;
+  gfx::textBox(g, titleFont, pageTitle, tx, !home ? 42 : 28, home ? (ui::narrow ? 150 : 480) : ui::W-tx-64, ui::TEXT);
+  if (home && !p.musicLabel.empty()) {
+    // Com o texto em "Maior" a linha da origem não cabe mais sob o título (bateria na 1ª prateleira): vai para a mesma linha, depois dele.
+    const bool beside = !ui::narrow && ui::textScale > 1.3f;
+    const float lx = beside ? tx + gfx::textWidth(g, titleFont, pageTitle) + 22 : ui::narrow ? 300 : tx;
+    const float ly = beside ? 28 + (g.fonts[titleFont].lineH - g.fonts[ui::F_TINY].lineH) / 2 + 2 : ui::narrow ? 32 : 69;
+    gfx::textBox(g, ui::F_TINY, p.musicLabel, lx, ly, beside ? 640 - lx : ui::W-lx-64, ui::MUTED);
+  }
   if (!home) gfx::text(g, ui::F_CHAN, p.displaySub, tx, 103, ui::MUTED);
   if (channel || playlist) {
     bool f = d.contentFocus && p.zone == 0;

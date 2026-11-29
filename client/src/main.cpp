@@ -592,30 +592,32 @@ int run(int argc, char** argv) {
   if(startupTest && !std::strcmp(startupTest,"timeout"))return startup::fail(K::StartupLaunch,tr(K::StartupTimeout));
 #endif
   boot_event("end","gpu.init","swapchain=%ux%u",g.extent.width,g.extent.height);
-  const std::vector<gfx::FontSpec> fontSpecs={{"inter-400.ttf", 19}, {"inter-400.ttf", 16}, {"inter-600.ttf", 17}, {"inter-600.ttf", 23},
-                                  {"inter-700.ttf", 27}, {"inter-700.ttf", 34}, {"inter-600.ttf", 22}, {"inter-700.ttf", 13},
-                                  {"inter-700.ttf", 42}, {"inter-600.ttf", 18}, {"inter-300.ttf", 27}, {"inter-700.ttf", 58},
-                                  {"inter-600.ttf", 24.2f}, {"inter-400.ttf", 17}, {"inter-400.ttf", 15.1f},
-                                  {"inter-400.ttf", 18.2f}, {"inter-700.ttf", 11}};
+  // Piso de 19 px no canvas de 720 (decisão de 2026-11-29): nada de texto de leitura abaixo disso. Só o selo de resolução do player
+  // (F_BADGE) é menor, porque o valor aparece por extenso na dica do ícone em foco.
+  const std::vector<gfx::FontSpec> fontSpecs={{"inter-400.ttf", 19}, {"inter-400.ttf", 19}, {"inter-600.ttf", 20}, {"inter-600.ttf", 23},
+                                  {"inter-700.ttf", 27}, {"inter-700.ttf", 34}, {"inter-600.ttf", 22}, {"inter-600.ttf", 19},
+                                  {"inter-700.ttf", 42}, {"inter-600.ttf", 20}, {"inter-300.ttf", 27}, {"inter-700.ttf", 58},
+                                  {"inter-600.ttf", 24.2f}, {"inter-400.ttf", 19}, {"inter-400.ttf", 19},
+                                  {"inter-400.ttf", 19}, {"inter-700.ttf", 15}};
   auto loadDisplay = [&]() {
     // Reconfigurar também pode travar: o diagnóstico precisa sobreviver fora do primeiro frame.
-    boot_event("begin","display.fonts","extent=%ux%u large_text=%d",g.extent.width,g.extent.height,settings.largeText);
-    boot_event("begin","settings.layout","extent=%ux%u large=%d",g.extent.width,g.extent.height,settings.largeText);
-    auto layout = display::layout(g.extent.width,g.extent.height,settings.largeText,gfx::outputAspect());
-    ui::W = layout.width; ui::large = layout.large; ui::narrow = layout.narrow;
+    boot_event("begin","display.fonts","extent=%ux%u large_text=%d",g.extent.width,g.extent.height,settings.textSize);  // large_text=0/1/2: o nome fica porque tests/hardware lê
+    boot_event("begin","settings.layout","extent=%ux%u large=%d",g.extent.width,g.extent.height,settings.textSize);
+    auto layout = display::layout(g.extent.width,g.extent.height,settings.textSize,gfx::outputAspect());
+    ui::W = layout.width; ui::large = layout.large; ui::narrow = layout.narrow; ui::textScale = layout.fontScale;
     g.rtlText = i18n::rtl(settings.lang);
     g.scale = layout.scale; g.scaleX = layout.scaleX; g.insetX = layout.insetX; g.insetY = layout.insetY;
     auto specs = fontSpecs;
     if (ui::large) {
       for (size_t i=0;i<specs.size();++i) {
         if (i==ui::F_LOGO || i==ui::F_LOGOL || i==ui::F_CODE || i==ui::F_HERO || i==ui::F_BIG || i==ui::F_BADGE) continue;
-        specs[i].px = std::max(layout.sd ? 28.f : 22.f,specs[i].px*(layout.sd ? 1.6f : 1.3f));
+        specs[i].px *= layout.fontScale;
       }
     }
-    LOG("layout: %.0fx720, %s, texto %s, margem %.0fx%.0f",ui::W,ui::narrow ? "4:3" : "wide",ui::large ? "grande" : "normal",g.insetX,g.insetY);
+    LOG("layout: %.0fx720, %s, texto %s, margem %.0fx%.0f",ui::W,ui::narrow ? "4:3" : "wide",layout.textSize==2 ? "maior" : ui::large ? "grande" : "normal",g.insetX,g.insetY);
     bool loaded=gfx::loadFonts(g,assets,specs);
     boot_event(loaded?"end":"error","settings.layout","font atlas loaded=%d",loaded);
-    boot_event(loaded?"end":"error","display.fonts","extent=%ux%u large_text=%d loaded=%d",g.extent.width,g.extent.height,settings.largeText,loaded);
+    boot_event(loaded?"end":"error","display.fonts","extent=%ux%u large_text=%d loaded=%d",g.extent.width,g.extent.height,settings.textSize,loaded);
     return loaded;
   };
   boot_event("begin","fonts.atlas","load and upload Inter");

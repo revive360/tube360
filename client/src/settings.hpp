@@ -12,7 +12,8 @@ struct Settings {
   int cols = 4, quality = 720, syncMs = 0;
   int videoMode = playback::AUTO, outputHeight = 720;
   int sponsorBlock = sponsorblock::BUTTON;
-  bool originalAudio = true, largeText = false, videoFill = false;
+  bool originalAudio = true, videoFill = false;
+  int textSize = 0;  // tamanho do texto: 0 Normal, 1 Grande, 2 Maior (display::layout); a TV SD usa no mínimo Grande
   bool h264FullFilter = false;
   bool nest = false, captions = false;
   bool hideShorts = false, errorReports = true;
@@ -24,7 +25,7 @@ struct Settings {
   void load(const std::string& dir) {
     *this = Settings{};
     if (FILE* f = std::fopen((dir + "settings.txt").c_str(), "r")) {
-      char line[256];
+      char line[256]; bool legacyLarge = false, hasTextSize = false;
       while (std::fgets(line, sizeof(line), f)) {
         std::string s = line;
         while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back();
@@ -32,7 +33,8 @@ struct Settings {
         std::string key = s.substr(0, eq), val = s.substr(eq + 1);
         if (key == "lang") lang = i18n::language(val);
         else if (key == "sponsorblock") sponsorBlock = val == "off" ? sponsorblock::OFF : val == "auto" ? sponsorblock::AUTO : sponsorblock::BUTTON;
-        else if (key == "large_text") largeText = val == "on";
+        else if (key == "large_text") legacyLarge = val == "on";  // até a 0.4 era liga/desliga; vale como Grande se text_size não existir
+        else if (key == "text_size" && (val == "0" || val == "1" || val == "2")) { textSize = val[0] - '0'; hasTextSize = true; }
         else if (key == "video_fit") videoFill = val == "fill";
         else if (key == "h264_loop_filter") h264FullFilter = val == "full";
         else if (key == "shorts") hideShorts = val == "hide";
@@ -55,7 +57,9 @@ struct Settings {
           if (key == "volume") volume = (int)((std::clamp(n, 0L, 100L) + 2) / 5 * 5);
         }
       }
-      std::fclose(f); return;
+      std::fclose(f);
+      if (!hasTextSize && legacyLarge) textSize = 1;
+      return;
     }
     // Arquivos legados identificam os consoles que já usavam português.
     if (FILE* f = std::fopen((dir + "quality.txt").c_str(), "r")) {
@@ -74,7 +78,7 @@ struct Settings {
     FILE* f = std::fopen(tmp.c_str(), "w"); if (!f) return false;
     bool ok = std::fprintf(f, "lang=%s\ncols=%d\nquality=%d\nsound=%s\nsync_ms=%d\nsleep_what=xbox\ncaptions=%s\ncaption_lang=%s\n", i18n::code(lang), cols, quality, nest ? "nest" : "tv", syncMs, captions ? "on" : "off", captionLang.c_str()) > 0;
     ok = ok && std::fprintf(f,"video_mode=%s\noutput_height=%d\naudio_preference=%s\n",playback::modeName(videoMode),outputHeight,originalAudio ? "original" : "interface") > 0;
-    ok = ok && std::fprintf(f,"large_text=%s\nvideo_fit=%s\n",largeText ? "on" : "off",videoFill ? "fill" : "fit") > 0;
+    ok = ok && std::fprintf(f,"large_text=%s\ntext_size=%d\nvideo_fit=%s\n",textSize > 0 ? "on" : "off",textSize,videoFill ? "fill" : "fit") > 0;  // large_text: quem volta a uma versão antiga continua com o texto grande
     ok = ok && std::fprintf(f,"sponsorblock=%s\n",sponsorBlock == sponsorblock::OFF ? "off" : sponsorBlock == sponsorblock::AUTO ? "auto" : "button") > 0;
     ok = ok && std::fprintf(f,"h264_loop_filter=%s\n",h264FullFilter ? "full" : "auto") > 0;
     ok = ok && std::fprintf(f,"shorts=%s\nerror_reports=%s\n",hideShorts ? "hide" : "row",errorReports ? "on" : "off") > 0;

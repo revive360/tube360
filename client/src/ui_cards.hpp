@@ -58,10 +58,15 @@ static const Color XA = rgb(0x7ed957), XB = rgb(0xff5a52), XX = rgb(0x4ea8ff), X
 
 // Botões do controle no estilo do Xbox One/Series (pedido do Pedro: nada do padrão colorido do 360): botão escuro com
 // aro fino e a letra colorida; View e Menu como ícones; LB/RB, setas e afins numa pílula escura com texto branco.
+// y lógico que cai em pixel inteiro da saída: as emendas de degradês e faixas empilhadas ficam nele, porque a borda suavizada das formas
+// deixa um fio claro entre duas formas coladas num pixel fracionário (acontece na TV SD, onde há margem de overscan).
+static float snapY(const gfx::Gfx& g, float y) { return (std::round(y * g.scale + g.insetY) - g.insetY) / g.scale; }
+// Diâmetro do botão: acompanha a fonte (letra de 19 px já não cabe num círculo de 24), com o piso de 36 nos modos de texto grande.
+static float glyphD(gfx::Gfx& g) { return std::max(ui::large ? 36.f : 24.f, g.fonts[ui::F_TINY].size + 10); }
 static float buttonGlyph(gfx::Gfx& g, float x, float y, const char* label, Color c) {
   const Color body = rgb(0x18181b), ring = ui::alpha(rgb(0xffffff), 0.22f);
-  float d=ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+10) : 24, k=d/24;
-  float textY=y+(ui::large ? (d-g.fonts[ui::F_TINY].size)/2 : 5);
+  float d=glyphD(g), k=d/24;
+  float textY=y+(d-g.fonts[ui::F_TINY].lineH)/2+1;
   std::string l = label;
   const K buttons[] = {K::BtnA, K::BtnB, K::BtnX, K::BtnY, K::BtnView, K::BtnMenu, K::BtnShoulders, K::BtnTriggers, K::BtnHorizontal, K::BtnVertical};
   for (K key : buttons) if (l == i18n::get(i18n::Lang::EN, key)) { label = i18n::get(i18n::Lang::EN, key); break; }
@@ -93,13 +98,14 @@ static float buttonGlyph(gfx::Gfx& g, float x, float y, const char* label, Color
   gfx::text(g, ui::F_TINY, label, x + w / 2, textY, rgb(0xf4f4f5), 1);
   return w;
 }
-static float hint(gfx::Gfx& g, float x, float y, const char* btn, Color bc, const char* label) {
+// `ink` troca a cor do rótulo (o player, sobre o vídeo, usa um tom mais claro que o cinza das outras telas).
+static float hint(gfx::Gfx& g, float x, float y, const char* btn, Color bc, const char* label, Color ink = ui::MUTED) {
   float w = buttonGlyph(g, x, y, btn, bc);
-  return x + w + 8 + gfx::text(g, ui::F_SMALL, label, x + w + 8, y + 2, ui::MUTED) + 26;
+  return x + w + 8 + gfx::text(g, ui::F_SMALL, label, x + w + 8, y + (glyphD(g) - g.fonts[ui::F_SMALL].lineH) / 2, ink) + 26;
 }
 // Dica do mapa único (controls.hpp): botão e rótulo vêm da tabela do contexto; `text` troca o rótulo (ex.: "Tocar tudo").
 // A ação sem botão no contexto não desenha nada e devolve o x. A 2ª metade de um par (RB, RT) não tem dica própria.
-static float ctlHint(gfx::Gfx& g, float x, float y, ctl::Ctx c, ctl::Act a, i18n::Lang lang, K text = K::None) {
+static float ctlHint(gfx::Gfx& g, float x, float y, ctl::Ctx c, ctl::Act a, i18n::Lang lang, K text = K::None, Color ink = ui::MUTED) {
   ctl::Btn b = ctl::button(c, a);
   if (b == ctl::Btn::Count || ctl::pairSecond(a)) return x;
   const bool pairLB = b == ctl::Btn::LB, pairLT = b == ctl::Btn::LT;
@@ -107,7 +113,7 @@ static float ctlHint(gfx::Gfx& g, float x, float y, ctl::Ctx c, ctl::Act a, i18n
       b == ctl::Btn::A ? "A" : b == ctl::Btn::B ? "B" : b == ctl::Btn::X ? "X" : b == ctl::Btn::Y ? "Y" : b == ctl::Btn::Menu ? "Menu" :
       b == ctl::Btn::View ? "View" : b == ctl::Btn::RB ? "RB" : "RT";
   Color color = b == ctl::Btn::A ? XA : b == ctl::Btn::B ? XB : b == ctl::Btn::X ? XX : b == ctl::Btn::Y ? XY : XG;
-  return hint(g, x, y, glyph, color, i18n::get(lang, text != K::None ? text : ctl::label(a)));
+  return hint(g, x, y, glyph, color, i18n::get(lang, text != K::None ? text : ctl::label(a)), ink);
 }
 // Largura que `ctlHint` ocupa (0 se a ação não tem dica no contexto): o rodapé usa para decidir o que cabe antes de desenhar.
 static float ctlHintWidth(gfx::Gfx& g, ctl::Ctx c, ctl::Act a, i18n::Lang lang, K text = K::None) {
@@ -117,7 +123,7 @@ static float ctlHintWidth(gfx::Gfx& g, ctl::Ctx c, ctl::Act a, i18n::Lang lang, 
   const char* glyph = pairLB ? i18n::get(i18n::Lang::EN, K::BtnShoulders) : pairLT ? i18n::get(i18n::Lang::EN, K::BtnTriggers) :
       b == ctl::Btn::A ? "A" : b == ctl::Btn::B ? "B" : b == ctl::Btn::X ? "X" : b == ctl::Btn::Y ? "Y" : b == ctl::Btn::Menu ? "Menu" :
       b == ctl::Btn::View ? "View" : b == ctl::Btn::RB ? "RB" : "RT";
-  const float d = ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24;
+  const float d = glyphD(g);
   const bool round = b == ctl::Btn::A || b == ctl::Btn::B || b == ctl::Btn::X || b == ctl::Btn::Y || b == ctl::Btn::Menu || b == ctl::Btn::View;
   const float glyphW = round ? d : gfx::textWidth(g, ui::F_TINY, glyph) + 18;
   return glyphW + 8 + gfx::textWidth(g, ui::F_SMALL, i18n::get(lang, text != K::None ? text : ctl::label(a))) + 26;
