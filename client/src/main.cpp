@@ -84,11 +84,21 @@ struct ItemGrid {
       rows.clear(); itemRows.assign(items.size(), -1);
       int shortRow = -1;
       std::string lastSection;
+      // A fileira de Shorts nasce onde o 1º Short aparece no feed, mas só depois de a fileira de vídeos de cima fechar: com um Short
+      // no 4º item a 1ª fileira ficava com 3 de 4 cartões. Os Shorts esperam aqui até a fileira encher (ou o grupo, ou a lista, acabar).
+      std::vector<int> waiting;
+      auto placeShorts = [&]() {
+        if (waiting.empty()) return;
+        shortRow = (int)rows.size(); rows.push_back({{},true});
+        for (int s : waiting) { rows[shortRow].items.push_back(s); itemRows[s] = shortRow; }
+        waiting.clear();
+      };
       for (int i = 0; i < gridSize; ++i) {
         if (items[i].shortForm) {
           if (hide) continue;
-          if (shortRow < 0) { shortRow = (int)rows.size(); rows.push_back({{},true}); }
-          rows[shortRow].items.push_back(i); itemRows[i] = shortRow;
+          if (shortRow >= 0) { rows[shortRow].items.push_back(i); itemRows[i] = shortRow; }
+          else if (!waiting.empty() || (!rows.empty() && !rows.back().shorts && !rows.back().carousel && (int)rows.back().items.size() < cols)) waiting.push_back(i);
+          else { waiting.push_back(i); placeShorts(); }
         } else {
           if (onlyShorts) continue;  // chip "Shorts" da busca: só os Shorts
           bool newGroup = false;
@@ -96,6 +106,7 @@ struct ItemGrid {
             newGroup = grouped && !items[i].section.empty() && items[i].section != lastSection;
             lastSection = items[i].section;  // só vídeos comuns: um Short no meio não esconde o título do dia
           }
+          if (newGroup) placeShorts();
           bool full = !rows.empty() && (int)rows.back().items.size() == cols;
           if (!rows.empty() && rows.back().carousel && !rows.back().shorts && !newGroup) full = false;
           if (rows.empty() || rows.back().shorts || full || newGroup) {
@@ -103,8 +114,10 @@ struct ItemGrid {
             if constexpr (requires { items[i].section; }) if (grouped && (newGroup || rows.size() == 1)) { rows.back().heading = items[i].section; rows.back().carousel = grouped == 2 && !items[i].section.empty(); }
           }
           rows.back().items.push_back(i); itemRows[i] = (int)rows.size()-1;
+          if (!waiting.empty() && (int)rows.back().items.size() == cols) placeShorts();
         }
       }
+      placeShorts();
     }
     for (auto& r : rows) if (r.carousel) { auto k = kept.find(r.heading); if (k != kept.end()) r.column = k->second; }
     if (rows.empty()) { sel = 0; return; }
@@ -246,7 +259,7 @@ struct Worker {
           } else r.feed.title = std::move(reply.body);
         } else if (j.kind == 6) {
           r.feed.title = std::string("erro\t") + i18n::get(j.lang,
-              reply.error == "signed_out" ? K::AccountRequired : K::ActionFailed) + "\n";
+              reply.error == "signed_out" ? K::AccountRequired : K::ListLoadFailed) + "\n";
         } else r.feed.error = K::BadResponse;
         if (j.kind == 7 && !reply.ok()) LOG("histórico nativo: %s", reply.error.c_str());
       };
@@ -720,7 +733,7 @@ int run(int argc, char** argv) {
   std::vector<std::string> commentLines; int commentIndex=-1;
   PlayerText commentAuthor, commentMeta; std::string commentPosition;
   bool phonePanel = false;
-  int settingsRow = 0; bool loginPanel = false, logoutPanel = false;
+  int settingsRow = 0; bool loginPanel = false, logoutPanel = false, quitPanel = false;
   K loginError = K::None;
   Color ambient{0.15f, 0.15f, 0.2f, 1}, ambientWant = ambient;
   std::string query; std::vector<std::string> recent;
@@ -894,7 +907,7 @@ int run(int argc, char** argv) {
     playing = v; playerFromRemote = fromRemote;
     if(localOpening)localRecording=!account.signedIn();
     videoTex.ready = false;
-    loginPanel = logoutPanel = false;
+    loginPanel = logoutPanel = false; quitPanel = false;
     if (!(nav.musicNow && screen == PLAYER)) phonePanel = false;  // a troca automática de faixa da Música não fecha o painel do celular aberto sobre o Tocando agora
     pl.nestOffset = nestOffsetMs / 1000.0;
     if (screen != PLAYER) nav.musicNow = nav.musicSession;
@@ -1109,6 +1122,7 @@ int run(int argc, char** argv) {
     .accountKnown=accountKnown,
     .accountFailed=accountFailed,
     .logoutPanel=logoutPanel,
+    .quitPanel=quitPanel,
     .applySleep=applySleep,
     .beginLogin=beginLogin,
     .sleepLabel=sleepLabel,
@@ -1372,6 +1386,8 @@ int run(int argc, char** argv) {
           if (changed) {
             rebuildCats(); scroll = 0;
             if (accountKnown && !account.signedIn()) { nav.pages.clear(); nav.queue.clear(); if (screen == NAV) screen = HOME; }
+            // Biblioteca aberta antes de a conta responder só tinha as 2 listas locais: com a conta conhecida, carrega a lista inteira.
+            else if (screen == NAV && !nav.pages.empty() && nav.page().kind == "library") nav.load(navWorker, settings.lang, true);
           }
           if (account.signedIn()) {
             if (changed && loginPanel) { toast = tr(K::SignedInAs) + account.name; toastUntil = now + 4000; }
@@ -1625,7 +1641,7 @@ int run(int argc, char** argv) {
       } else if (!phoneBacklog.empty()) {
         // um evento por quadro: o que veio em rajada anda na ordem, cada passo com a tela já atualizada
         const phonectl::Event e = phoneBacklog.front(); phoneBacklog.pop_front();
-        const bool modal = phonePanel || loginPanel || logoutPanel || nav.menu || nav.unsubscribe || searchUI.filterOpen || localUI.resume || localUI.clear >= 0 ||
+        const bool modal = phonePanel || loginPanel || logoutPanel || quitPanel || nav.menu || nav.unsubscribe || searchUI.filterOpen || localUI.resume || localUI.clear >= 0 ||
                            speakerPicker.open || sleepPanel || ratePanel || sleepWarning || shutdownAt || updateUI.open || sponsorUI.open ||
                            (screen == PLAYER && playerUI.panel != PlayerUI::NONE) || (screen == PLAYER && nextAt);
         const ctl::Ctx ctx = screen == PLAYER ? (nav.musicNow ? ctl::Ctx::Music : playing.shortForm ? ctl::Ctx::Shorts : ctl::Ctx::Player)
@@ -1655,7 +1671,7 @@ int run(int argc, char** argv) {
         if (powerDownXbox()) quit = true;
         else { shutdownAt = 0; toast = tr(K::SleepError); toastUntil = now + 6000; }
       }
-    } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
+    } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !quitPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
     } else if (sleepWarning) {
       screens.sleepWarningInput();
     } else if (sleepPanel) {
@@ -1672,6 +1688,8 @@ int run(int argc, char** argv) {
       screens.loginInput(now);
     } else if (logoutPanel) {
       screens.logoutInput();
+    } else if (quitPanel) {
+      screens.quitInput();
     } else if (phonePanel) {
       screens.phoneInput();
     } else if (searchUI.filterOpen) {
@@ -1695,6 +1713,7 @@ int run(int argc, char** argv) {
     } else if (screen == PLAYER && nav.musicNow) {
       screens.musicNowInput(now);
     } else if (screen == PLAYER) {
+      screens.playerFailedKeys(now);
       screens.playerInput(now,optionCount);
     }
     screens.playerUpdate(now);
@@ -1842,6 +1861,7 @@ int run(int argc, char** argv) {
     if (shoot) {
       LOG("captura: frame %llu, tempo %llu ms, tela %d, vídeo %s, posição %.2f", (unsigned long long)frame, (unsigned long long)(now - runStart), (int)screen, playing.id.c_str(), pl.position());
       LOG("captura conta: conectada=%d foto=%d", account.signedIn(), !account.avatar.empty());
+      LOG("captura painel sair: %d", quitPanel);
 #ifndef __XSDK__
       if(screen==PLAYER){
         LOG("captura qualidade: modo=%s fixa=%d mascara=%x painel=%d selecao=%d fonte=%d pausa=%d aviso=%d estado=%d erro=%s",playback::modeName(settings.videoMode),playback::manual(settings.videoMode),pl.qualityAvailable.load(),playerUI.panel,playerUI.panelSel,pl.actualHeight.load(),pl.paused.load(),now<manualNoticeUntil,pl.state.load(),pl.state==player::FAILED?pl.error.c_str():"");

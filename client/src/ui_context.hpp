@@ -60,6 +60,7 @@ struct UiContext {
   bool& accountKnown;
   bool& accountFailed;
   bool& logoutPanel;
+  bool& quitPanel;  // "Sair do Tube360?": o ícone de energia do trilho abre; A sai, B volta (ui_shell.hpp)
   std::function<void()> applySleep;
   std::function<void()> beginLogin;
   std::function<std::string(int)> sleepLabel;
@@ -227,6 +228,7 @@ struct UiContext {
   void localInput(uint64_t now);
   void videoMenuInput(uint64_t now);
   void unsubscribeInput();
+  void quitInput();
 
   // ---- Busca (ui_search.hpp)
   void searchInput(const char* const* keys);
@@ -248,6 +250,7 @@ struct UiContext {
   void playerNextInput();
   void ratePanelInput(uint64_t now);
   void playerNoticeDraw(uint64_t now);
+  void playerFailedKeys(uint64_t now);  // cartão de falha do vídeo: A tenta de novo, B volta
   void playerInput(uint64_t now, int optionCount);
   void playerShelfInput(uint64_t now);
   void playerShelfDraw(uint64_t now);

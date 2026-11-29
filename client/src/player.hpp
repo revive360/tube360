@@ -80,6 +80,16 @@ struct Player {
   std::atomic<bool> decDone{false};        // espelho de decEnded para o vigia (lido sem o mutex)
   std::atomic<uint64_t> framesIn{0};       // quadros decodificados entregues à fila, monotônico (vigia do player)
   std::atomic<bool> consoleFailure{false};  // as opções diretas acabaram: o vídeo para com a mensagem do console
+  // De que tipo foi a falha do vídeo; vira o código de `error` (sem idioma) que i18n::playerError traduz no cartão de falha.
+  enum Failure { FAIL_CONSOLE, FAIL_OFFLINE, FAIL_CLOCK, FAIL_GONE };
+  std::atomic<int> failureKind{FAIL_CONSOLE};
+  static int failureKindOf(yt::Failure failure, const std::string& status) {
+    if (failure == yt::Failure::NETWORK || failure == yt::Failure::DNS) return FAIL_OFFLINE;
+    if (failure == yt::Failure::TLS_DATE) return FAIL_CLOCK;
+    if (failure == yt::Failure::REFUSAL && status == "ERROR") return FAIL_GONE;  // o YouTube respondeu "vídeo indisponível"
+    return FAIL_CONSOLE;
+  }
+  const char* failureCode() const { int k = failureKind; return k == FAIL_OFFLINE ? "offline" : k == FAIL_CLOCK ? "clock" : k == FAIL_GONE ? "gone" : "console"; }
   bool refreshed = false;
   bool sameUrlRetry = false;  // vídeo de membros: o 403 foi passageiro, a renovação reaproveita a mesma URL
   std::string cacheBase, requestLanguage = "en";
@@ -261,7 +271,7 @@ struct Player {
     if (renewing && !sameUrlRetry) validUntil = 0;
     sameUrlRetry = false;
     SDL_SetAtomicInt(&netBytes, 0);
-    consoleFailure = false; maxFrames = 10; startupFrames = 6; queueMin = maxFrames;
+    consoleFailure = false; failureKind = FAIL_CONSOLE; maxFrames = 10; startupFrames = 6; queueMin = maxFrames;
     speakerRequested = speaker; nest = false;
     id = vid; startAt = std::max(0.0, t); title = ttl; duration = dur; quality = q; error.clear();
     ring.assign(6u << 20, 0); rhead = rcount = 0; netEof = netErr = false; decEnded = false; decDone = false;
@@ -457,7 +467,7 @@ struct Player {
       if (renew && !refreshed) {
         LOG("console: renovando URL em %.3f s", position());
         start(id, position(), title, duration, quality, speakerRequested, true);
-      } else { if (audio) SDL_PauseAudioStreamDevice(audio); error = "console"; state = FAILED; consoleFailure = renew = false; }
+      } else { if (audio) SDL_PauseAudioStreamDevice(audio); error = failureCode(); state = FAILED; consoleFailure = renew = false; }
       return nullptr;
     }
     double speaker = -1;

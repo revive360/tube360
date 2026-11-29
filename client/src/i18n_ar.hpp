@@ -352,8 +352,8 @@ inline const char* arabic(Key key) {
     case Key::MusicLiked: return "الموسيقى المعجب بها";
     case Key::MusicAccountUnavailable: return "موسيقى الحساب غير متاحة. حاول لاحقًا.";
     case Key::OnConsole: return "على هذا الجهاز";
-    case Key::LocalLater: return "المشاهدة لاحقًا · الجهاز";
-    case Key::LocalHistory: return "متابعة · الجهاز";
+    case Key::LocalLater: return "المشاهدة لاحقًا · على هذا الجهاز";
+    case Key::LocalHistory: return "متابعة · على هذا الجهاز";
     case Key::LocalOnly: return "محفوظ هنا. لا يُرسل إلى حسابك.";
     case Key::RemoveLocalLater: return "إزالة من القائمة المحلية";
     case Key::ClearLocalHistory: return "مسح السجل المحلي";
@@ -469,6 +469,14 @@ inline const char* arabic(Key key) {
     case Key::TextSizeLarge: return "كبير";
     case Key::TextSizeLarger: return "أكبر";
     case Key::TextSizeHelp: return "نص أكبر وأعمدة أقل. شاشات SD تستخدم حجم كبير على الأقل.";
+
+    case Key::QuitTitle: return "الخروج من Tube360؟";
+    case Key::AnswerYes: return "نعم";
+    case Key::AnswerNo: return "لا";
+    case Key::TryAgain: return "إعادة المحاولة";
+    case Key::NoLocalHistory: return "ستظهر هنا الفيديوهات التي تشاهدها على هذا الجهاز.";
+    case Key::NoLocalLater: return "ستظهر هنا الفيديوهات التي تحفظها للمشاهدة لاحقًا على هذا الجهاز.";
+    case Key::ListLoadFailed: return "تعذّر التحميل. اضغط A للمحاولة.";
 
     default: return nullptr;  // Strings novas usam inglês até receberem tradução.
   }

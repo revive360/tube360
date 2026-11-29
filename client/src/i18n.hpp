@@ -372,8 +372,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SearchClear, "Clear filters", "Limpar filtros", "Borrar filtros") \
   X(SearchAny, "Any", "Qualquer", "Cualquiera") \
   X(OnConsole, "On this console", "Neste console", "En esta consola") \
-  X(LocalLater, "Watch later · console", "Assistir mais tarde · console", "Ver más tarde · consola") \
-  X(LocalHistory, "Continue · console", "Continuar · console", "Continuar · consola") \
+  X(LocalLater, "Watch later · On this console", "Assistir mais tarde · Neste console", "Ver más tarde · En esta consola") \
+  X(LocalHistory, "Continue · On this console", "Continuar · Neste console", "Continuar · En esta consola") \
   X(LocalOnly, "Saved here. Never sent to your account.", "Salvo aqui. Nunca enviado à sua conta.", "Guardado aquí. Nunca se envía a tu cuenta.") \
   X(RemoveLocalLater, "Remove from local list", "Remover da lista local", "Quitar de la lista local") \
   X(ClearLocalHistory, "Clear local history", "Apagar histórico local", "Borrar historial local") \
@@ -498,6 +498,15 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(TextSizeLarge, "Large", "Grande", "Grande") \
   X(TextSizeLarger, "Larger", "Maior", "Más grande") \
   X(TextSizeHelp, "Bigger text and fewer columns. SD TVs always use at least Large.", "Textos maiores e menos colunas. TVs SD usam no mínimo Grande.", "Texto más grande y menos columnas. Las TV SD usan como mínimo Grande.") \
+  /* */ \
+  /* ---- Leva 2 (F86): telas e textos */ \
+  X(QuitTitle, "Exit Tube360?", "Sair do Tube360?", "¿Salir de Tube360?") \
+  X(AnswerYes, "Yes", "Sim", "Sí") \
+  X(AnswerNo, "No", "Não", "No") \
+  X(TryAgain, "Try again", "Tentar de novo", "Reintentar") \
+  X(NoLocalHistory, "Videos you watch on this console appear here.", "Os vídeos que você assistir neste console aparecem aqui.", "Los videos que veas en esta consola aparecen aquí.") \
+  X(NoLocalLater, "Videos you save for later on this console appear here.", "Os vídeos que você salvar para ver depois neste console aparecem aqui.", "Los videos que guardes para ver más tarde en esta consola aparecen aquí.") \
+  X(ListLoadFailed, "Could not load. Press A to retry.", "Não foi possível carregar. A para tentar de novo.", "No se pudo cargar. Pulsa A para reintentar.") \
   /* ---- fim da lista */
 
 enum class Key {
@@ -527,18 +536,25 @@ inline std::string localCount(Lang lang, size_t count, bool history) {
 }
 inline Key quality(int q) { return q == 360 ? Key::Q360 : q == 480 ? Key::Q480 : Key::Q720; }
 
-// player.hpp mantém os diagnósticos internos; só a apresentação é traduzida.
+// player.hpp mantém os diagnósticos internos como CÓDIGOS (sem idioma); só a apresentação é traduzida.
+// Códigos: members, members_unsupported, private, age, gone, offline, clock, live_waiting, manual_quality_*, console; "Nest" no texto = alto-falante.
 inline Key playerError(const std::string& error) {
   if (error == "members_unsupported") return Key::MembersXboxUnavailable;
   if (error == "live_waiting") return Key::LiveWaiting;
   if (error == "manual_quality_unavailable") return Key::ManualQualityMissing;
   if (error == "manual_quality_failed") return Key::ManualQualityFailed;
   if (error == "console") return Key::ConsoleVideoError;
-  if (error == "Vídeo só para membros do canal") return Key::VideoMembers;
-  if (error == "Vídeo privado") return Key::VideoPrivate;
-  if (error == "Vídeo com restrição de idade") return Key::VideoAge;
-  if (error == "Vídeo indisponível no YouTube") return Key::VideoGone;
+  if (error == "members") return Key::VideoMembers;
+  if (error == "private") return Key::VideoPrivate;
+  if (error == "age") return Key::VideoAge;
+  if (error == "gone") return Key::VideoGone;
+  if (error == "offline") return Key::NetworkFailed;
+  if (error == "clock") return Key::ClockWrong;
   if (error.find("Nest") != std::string::npos) return Key::SpeakerError;
   return Key::VideoOpenError;
+}
+// Tentar de novo adianta quando a falha pode passar (rede, relógio, live que ainda não começou); vídeo de membros, privado, com idade ou removido não.
+inline bool playerRetryable(const std::string& error) {
+  return error != "members" && error != "members_unsupported" && error != "private" && error != "age" && error != "gone";
 }
 }  // namespace i18n

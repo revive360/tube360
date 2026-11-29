@@ -87,7 +87,7 @@ struct Player : player::Player {
       media = client.player(id,quality,nullptr,videoMode,audioSelection,AudioTransport::audioResponse(memberResponse(&client)));
       if (stop) return;
       if (media.status != "OK" || media.audio.url.empty()) {
-        if (media.reason == "members") error = "Vídeo só para membros do canal";
+        if (media.reason == "members") error = "members";
         audioFailure = AVERROR_STREAM_NOT_FOUND; return;
       }
       if (!attempt) { audioTracks = media.audioTracks; selectedAudio = media.selectedAudio; tracksReady = true; }

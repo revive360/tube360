@@ -116,7 +116,8 @@ inline void Player::decodeOriginal() {
   if (media.status != "OK") {
     LOG("console: player %s, classe %s, cliente %s, %u pedidos: %s", media.status.c_str(), yt::failureName(media.failure),
         media.playerClient.c_str(), media.playerAttempts, media.reason.c_str());
-    if (media.reason == "members") { error = "Vídeo só para membros do canal"; state = FAILED; return; }
+    if (media.reason == "members") { error = "members"; state = FAILED; return; }
+    failureKind = failureKindOf(media.failure, media.status);
     directFailed(); return;
   }
   LOG("console: player OK, cliente %s, %u pedidos: %s resolucao_ms=%llu",media.playerClient.c_str(),media.playerAttempts,media.playerTrace.c_str(),
@@ -672,6 +673,7 @@ inline void Player::decodeOriginal() {
     for (const auto* file : {videoFile.get(),audioFile.get()}) if (file && file->failed)
       LOG("rede: falha Range classe %s HTTP %ld, pedidos %u, retomadas %u: %s",yt::failureName(file->failure),file->status,
           file->requests.load(),file->resumes.load(),file->error.c_str());
+    for (const auto* file : {videoFile.get(),audioFile.get()}) if (file && file->failed && failureKindOf(file->failure,"")==FAIL_OFFLINE) failureKind = FAIL_OFFLINE;
     if (!consoleFailure) directFailed();
   }
   else { SDL_LockMutex(mu); decEnded = true; decDone = true; SDL_UnlockMutex(mu); }
