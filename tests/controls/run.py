@@ -43,6 +43,11 @@ for path in sorted((ROOT / 'client/src').rglob('*.hpp')):
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if MENU_VIEW.search(line.split('//')[0]):
             bad.append(f'{name}:{number}: Menu/View lido cru (use ctl::hit): {line.strip()}')
+# Tocando agora (decisão 22): as abas andam por LT/RT do mapa e a dica do rodapé mostra o par; sem isso a linha do mapa vira letra morta.
+music = (ROOT / 'client/src/ui_music.hpp').read_text()
+for need in ('ctl::hit(in, now_ctx, Act::PrevTab)', 'ctl::hit(in, now_ctx, Act::NextTab)', '{Ctx::MusicNow, Act::PrevTab,'):
+    if need not in music:
+        bad.append(f'client/src/ui_music.hpp: falta {need} (abas do Tocando agora em LT/RT)')
 if bad:
     print('Input:: cru em arquivo convertido (use ctl::hit / ctl::inputIndex):')
     print('\n'.join(bad))

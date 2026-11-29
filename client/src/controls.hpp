@@ -36,7 +36,7 @@ static constexpr Table kMap[(int)Ctx::Count] = {
   /* Update     */ {{Act::Open,      Act::Back, Act::None,       Act::None,    Act::None,     Act::None,     Act::None,     Act::None,        Act::Refresh, Act::None}},
   /* PlayerShelf*/ {{Act::Open,      Act::Back, Act::WatchLater, Act::None,    Act::PrevTab,  Act::NextTab,  Act::None,     Act::None,        Act::Pause,   Act::Options}},
   /* MusicPage  */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::None,    Act::Options}},
-  /* MusicNow   */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevItem, Act::NextItem, Act::None,     Act::None,        Act::Pause,   Act::SongVideo}},  // Tocando agora: LB RB = faixa anterior/próxima (como no player); LT RT livres (as abas ficam pelas setas); View = Música/Vídeo
+  /* MusicNow   */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevItem, Act::NextItem, Act::PrevTab,  Act::NextTab,     Act::Pause,   Act::SongVideo}},  // Tocando agora: LB RB = faixa anterior/próxima (como no player); LT RT = abas A seguir, Letra, Relacionados (decisão 22); View = Música/Vídeo
 };
 
 constexpr Act act(Ctx c, Btn b) { return kMap[(int)c].a[(int)b]; }

@@ -35,9 +35,9 @@ int main() {
   for (Ctx c : {Ctx::Home, Ctx::Collection, Ctx::Channel, Ctx::Search, Ctx::MusicPage}) CHECK(button(c, Act::Options) == Btn::View && act(c, Btn::Menu) == Act::None);
   // Player, fileira, Shorts e Música (fila): View = opções e Menu = pausa, nos quatro
   for (Ctx c : {Ctx::Player, Ctx::PlayerShelf, Ctx::Shorts, Ctx::Music}) CHECK(button(c, Act::Options) == Btn::View && button(c, Act::Pause) == Btn::Menu);
-  // Tocando agora: LB RB = faixa anterior/próxima (como no player e nos Shorts); LT RT sem ação (a decisão deixou livres)
+  // Tocando agora: LB RB = faixa anterior/próxima (como no player e nos Shorts); LT RT = abas A seguir, Letra, Relacionados (decisão 22 do Pedro)
   CHECK(button(Ctx::MusicNow, Act::PrevItem) == Btn::LB && button(Ctx::MusicNow, Act::NextItem) == Btn::RB);
-  CHECK(act(Ctx::MusicNow, Btn::LT) == Act::None && act(Ctx::MusicNow, Btn::RT) == Act::None && act(Ctx::Music, Btn::LT) == Act::None && act(Ctx::Music, Btn::RT) == Act::None);
+  CHECK(act(Ctx::MusicNow, Btn::LT) == Act::PrevTab && act(Ctx::MusicNow, Btn::RT) == Act::NextTab && act(Ctx::Music, Btn::LT) == Act::None && act(Ctx::Music, Btn::RT) == Act::None);
   for (Ctx c : {Ctx::Player, Ctx::Shorts, Ctx::Music, Ctx::MusicNow}) CHECK(act(c, Btn::LB) == Act::PrevItem && act(c, Btn::RB) == Act::NextItem);
   CHECK(act(Ctx::Home, Btn::X) == Act::WatchLater && act(Ctx::Music, Btn::X) == Act::AddQueue);
   CHECK(act(Ctx::Player, Btn::Y) == Act::Quality && act(Ctx::Home, Btn::Y) == Act::Search);
@@ -48,7 +48,7 @@ int main() {
   CHECK(button(Ctx::Update, Act::Refresh) == Btn::Menu && !has(Ctx::Panel, Act::Refresh) && act(Ctx::Settings, Btn::LB) == Act::PrevTab);
   CHECK(act(Ctx::Shorts, Btn::LT) == Act::VolumeDown && act(Ctx::Shorts, Btn::RT) == Act::VolumeUp && pairSecond(Act::VolumeUp));  // volume nos Shorts
   CHECK(act(Ctx::PlayerShelf, Btn::LB) == Act::PrevTab && act(Ctx::PlayerShelf, Btn::X) == Act::WatchLater);  // abas da fileira do player
-  CHECK(!has(Ctx::MusicNow, Act::PrevTab) && !has(Ctx::MusicNow, Act::NextTab));  // as abas do Tocando agora andam pelas setas, não por botão
+  CHECK(button(Ctx::MusicNow, Act::PrevTab) == Btn::LT && button(Ctx::MusicNow, Act::NextTab) == Btn::RT);  // abas do Tocando agora nos gatilhos, também pelas setas
   CHECK(!has(Ctx::MusicNow, Act::VolumeDown) && !has(Ctx::MusicNow, Act::VolumeUp) && act(Ctx::MusicNow, Btn::View) == Act::SongVideo);  // o volume sai dos gatilhos
   CHECK(act(Ctx::MusicPage, Btn::X) == Act::AddQueue && act(Ctx::MusicPage, Btn::LB) == Act::PrevTab && act(Ctx::Music, Btn::LB) == Act::PrevItem);  // páginas de Música x Tocando agora
   // Start pausa e View abre as opções no player, na fileira e nos Shorts; o Menu do Início e das coleções continua sendo as opções
@@ -63,6 +63,8 @@ int main() {
   in.fired[FakeInput::START] = true; CHECK(hit(in, Ctx::Player, Act::Pause) && !hit(in, Ctx::Player, Act::Options) && !hit(in, Ctx::Player, Act::Pause));
   in.fired[FakeInput::BACK] = true; CHECK(hit(in, Ctx::Player, Act::Options) && !hit(in, Ctx::Player, Act::Pause));
   in.fired[FakeInput::BACK] = true; CHECK(hit(in, Ctx::MusicNow, Act::SongVideo));
+  in.fired[FakeInput::RT] = true; CHECK(!hit(in, Ctx::MusicNow, Act::NextItem) && hit(in, Ctx::MusicNow, Act::NextTab));  // RT troca a aba, não a faixa
+  in.fired[FakeInput::RB] = true; CHECK(!hit(in, Ctx::MusicNow, Act::NextTab) && hit(in, Ctx::MusicNow, Act::NextItem));
   std::printf(fails ? "%d falhas\n" : "controls: ok\n", fails);
   return fails != 0;
 }
