@@ -101,6 +101,12 @@ int main(int argc,char** argv) {
     write(d+"session.txt",dirty);write(d+"tube360.log","navegacao: Home -> Player\n");
     write(d+"boot-app.log","boot app begin app.loop running\n"+fenceInfo);
     J hang;check(parse(reports::make(d),hang) && text(hang,"category")=="crash" && text(hang,"error").find("last checkpoint: app.loop")!=string::npos,"hang report uses last useful checkpoint, not informational fence line");
+    write(d+"tube360.log","navegacao: Home -> Player\nguide: aberto (quadros do sistema 3)\n");
+    check(parse(reports::make(d),hang) && text(hang,"category")=="crash" && text(hang,"error").find("unclean session; last checkpoint: app.loop; guide open at end")==0,"session that ends with the Guide open says so in the report");
+    write(d+"tube360.log","navegacao: Home -> Player\nguide: aberto (quadros do sistema 3)\nguide: fechado\n");
+    check(parse(reports::make(d),hang) && text(hang,"error").find("unclean session; last checkpoint: app.loop")==0 && text(hang,"error").find("guide")==string::npos,"Guide closed again before the end is an ordinary unclean session");
+    write(d+"tube360.log","navegacao: Home -> Player\n");
+    check(parse(reports::make(d),hang) && text(hang,"error").find("guide")==string::npos,"no Guide line, no Guide hint");
     write(d+"tube360.log","Vulkan falhou (2): vkWaitForFences(...)\n");
     check(parse(reports::make(d),hang) && text(hang,"category")=="crash","runtime-only Vulkan failure survives report assembly");
     write(d+"session.txt",dirty);write(d+"tube360.log",privateLog+"navegacao: Home -> Player\n"+string(10000,'x')+"\n");

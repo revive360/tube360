@@ -43,6 +43,7 @@
 #include "local_library.hpp"
 #include "yt/console_account.hpp"
 #include "sleep.hpp"
+#include "guide_watch.hpp"
 #include "icons.hpp"
 #include "cast/receiver.hpp"
 #ifdef TUBE360_F33_BENCH
@@ -55,6 +56,7 @@
 #ifdef __XSDK__
 #include "xsdk/net.h"
 #include "xsdk/kernel.h"
+#include "xsdk/present.h"
 extern "C" void install_player_fault_handler();
 // XAM começa com recepção de 16 KB por socket; 63 KB segura o fluxo de vídeo com folga (xsdk/net.h).
 extern "C" const XsdkNetworkLimits xsdk_network_limits = {32, 8, 63, 16};
@@ -1231,6 +1233,9 @@ int run(int argc, char** argv) {
   phoneThread = yt::worker([](void* p) { auto* r = static_cast<PhoneRun*>(p); r->net->run(*r->core); return 0; }, "remote", &phoneRun);
   struct PhoneThreadGuard { phonectl::Net& net; SDL_Thread*& thread; ~PhoneThreadGuard() { net.quit = true; if (thread) SDL_WaitThread(thread, nullptr); thread = nullptr; } } phoneGuard{phoneNet, phoneThread};  // a thread sai mesmo se uma exceção atravessar o run()
   boot_event("begin","app.first-frame","enter render loop; no disk logging each frame after ready");
+#ifdef __XSDK__
+  GuideWatch guideWatch;
+#endif
   while (!quit) {
 #ifndef __XSDK__
     searchFrames.tick(screen==SEARCH);
@@ -1268,6 +1273,10 @@ int run(int argc, char** argv) {
     }
     in.tick(now);
     boot_session_heartbeat();
+#ifdef __XSDK__
+    guideWatch.sample(now,[]{XsdkPresentStats stats{};xsdk_present_stats(&stats);return stats.system_frames;},
+                      [](bool open,uint32_t frames){if(open)LOG("guide: aberto (quadros do sistema %u)",(unsigned)frames);else LOG("guide: fechado");});
+#endif
     if (shotPath) {
       in.clear();
       static const char* script = std::getenv("XT_KEYS");

@@ -52,6 +52,13 @@ class FenceTests(unittest.TestCase):
             self.assertEqual(without[-2:], with_info[-2:])
             self.assertNotEqual(with_info[-1], 'gpu.fence')
 
+    def test_session_that_ends_with_the_guide_open_has_its_own_signature(self):
+        guide = r.classify(self.data('unclean session; last checkpoint: crt.main; guide open at end'))
+        self.assertEqual(guide, ('crash', 'session.guide-open'))
+        self.assertNotEqual(guide, r.classify(self.data('unclean session; last checkpoint: crt.main')))
+        # A dica só vale junto de sessão não fechada.
+        self.assertEqual(r.classify(self.data('guide open at end', '')), ('other', 'other'))
+
     def test_open_session_and_legacy_checkpoint_stay_reportable(self):
         self.assertEqual(r.classify(self.data('unclean session')), ('crash', 'session.unclean'))
         for point in ('gpu.fence', 'frame.fence', 'frame.complete'):
