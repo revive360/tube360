@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.4.1] — Unreleased
+
+### Added
+
+- Your videos (#6): a fourth Library shortcut opens the uploads of the signed-in account. Signed rules gain an optional `myVideosId`; rules signed for older apps stay valid.
+- Text size in Settings: Normal, Large and Larger (`text_size=0|1|2`), with a 19 px floor for text on the 720 canvas; the player's resolution badge (15 px) is the only exception. An old `large_text=on` loads as Large, and SD (480) output starts at Large.
+- The power icon asks "Exit Tube360?" (A yes, B no) in English, Portuguese, Spanish and Arabic instead of closing on the first A.
+- The four Inter fonts are carried inside `tube360.xex` as a fallback when the files beside it are missing. The Noto Sans Arabic files are still required beside the app for Arabic.
+- Error reports say when the Xbox Guide was open; a session that ends with the Guide open is still sent, marked as such.
+
+### Changed
+
+- One button map on every screen: View opens options (Menu now only pauses where something plays, searches on the keyboard and checks again in the update panel); LB RB are previous/next everywhere, including Music Now playing, where LT RT switch the Up next, Lyrics and Related tabs. Footer prompts follow the map.
+- The player's icon row opens on the first button (play/pause) instead of the sleep timer. The sleep timer panel still says it turns off only the Xbox.
+- Local lists read "Watch later · On this console" and "Continue · On this console" (and the equivalents in pt, es and ar).
+- Playback failure cards name the cause (no connection, wrong clock, video no longer available, members only), offer A Try again where a retry can help and B Back, in the player and in Shorts.
+- A list that fails to load says "Could not load. Press A to retry." and A loads it again (for example History, a channel or a playlist). Failed account actions still say "Could not save".
+- Home: the focused chip is distinct from the active one, the next card peeks in at the edge of scrolling shelves, a Shorts row waits for the row of videos above it to fill, and the Shorts channel name sits above a two-line title.
+- Player hints, title, Shorts hints and Shorts action labels stay legible over bright video (at least 4.5:1 measured).
+
+### Fixed
+
+- SD output: Automatic stops at 480p, so 480 consoles no longer decode a 1080p source only to shrink it; the picture stopping while the sound went on came from the quality steps that followed (#79). Shorts keep 480×854.
+- The display retries the swapchain once when the kernel moves the viewport between choosing the output and opening it.
+- Video chroma planes use 4-byte aligned offsets in the staging buffer; an 854×468 source no longer fails on the safe path.
+- Music: the queue moves on when the audio queue stalls after the end or when a track fails; album art and avatars are requested at card size.
+- The Library opened before the account answered now fills in when it does.
+- In Arabic with large text on SD, the Settings arrows no longer cover the value.
+
 ## [0.3.3] — 2026-11-26
 
 ### Added

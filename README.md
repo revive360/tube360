@@ -160,7 +160,7 @@ flowchart LR
     YT -->|selected audio URL| N
 ```
 
-The normal path is native H.264/AAC playback. Automatic prefers detail up to 1080p, while the 720p60 profile favors frame rate and 1080p30 limits source selection to 30 fps. A profile is a preference, not a guarantee of sustained 60 fps: the player can reduce presentation to 30 fps and choose a lighter direct rendition. 720p30 is the console target; performance still needs checking on your console and content.
+The normal path is native H.264/AAC playback. Automatic prefers detail up to 1080p (on SD output, 480i/480p/576i, it stops at 480p: a sharper source would only be scaled down), while the 720p60 profile favors frame rate and 1080p30 limits source selection to 30 fps. A profile is a preference, not a guarantee of sustained 60 fps: the player can reduce presentation to 30 fps and choose a lighter direct rendition. 720p30 is the console target; performance still needs checking on your console and content.
 
 Choose fixed 480p, 360p, 240p or 144p in Settings or press Y during video playback to open Quality. The video menu lists only direct H.264/AAC choices offered by that video. Manual selection keeps the exact source height, position and pause state; sustained pressure shows a message instead of changing quality. An unavailable saved quality reports an error and Y opens the available choices. Return to Automatic to resume the adaptive ladder. Without an active video, Settings saves a default from all seven choices.
 
@@ -233,9 +233,9 @@ Button prompts use the Xbox One / Series style (Menu / View are Start / Back on 
 
 | Where | Button | Action |
 |---|---|---|
-| Home / browsing | A · X · Y | Open / watch · Refresh · Search |
+| Home / browsing | A · X · Y | Open / watch · Watch later · Search |
 | | D-pad left from first column | Side menu |
-| | View | Card actions: channel, Watch later or radio (View is the options button everywhere; Menu only pauses) |
+| | View | Card actions: channel, Watch later or radio (View is the options button on every screen; Menu pauses where something plays, searches on the keyboard and checks again in the update panel) |
 | | B | Back one page |
 | Search keyboard | A · X · Y · Menu | Type · Delete · Space · Search |
 | Search / results | LB | Filters; A applies, B discards changes |
@@ -245,12 +245,13 @@ Button prompts use the Xbox One / Series style (Menu / View are Start / Back on 
 | | Left / Right on timeline | −10 s / +10 s |
 | | Down from timeline · Up from icon row | Options below the timeline · Return to timeline |
 | | Left / Right, then A | Select / activate an icon: captions, quality, sound, timer, audio, like, dislike, channel or live edge |
-| | LB / RB | −1 min / +1 min |
-| | Y · X | SponsorBlock skip/undo or Quality menu · TV / speaker sound |
+| | LB / RB | Previous / next video |
+| | Y · X | SponsorBlock skip/undo or Quality menu · Watch later |
 | | LT / RT | Hold to rewind / fast-forward; accelerates, release to seek |
 | | B | Close one level at a time, then leave the video |
 | | View | Show / hide the options row (Menu pauses, so View took its old job) |
-| Music Now playing | B | Stop and clear queue; return to source page |
+| Music Now playing | LB / RB · LT / RT | Previous / next track · Up next, Lyrics and Related tabs |
+| | B | Stop and clear queue; return to source page |
 | Settings | Up / Down · Left / Right · A / B | Choose row · Change value · Open / Back |
 | Up next | A / B | Play now / Cancel |
 | Sleep warning | A / B | +15 min / Cancel |
@@ -278,7 +279,7 @@ request. One recovery attempt may run after three seconds from selection, even b
 
 | File | Purpose |
 |---|---|
-| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, legacy `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `large_text=on\|off`, `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (default on), captions and timer target. |
+| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, legacy `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `text_size=0\|1\|2` (Normal, Large, Larger; the old `large_text=on` means Large), `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (default on), captions and timer target. |
 | `nest.txt` | Speaker host and optional port on line 1; display name on line 2. |
 | `marca.txt` | Optional custom name on line 1 and `retangulo` on line 2. |
 | `net_log.txt` | Optional debug UDP destination (`<PC-IP> <port>`). Keep it private. |

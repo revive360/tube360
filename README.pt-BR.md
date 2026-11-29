@@ -162,7 +162,7 @@ flowchart LR
     YT -->|URL da faixa escolhida| N
 ```
 
-O caminho normal é H.264/AAC nativo. Automático prefere detalhe até 1080p; 720p60 prioriza cadência; 1080p30 limita a escolha a fontes de até 30 fps. O perfil é uma preferência, não uma garantia de 60 fps sustentados: o player pode reduzir a apresentação a 30 fps e escolher uma fonte direta mais leve. 720p30 é a meta do console; o desempenho precisa ser conferido no seu Xbox e conteúdo.
+O caminho normal é H.264/AAC nativo. Automático prefere detalhe até 1080p (na saída SD, 480i/480p/576i, para em 480p: uma fonte maior só seria reduzida); 720p60 prioriza cadência; 1080p30 limita a escolha a fontes de até 30 fps. O perfil é uma preferência, não uma garantia de 60 fps sustentados: o player pode reduzir a apresentação a 30 fps e escolher uma fonte direta mais leve. 720p30 é a meta do console; o desempenho precisa ser conferido no seu Xbox e conteúdo.
 
 Escolha 480p, 360p, 240p ou 144p fixos nas Configurações ou no menu Qualidade do player (Y quando não houver ação do SponsorBlock). Durante o vídeo, a lista oferece somente as fontes H.264/AAC disponíveis nele. A seleção manual mantém altura, posição e pausa; pressão sustentada mostra um aviso e não troca a fonte. Uma qualidade salva indisponível mostra erro e permite escolher outra. Voltar a Automático reativa a escada adaptativa. Sem vídeo ativo, Configurações salva um padrão entre as sete opções.
 
@@ -235,9 +235,9 @@ As dicas usam o estilo Xbox One / Series (Menu / View correspondem a Start / Bac
 
 | Onde | Botão | Ação |
 |---|---|---|
-| Início / navegação | A · X · Y | Abrir / assistir · Atualizar · Buscar |
+| Início / navegação | A · X · Y | Abrir / assistir · Assistir mais tarde · Buscar |
 | | Esquerda na primeira coluna | Menu lateral |
-| | View | Ações do card: canal, Assistir mais tarde ou rádio (o View é o botão de opções em toda tela; o Menu só pausa) |
+| | View | Ações do card: canal, Assistir mais tarde ou rádio (o View é o botão de opções em toda tela; o Menu pausa onde algo toca, busca no teclado e verifica de novo no painel de atualização) |
 | | B | Voltar uma página |
 | Teclado de busca | A · X · Y · Menu | Digitar · Apagar · Espaço · Buscar |
 | Busca / resultados | LB | Filtros; A aplica, B descarta as alterações |
@@ -247,12 +247,13 @@ As dicas usam o estilo Xbox One / Series (Menu / View correspondem a Start / Bac
 | | Esquerda / Direita na linha do tempo | −10 s / +10 s |
 | | Baixo na linha do tempo · Cima nos ícones | Opções abaixo da linha do tempo · Voltar à linha do tempo |
 | | Esquerda / Direita, depois A | Selecionar / ativar ícone: legenda, qualidade, som, timer, áudio, gostei, não gostei, canal ou ao vivo |
-| | LB / RB | −1 min / +1 min |
-| | Y · X | Pular/voltar no SponsorBlock ou abrir Qualidade · Som TV / caixa |
+| | LB / RB | Vídeo anterior / próximo |
+| | Y · X | Pular/voltar no SponsorBlock ou abrir Qualidade · Assistir mais tarde |
 | | LT / RT | Segure para voltar / avançar; acelera, solte para continuar |
 | | B | Fechar um nível por vez, depois sair do vídeo |
 | | View | Mostrar / esconder a linha de opções (o Menu pausa, então o View assumiu o papel antigo dele) |
-| Música, Tocando agora | B | Parar e limpar fila; voltar à página de origem |
+| Música, Tocando agora | LB / RB · LT / RT | Faixa anterior / próxima · Abas A seguir, Letra e Relacionados |
+| | B | Parar e limpar fila; voltar à página de origem |
 | Configurações | Cima / Baixo · Esquerda / Direita · A / B | Escolher linha · Mudar valor · Abrir / Voltar |
 | Próximo vídeo | A / B | Assistir agora / Cancelar |
 | Aviso do timer | A / B | +15 min / Cancelar |
@@ -263,7 +264,7 @@ Use Configurações na TV; os valores ficam em `settings.txt` ao lado do XEX. Os
 
 | Arquivo | Função |
 |---|---|
-| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `large_text=on\|off`, `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (ligado por padrão), legendas e alvo do timer. |
+| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `text_size=0\|1\|2` (Normal, Grande, Maior; o antigo `large_text=on` vale Grande), `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (ligado por padrão), legendas e alvo do timer. |
 | `nest.txt` | Host e porta opcional da caixa na linha 1; nome exibido na linha 2. |
 | `marca.txt` | Nome personalizado na linha 1 e `retangulo` opcional na linha 2. |
 | `net_log.txt` | Destino UDP de depuração (`<IP-PC> <porta>`). Mantenha privado. |
