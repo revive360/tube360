@@ -2,6 +2,7 @@
 
 Uso: embedded_fonts.py PASTA_DE_EVIDENCIA. Cada caso roda o tube360 real, offscreen, com uma pasta de assets própria e tira uma captura."""
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -85,3 +86,14 @@ code, image, log = run('ar-no-noto', lang='ar', inter=True)
 out = (base / 'ar-no-noto/stdout.log').read_text(errors='replace') + log
 assert code == 0 and image and 'fonte embutida: noto-sans-arabic-' not in out, (code, log[-500:])
 print('PASS Arabic interface without the Noto files still opens; Noto is not embedded (Inter only)', flush=True)
+
+# Sem os Noto ao lado o texto árabe some (a tela é outra): os textos para o usuário não podem dizer que o Noto vai embutido nem que é opcional.
+assert not same(arabic_files, image), 'Arabic without the Noto files drew like with them: is Noto embedded again? Then update this check'
+glob = next(l for l in (ROOT / 'client/fonts.cmake').read_text().splitlines() if l.startswith('file(GLOB TUBE360_FONT_FILES'))
+assert 'noto-sans-arabic' not in glob
+claims = [l for l in (ROOT / 'THIRD_PARTY.md').read_text().splitlines() if l.startswith('| [Noto Sans Arabic') and 'embedded' in l]
+claims += [l.strip() for l in (ROOT / 'tools/package-xbox.py').read_text().splitlines() if re.search(r'noto-sans-arabic-\*\.ttf\) (are optional|sao opcionais)', l)]
+claims += [l for name in ('README.md', 'README.pt-BR.md') for l in (ROOT / name).read_text().splitlines()
+           if ('built into `tube360.xex`' in l or 'dentro do `tube360.xex`' in l) and 'Arabic' not in l and 'árabe' not in l]
+assert not claims, 'user-facing text still says the Arabic fonts are embedded or optional: ' + repr(claims)
+print('PASS Arabic without the Noto files draws without Arabic glyphs, and no user-facing text says Noto is embedded or optional', flush=True)
