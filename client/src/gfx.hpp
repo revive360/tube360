@@ -605,6 +605,21 @@ inline void playerIsland(Gfx& g, float x, float w) {
   rect(g, x, y, w, h, {0,0,0,160.f/255}, h / 2);
 }
 
+// Onde Cb e Cr começam no staging. O V4X só copia buffer para imagem em offsets múltiplos de 4 e o YUV chega colado: numa fonte 854x468
+// o Cr cairia no byte 499590 e o vkEndCommandBuffer falharia no primeiro quadro (relatório 35 da 0.3.3, caminho safe).
+struct VideoPlanes { size_t cb, cr, bytes; };
+inline VideoPlanes videoPlanes(int w, int h) {
+  size_t y = (size_t)w * h, c = (size_t)((w + 1) / 2) * ((h + 1) / 2);
+  size_t cb = (y + 3) & ~size_t(3), cr = (cb + c + 3) & ~size_t(3);
+  return {cb, cr, cr + c};
+}
+// Y, Cb e Cr colados (como o decodificador entrega) para os offsets alinhados do staging; false se `size` não é um quadro w x h inteiro.
+inline bool videoCopyPlanes(uint8_t* to, const uint8_t* from, size_t size, int w, int h) {
+  VideoPlanes planes = videoPlanes(w, h); size_t ySize = (size_t)w * h, cSize = planes.bytes - planes.cr;
+  if (size != ySize + 2 * cSize) return false;
+  std::memcpy(to, from, ySize); std::memcpy(to + planes.cb, from + ySize, cSize); std::memcpy(to + planes.cr, from + ySize + cSize, cSize);
+  return true;
+}
 inline void videoCreate(Gfx& g, Video& v, int w, int h) {
   v.w = w; v.h = h;
   v.y = makeImage(g, w, h, VK_FORMAT_R8_UNORM, false);
@@ -612,7 +627,7 @@ inline void videoCreate(Gfx& g, Video& v, int w, int h) {
   v.cr = makeImage(g, (w + 1) / 2, (h + 1) / 2, VK_FORMAT_R8_UNORM, false);
   v.set = allocSet(g, g.vidLayout);
   bindImage(g, v.set, 0, v.y.view); bindImage(g, v.set, 1, v.cb.view); bindImage(g, v.set, 2, v.cr.view);
-  size_t bytes = (size_t)w * h + 2 * (size_t)((w + 1) / 2) * ((h + 1) / 2);
+  size_t bytes = videoPlanes(w, h).bytes;
   for (auto& s : v.staging) { s = makeBuf(g, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); std::memset(s.map, 0, bytes); }
   v.ready = false;
 }
@@ -633,7 +648,7 @@ inline uint8_t* videoStaging(Gfx& g, Video& v) { return (uint8_t*)v.staging[g.fi
 inline void videoCommit(Gfx& g, Video& v) { v.pending[g.fi] = true; v.ready = true; }
 inline void videoUpload(Gfx& g, Video& v, const void* bytes, size_t size, double pts) {
   uint64_t began = SDL_GetTicksNS();
-  std::memcpy(videoStaging(g,v), bytes, size);
+  if (!videoCopyPlanes(videoStaging(g,v), static_cast<const uint8_t*>(bytes), size, v.w, v.h)) std::memcpy(videoStaging(g,v), bytes, size);
   v.copiedNs = SDL_GetTicksNS() - began; v.pts = pts;
   ++g.uploadCount; g.uploadBytes += size; g.uploadNs += v.copiedNs; g.uploadMaxNs = std::max(g.uploadMaxNs,v.copiedNs);
   uint64_t now = SDL_GetTicks();
@@ -898,13 +913,14 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
                 VK_PIPELINE_STAGE_HOST_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
       v.surface->submitted = true;
     } else {
+    VideoPlanes planes = videoPlanes(v.w, v.h);
     VkDeviceSize off = 0;
     for (Tex* t : {&v.y, &v.cb, &v.cr}) {
+      off = t == &v.y ? 0 : t == &v.cb ? planes.cb : planes.cr;
       barrier(c, t->img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
       VkBufferImageCopy r{}; r.bufferOffset = off; r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; r.imageExtent = {(uint32_t)t->w, (uint32_t)t->h, 1};
       vkCmdCopyBufferToImage(c, v.staging[g.fi].b, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
       barrier(c, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-      off += (VkDeviceSize)t->w * t->h;
     }
     }
   }
