@@ -13,6 +13,8 @@ typedef struct {
     unsigned viewport_width, viewport_height;
     int steps;
     struct {int request; unsigned width, height; float aspect;} step[6];
+    // Viewport do kernel depois da escolha da saída (relatório 25: 640x480 e, na abertura do display, 852x480) e a extensão que o retry deve alcançar.
+    unsigned shift_width, retry_width, retry_height;
 } Scenario;
 
 #define HD(w, h, wide) {.display_width = w, .display_height = h, .is_widescreen = wide, .is_hi_def = 1, .refresh_rate = 60}
@@ -33,6 +35,11 @@ static const Scenario scenarios[] = {
         {{1080, 640, 480, 4.f / 3}, {480, 640, 480, 4.f / 3}, {720, 640, 480, 4.f / 3}}},
     // Safe (Trinity e demais): saída fixa em 720p; Configurações recusa a troca antes de chegar aqui (fixedOutput).
     {"safe-1080p-wide-fixed", 0, HD(1920, 1080, 1), 1280, 720, 2, {{1080, 1280, 720, 0}, {480, 1280, 720, 0}}},
+    // Trinity safe, painel SD wide: a escolha viu 640 e a abertura vê 852. O swapchain devolve OUT_OF_DATE com a saída já reescolhida em 864x480.
+    {"safe-480i-wide-viewport-shift", 0, {.display_width = 720, .display_height = 480, .is_interlaced = 1, .is_widescreen = 1, .refresh_rate = 59.94f},
+        640, 480, 1, {{720, 640, 480, 16.f / 9}}, 852, 864, 480},
+    {"native-480i-wide-viewport-shift", 1, {.display_width = 720, .display_height = 480, .is_interlaced = 1, .is_widescreen = 1, .refresh_rate = 59.94f},
+        640, 480, 1, {{720, 640, 480, 16.f / 9}}, 852, 864, 480},
 };
 
 static VkSurfaceKHR make_surface(struct VkInstance_T* instance) {
@@ -59,6 +66,7 @@ int main(int argc, char** argv) {
     gpu_registers[0x194c] = 2000; // contador de linhas além da altura: o scaler próprio não espera pelo fixture
     gpu_registers[0x1844] = 0x100000; gpu_registers[0x1848] = s->viewport_width; gpu_registers[0x184d] = s->viewport_width; gpu_registers[0x184e] = s->viewport_height;
     struct VkInstance_T instance = {0};
+    int retries = 0;
     for (int i = 0; i < s->steps; ++i) {
         width = s->step[i].width; height = s->step[i].height;
         int got = tube360_set_output(s->step[i].request);
@@ -66,7 +74,8 @@ int main(int argc, char** argv) {
         // como no console, que não sabia que 848 estava "errado" até o resolve recusar.
         if (getenv("OUTPUT_SWITCH_RULES_ONLY")) { width = tube360_display_width; height = tube360_display_height; }
         assert(got == (int)height && tube360_display_width == width && tube360_display_height == height);
-        assert(tube360_output_fixed() == !s->native);
+        // Saída fixa: caminho safe, ou painel SD (kernel) — só tela HD no native deixa o app trocar a saída.
+        assert(tube360_output_fixed() == (!s->native || s->dashboard.display_height <= 576));
         float aspect = tube360_output_aspect();
         assert(getenv("OUTPUT_SWITCH_RULES_ONLY") || aspect == s->step[i].aspect);
         VkSurfaceKHR surface = make_surface(&instance);
@@ -77,15 +86,30 @@ int main(int argc, char** argv) {
             .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, .preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
             .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, .presentMode = VK_PRESENT_MODE_FIFO_KHR};
         VkSwapchainKHR chain;
+        if (s->shift_width) {
+            gpu_registers[0x1961] = s->shift_width << 16 | s->viewport_height; // o kernel muda o viewport antes de o display abrir
+            VkResult first = vkCreateSwapchainKHR(0, &info, 0, &chain);
+            assert(first == VK_ERROR_OUT_OF_DATE_KHR && "the swapchain must ask for a new surface instead of failing the start");
+            assert(tube360_display_width == s->retry_width && tube360_display_height == s->retry_height);
+            assert(interrupts == removed && allocs == 2); // o display já foi fechado e os buffers devolvidos
+            allocs = 0; trace_done = 0; retries++;
+            // gfx::makeSwapchain: superfície nova, extensão nova, uma segunda tentativa.
+            vkDestroySurfaceKHR(&instance, surface, 0);
+            width = s->retry_width; height = s->retry_height;
+            surface = make_surface(&instance);
+            assert(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(0, surface, &caps) == VK_SUCCESS);
+            assert(caps.currentExtent.width == width && caps.currentExtent.height == height);
+            info.surface = surface; info.imageExtent = caps.currentExtent;
+        }
         assert(vkCreateSwapchainKHR(0, &info, 0, &chain) == VK_SUCCESS);
         Swapchain* result = v4x_object(chain);
-        assert(result->image_count == 2 && allocs == 2 && interrupts == i + 1 && removed == i);
+        assert(result->image_count == 2 && allocs == 2 && interrupts == i + 1 + retries && removed == i + retries);
         for (int b = 0; b < 2; ++b) assert(result->images[b].width == width && result->images[b].height == height);
         printf("step %d: request %dp -> surface=swapchain=present=%ux%u aspect=%.3f\n", i + 1, s->step[i].request, width, height, aspect);
         // gfx::output(): a swapchain sai antes de a saída ser reescolhida; o present real fecha o display e devolve o scaler.
         vkDestroySwapchainKHR(0, chain, 0);
         vkDestroySurfaceKHR(&instance, surface, 0);
-        assert(removed == i + 1);
+        assert(removed == i + 1 + retries);
         allocs = 0; trace_done = 0;
     }
     munmap(mmio, 0x20000);

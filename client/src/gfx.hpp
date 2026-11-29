@@ -44,7 +44,8 @@ namespace gfx {
 inline void (*failureScreen)(const char*)=nullptr;
 [[noreturn]] inline void fail(const char* reason) { if(failureScreen)failureScreen(reason);std::exit(1); }
 }
-#define VK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) { LOG("Vulkan falhou (%d): %s", (int)r_, #x); char detail_[256];std::snprintf(detail_,sizeof(detail_),"%d: %s",(int)r_,#x);boot_event("error","gpu.vulkan","%s",detail_);gfx::fail(detail_); } } while (0)
+#define VK_FAIL(r_,text_) do { LOG("Vulkan falhou (%d): %s", (int)(r_), text_); char detail_[256];std::snprintf(detail_,sizeof(detail_),"%d: %s",(int)(r_),text_);boot_event("error","gpu.vulkan","%s",detail_);gfx::fail(detail_); } while (0)
+#define VK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) VK_FAIL(r_,#x); } while (0)
 
 namespace gfx {
 
@@ -655,7 +656,23 @@ inline void makeSwapchain(Gfx& g, int w, int h) {
   si.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; si.imageExtent = g.extent; si.imageArrayLayers = 1;
   si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (g.readback ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0);
   si.preTransform = caps.currentTransform; si.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; si.presentMode = VK_PRESENT_MODE_FIFO_KHR; si.clipped = VK_TRUE;
+#ifdef __XSDK__
+  // O kernel pode mudar o viewport entre a escolha da saída e a abertura do display (relatório 25 da 0.3.3): o V4X então fecha o display,
+  // reescolhe a saída e devolve OUT_OF_DATE; superfície e extensão são refeitas uma vez em vez de falhar a partida.
+  VkResult created = vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap);
+  if (created == VK_ERROR_OUT_OF_DATE_KHR) {
+    boot_event("begin","gpu.swapchain-retry","display opened at another extent than the chosen %ux%u",g.extent.width,g.extent.height);
+    vkDestroySurfaceKHR(g.inst, g.surface, nullptr); g.surface = displaySurface(g);
+    VK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g.phys, g.surface, &caps));
+    g.extent = caps.currentExtent; g.scaleX = g.scale = g.extent.height / 720.f;
+    si.surface = g.surface; si.imageExtent = g.extent;
+    boot_event("end","gpu.swapchain-retry","extent=%ux%u",g.extent.width,g.extent.height);
+    created = vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap);
+  }
+  if (created != VK_SUCCESS) VK_FAIL(created, "vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap)");
+#else
   VK(vkCreateSwapchainKHR(g.dev, &si, nullptr, &g.swap));
+#endif
   vkGetSwapchainImagesKHR(g.dev, g.swap, &n, nullptr); g.images.resize(n); vkGetSwapchainImagesKHR(g.dev, g.swap, &n, g.images.data());
   VkAttachmentDescription at{}; at.format = g.format; at.samples = VK_SAMPLE_COUNT_1_BIT; at.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; at.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
   at.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; at.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; at.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED; at.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;

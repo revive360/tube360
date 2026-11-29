@@ -284,6 +284,7 @@ def finish_display_fix_v8(sdk,v4x):
     stamp=sdk/'tube360-video-policy-v8'
     if stamp.exists():
         if not (v4x/'tube360-video-policy-v8').exists():raise RuntimeError('SDK/V4X v8 copies do not match')
+        finish_display_fix_v9(sdk,v4x)
         return
     pending={}
     def replace(path,before,after):
@@ -298,6 +299,35 @@ def finish_display_fix_v8(sdk,v4x):
     for path,text in pending.items():path.write_text(text)
     stamp.write_text('VGA raster aspect outside the TV sizes; display.raster label carries mode data only\n')
     (v4x/'tube360-video-policy-v8').write_text(stamp.read_text())
+    finish_display_fix_v9(sdk,v4x)
+
+def finish_display_fix_v9(sdk,v4x):
+    """O viewport do kernel pode mudar entre a escolha da saída e a abertura do display (relatório 25 da 0.3.3: 640x480 e depois 852x480):
+    o swapchain fecha o display, reescolhe a saída e devolve OUT_OF_DATE para a aplicação refazer a superfície, em vez de falhar a partida."""
+    stamp=sdk/'tube360-video-policy-v9'
+    if stamp.exists():
+        if not (v4x/'tube360-video-policy-v9').exists():raise RuntimeError('SDK/V4X v9 copies do not match')
+        return
+    path=v4x/'src/swapchain.c';text=path.read_text()
+    before='''\t\tif (NT_SUCCESS(status))
+\t\t\txsdk_present_close();
+\t\tv4x_host_free(v4x_host_device_allocator(device, pAllocator), swapchain);
+\t\treturn VK_ERROR_INITIALIZATION_FAILED;'''
+    after='''\t\tbool moved = false;
+\t\tif (NT_SUCCESS(status)) {
+\t\t\tconst uint32_t opened_width = width, opened_height = height;
+\t\t\txsdk_present_close();
+\t\t\t// Com o estado de agora a saída escolhida é a que o display abriu: a aplicação refaz a superfície e tenta de novo.
+\t\t\textern int tube360_set_output(int);
+\t\t\ttube360_set_output((int)opened_height);
+\t\t\tmoved = V4X_DISPLAY_WIDTH == opened_width && V4X_DISPLAY_HEIGHT == opened_height;
+\t\t}
+\t\tv4x_host_free(v4x_host_device_allocator(device, pAllocator), swapchain);
+\t\treturn moved ? VK_ERROR_OUT_OF_DATE_KHR : VK_ERROR_INITIALIZATION_FAILED;'''
+    if text.count(before)!=1:raise RuntimeError('Incompatible swapchain display-change hook')
+    path.write_text(text.replace(before,after))
+    stamp.write_text('swapchain returns OUT_OF_DATE when the display opened at an extent other than the chosen one and the output now agrees\n')
+    (v4x/'tube360-video-policy-v9').write_text(stamp.read_text())
 
 def finish_sim_display_v5(sdk,v4x):
     stamp=sdk/'tube360-video-policy-v5'

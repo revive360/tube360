@@ -13,7 +13,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ('native-1080p-wide-cycle', 'native-720p-wide-cycle', 'native-vga1360-wide-cycle', 'native-1080p-wide-start480',
-             'native-720p-wide-start480', 'native-vga1360-wide-start480', 'native-1080p-43-cycle', 'safe-1080p-wide-fixed')
+             'native-720p-wide-start480', 'native-vga1360-wide-start480', 'native-1080p-43-cycle', 'safe-1080p-wide-fixed',
+             'safe-480i-wide-viewport-shift', 'native-480i-wide-viewport-shift')
 p = argparse.ArgumentParser()
 p.add_argument('--source-sdk', type=Path, required=True)
 p.add_argument('--source-v4x', type=Path, required=True)
