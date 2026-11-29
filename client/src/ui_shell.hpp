@@ -372,10 +372,12 @@ inline void Navigation::drawMenu(gfx::Gfx& g, i18n::Lang lang) {
     gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, menuItem.title, 662), left+38, 235, ui::TEXT);
     gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, menuMeta(menuItem), 662), left+38, 272, ui::MUTED);
   }
+  // Maiúsculas centradas na pílula de 50: no Normal dá os 14 px de sempre; no Maior da TV SD o texto descia até a borda de baixo.
+  const float ty = std::round(25 - g.fonts[ui::F_KEY].ascent + 0.3f * g.fonts[ui::F_KEY].size);
   for (size_t i = 0; i < entries.size(); i++) {
     const float y = rowTop + i * 60;
     gfx::rect(g, left+34, y, 672, 50, (int)i == menuSel ? ui::TEXT : ui::SURFACE2, 16);
-    gfx::text(g, ui::F_KEY, tr(entries[i].label), left+58, y + 14, (int)i == menuSel ? ui::INK : ui::TEXT);
+    gfx::text(g, ui::F_KEY, tr(entries[i].label), left+58, y + ty, (int)i == menuSel ? ui::INK : ui::TEXT);
   }
   const float hy = rowEnd + 24;
   float hx = ctlHint(g, left+38, hy, ctl::Ctx::Panel, ctl::Act::Open, lang);

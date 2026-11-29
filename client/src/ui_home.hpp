@@ -213,7 +213,10 @@ inline void UiContext::homeDraw(Shelf& cur, double t, double sleepLeft) {
       cx += w + 10;
       last = c;
     }
-    if (first > 0) gfx::text(g, ui::F_SMALL, tr(K::BtnHorizontal), ui::X0 - 34, 88, ui::FAINT);
+    if (first > 0) {  // "< >" antes da 1ª pílula: com o texto Grande/Maior ele cresce e encostava na pílula; termina 6 px antes dela
+      const char* more = tr(K::BtnHorizontal);
+      gfx::text(g, ui::F_SMALL, more, std::min(ui::X0 - 34, ui::X0 - 6 - gfx::textWidth(g, ui::F_SMALL, more)), 88, ui::FAINT);
+    }
     if (last + 1 < (int)cats.size()) gfx::triangle(g, ui::W - 36, 89, ui::W - 29, 96, ui::W - 36, 103, ui::MUTED);
   }
 }
