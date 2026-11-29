@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix='tube360-update-') as temp:
     def sign(name, data):
         path=base/name
         path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
-        run(sys.executable, ROOT/'tools/sign-updates.py','--key',key,'sign',path)
+        run(sys.executable, ROOT/'tools/sign-updates.py','--key',key,'sign',path,'--min-app','0.4.1')
     for version in (2,3,4):
         rule=json.loads(json.dumps(defaults));rule['version']=version
         rule['players'][0]['name']='REMOTE_PLAYER'

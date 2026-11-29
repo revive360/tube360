@@ -53,6 +53,36 @@ def atomic(path, data):
             os.unlink(temporary)
 
 
+# Chaves de regras que só existem a partir de uma versão do app (client/src/update/rules.cpp: addedStrings/addedLimits).
+# Um app mais antigo RECUSA regras que tragam chave que ele não conhece e fica congelado na regra anterior até atualizar.
+NEW_RULE_KEYS = {('strings', 'tvPlayerPath'): '0.4.0', ('limits', 'nsig'): '0.4.0', ('strings', 'myVideosId'): '0.4.1'}
+
+
+def version_key(v):
+    return tuple(int(x) for x in re.findall(r'\d+', v)[:3])
+
+
+def rules_compat(data, min_app):
+    """Recusa assinar regras com chave nova para apps mais antigos que --min-app (ou sem --min-app)."""
+    try:
+        doc = json.loads(data)
+    except ValueError:
+        return None
+    if not isinstance(doc, dict) or doc.get('kind') != 'tube360-rules':
+        return None
+    found = [(sec, key, ver) for (sec, key), ver in NEW_RULE_KEYS.items() if isinstance(doc.get(sec), dict) and key in doc[sec]]
+    if not found:
+        return None
+    if not min_app:
+        return ('estas regras trazem chave nova (' + ', '.join(f'{s}.{k} desde {v}' for s, k, v in found) +
+                '): apps mais antigos as recusam. Remova as chaves ou diga a versão mínima com --min-app')
+    late = [(s, k, v) for s, k, v in found if version_key(v) > version_key(min_app)]
+    if late:
+        return ('--min-app ' + min_app + ' não conhece ' + ', '.join(f'{s}.{k} (desde {v})' for s, k, v in late) +
+                ': esses apps recusariam as regras. Remova as chaves ou suba --min-app')
+    return None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--key', type=Path, required=True, help='Caminho explícito da chave privada Ed25519')
@@ -61,6 +91,7 @@ def main():
     gen.add_argument('--header', type=Path)
     sign = sub.add_parser('sign')
     sign.add_argument('file', type=Path)
+    sign.add_argument('--min-app', help='Versão mais antiga do app que deve aceitar estas regras (ex.: 0.4.0); obrigatória quando o arquivo traz chave nova')
     manifest = sub.add_parser('manifest')
     manifest.add_argument('xex', type=Path)
     manifest.add_argument('--build', type=int, required=True)
@@ -106,6 +137,9 @@ def main():
         target = a.output
     else:
         target, data = a.file, a.file.read_bytes()
+        refuse = rules_compat(data, a.min_app)
+        if refuse:
+            p.error(refuse)
     if not data or len(data) > 65536:
         p.error('documento fora do limite de 64 KiB')
     # pkeyutl exige arquivo regular para Ed25519; assina antes de substituir a saída.

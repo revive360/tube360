@@ -30,7 +30,7 @@ try:
 except ImportError:
  shutil.copyfile(ROOT/'docs/img/hero.jpg',d/'thumb.jpg')
 cmd=[sys.executable,str(ROOT/'tools/sign-updates.py'),'--key',str(a.key)]
-subprocess.run(cmd+['sign',str(d/'rules.json')],check=True)
+subprocess.run(cmd+['sign',str(d/'rules.json'),'--min-app','0.4.1'],check=True)
 subprocess.run(cmd+['manifest',str(d/'app.xex'),'--build',str(a.build),'--version',a.version,
  '--url','https://github.com/PedroHenrique0713/tube360/releases/download/v0.3.1/tube360.xex',
  '--notes-en','YouTube fixes and automatic app recovery. Download once and reopen Tube360 to install.',
