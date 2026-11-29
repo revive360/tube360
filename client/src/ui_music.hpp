@@ -632,7 +632,9 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
     auto chipShelf = [&](int row) { return !p.items.empty() && p.items[(size_t)p.shelves[(size_t)row].first].pill(); };
     const bool topChips = !p.shelves.empty() && chipShelf(0) && p.items[(size_t)p.shelves[0].first].section == "chips";
     const float card = musicCardSize(), gapX = 24, titleH = g.fonts[ui::F_SMALL].lineH + 2, bylineH = g.fonts[ui::F_TINY].lineH + 2, pillH = ui::large ? 46 : 38;
-    const float cardRow = 30 + card + 4 + titleH + bylineH + g.fonts[ui::F_TINY].lineH + 14, pillRow = 30 + pillH + 18, bottom = 646, availW = ui::W - 136 - 48;
+    // head: do título da prateleira ao conteúdo. 30 no Normal; no Maior o título (F_KEY) encostava na moldura do cartão em foco (0 px de vão).
+    const float head = std::max(30.f, std::ceil(g.fonts[ui::F_KEY].lineH) + 8);
+    const float cardRow = head + card + 4 + titleH + bylineH + g.fonts[ui::F_TINY].lineH + 14, pillRow = head + pillH + 18, bottom = 646, availW = ui::W - 136 - 48;
     // fileira de pílulas (chips de clima, botões do Explorar): rola para manter a escolhida à vista
     auto drawPills = [&](int row, float y) {
       const auto& shelf = p.shelves[(size_t)row];
@@ -656,7 +658,7 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
     if (topChips) { drawPills(0, top0 - 4); top0 += pillH + 30; }
     const int base = topChips ? 1 : 0, count = (int)p.shelves.size();
     const float rowPitch = std::max(60.f, 10 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH), wideH = std::max(76.f, 20 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH);
-    const float rowsRow = 30 + 2 * rowPitch + 14, wideRow = 30 + wideH + 18;
+    const float rowsRow = head + 2 * rowPitch + 14, wideRow = head + wideH + 18;
     auto heightOf = [&](int row) { auto st = musicShelfStyle(p, row); return st == SHELF_PILLS ? pillRow : st == SHELF_ROWS ? rowsRow : st == SHELF_WIDE ? wideRow : cardRow; };
     int firstShelf = std::clamp(p.shelf, base, std::max(base, count - 1));
     float used = count > base ? heightOf(firstShelf) : 0;
@@ -667,13 +669,13 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
       const auto& shelf = p.shelves[(size_t)row];
       gfx::text(g, ui::F_KEY, shelf.title, 136, y, ui::TEXT);
       const MusicShelfStyle style = musicShelfStyle(p, row);
-      if (style == SHELF_PILLS) { drawPills(row, y + 30); y += pillRow; continue; }
+      if (style == SHELF_PILLS) { drawPills(row, y + head); y += pillRow; continue; }
       if (style == SHELF_ROWS) {  // 2 linhas × 3 colunas (2 no 4:3): miniatura 52, título, artista e a linha de membros
         const int cols = ui::narrow ? 2 : 3; const float colW = availW / cols, thumb = 52;
         int rel = shelf.selected - shelf.first, firstCol = std::max(0, rel / 2 - cols + 1);
         for (int c = 0; c < cols; c++) for (int r = 0; r < 2; r++) {
           int i = shelf.first + (firstCol + c) * 2 + r; if (i >= shelf.end) continue;
-          const auto& item = p.items[(size_t)i]; float x = 136 + c * colW, yy = y + 30 + r * rowPitch, tx = x + thumb + 12, tw = colW - thumb - 28;
+          const auto& item = p.items[(size_t)i]; float x = 136 + c * colW, yy = y + head + r * rowPitch, tx = x + thumb + 12, tw = colW - thumb - 28;
           bool f = d.contentFocus && p.zone == 3 && i == p.sel;
           if (f) {  // moldura branca com fundo escuro por dentro: o texto continua legível em foco
             gfx::rect(g, x - 5, yy - 5, colW - 10, rowPitch - 2, ui::TEXT, 14);
@@ -691,7 +693,7 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
         const float w = ui::narrow ? 240 : 250; const int cols = std::max(1, (int)((availW + 18) / (w + 18)));
         int first = std::max(shelf.first, shelf.selected - cols + 1);
         for (int i = first; i < std::min(shelf.end, first + cols); i++) {
-          const auto& item = p.items[(size_t)i]; float x = 136 + (i - first) * (w + 18), yy = y + 30, tx = x + 78, tw = w - 56 - 34;
+          const auto& item = p.items[(size_t)i]; float x = 136 + (i - first) * (w + 18), yy = y + head, tx = x + 78, tw = w - 56 - 34;
           bool f = d.contentFocus && p.zone == 3 && i == p.sel;
           if (f) gfx::rect(g, x - 4, yy - 4, w + 8, wideH + 8, ui::TEXT, 16);
           gfx::rect(g, x, yy, w, wideH, ui::SURFACE, 12);
@@ -707,11 +709,11 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
       for (int i = first; i < std::min(shelf.end, first+columns); i++) {
         const auto& item = p.items[(size_t)i]; float x = 136 + (i - first) * (card + gapX);
         bool f = d.contentFocus && p.zone == 3 && i == p.sel;
-        if (f) gfx::rect(g, x - 4, y + 26, card + 8, card + 8, ui::TEXT, 12);
-        artwork(g, d.thumbs, d.worker, item.image, d.frame, x, y + 30, card, card, true, item.type == "artist");
-        gfx::textBox(g, ui::F_SMALL, item.titleLines[0], x, y + 30 + card + 4, card + gapX - 6, ui::TEXT);
-        gfx::textBox(g, ui::F_TINY, item.byline, x, y + 30 + card + 4 + titleH, card + gapX - 6, ui::MUTED);
-        memberLine(g, item.members, d.lang, x, y + 30 + card + 4 + titleH + bylineH, card);
+        if (f) gfx::rect(g, x - 4, y + head - 4, card + 8, card + 8, ui::TEXT, 12);
+        artwork(g, d.thumbs, d.worker, item.image, d.frame, x, y + head, card, card, true, item.type == "artist");
+        gfx::textBox(g, ui::F_SMALL, item.titleLines[0], x, y + head + card + 4, card + gapX - 6, ui::TEXT);
+        gfx::textBox(g, ui::F_TINY, item.byline, x, y + head + card + 4 + titleH, card + gapX - 6, ui::MUTED);
+        memberLine(g, item.members, d.lang, x, y + head + card + 4 + titleH + bylineH, card);
       }
       y += cardRow;
     }
