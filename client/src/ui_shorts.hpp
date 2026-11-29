@@ -141,10 +141,21 @@ inline void UiContext::shortsDraw(uint64_t now, double t) {
   }
   // Dicas ao lado do vídeo, depois da coluna de ações (como na proposta A4); no árabe, espelhadas para o lado esquerdo.
   const float hy = ui::H / 2 - 110, hw0 = 290, hx = rtl ? std::max(16.f, vx - 150 - hw0) : vx + vw + 150, hw = std::min(hw0, ui::W - hx - 24);
+  using ctl::Act; const auto C = ctl::Ctx::Shorts;
+  {  // Fundo escuro atrás das dicas: um Short deitado (ou claro) passa por trás delas e o cinza das dicas some (2,3:1 medido sobre vídeo claro).
+    // Alfa .82 deixa o texto acima de 4,5:1 até sobre branco; sobre o preto de um Short em pé o fundo não aparece.
+    const float d = ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24;
+    float wMax = 40 * d / 24 + 8 + gfx::textWidth(g, ui::F_SMALL, focus ? tr(K::ChooseRow) : tr(K::ShortsStep)) + 26;
+    int rows = 1 + (focus ? 1 : 0);
+    if (focus) wMax = std::max(wMax, ctlHintWidth(g, C, Act::PlayPause, settings.lang, K::Open));
+    for (Act a : {Act::WatchLater, Act::Pause, Act::Options, Act::Back, Act::VolumeDown}) {
+      wMax = std::max(wMax, ctlHintWidth(g, C, a, settings.lang, a == Act::Pause ? (pl.paused ? K::Resume : K::Pause) : a == Act::Back && focus ? K::Close : K::None)); ++rows;
+    }
+    gfx::rect(g, hx - 14, hy - 12, wMax - 26 + 28, (float)rows * 40 - 16 + 24, {0, 0, 0, 0.82f}, 16);
+  }
   hint(g, hx, hy, tr(K::BtnVertical), XG, focus ? tr(K::ChooseRow) : tr(K::ShortsStep));
   // A só aparece com o foco nas ações (abrir); no vídeo ele pausa como o Menu, que já tem a dica de pausar/retomar.
   float ry = hy + 40;
-  using ctl::Act; const auto C = ctl::Ctx::Shorts;
   if (focus) { ctlHint(g, hx, ry, C, Act::PlayPause, settings.lang, K::Open); ry += 40; }
   for (Act a : {Act::WatchLater, Act::Pause, Act::Options, Act::Back, Act::VolumeDown}) {
     ctlHint(g, hx, ry, C, a, settings.lang, a == Act::Pause ? (pl.paused ? K::Resume : K::Pause) : a == Act::Back && focus ? K::Close : K::None);
@@ -163,7 +174,7 @@ inline void UiContext::shortsDraw(uint64_t now, double t) {
     for (const auto& line : lines) { gfx::text(g, ui::F_SMALL, line, ui::W / 2, ly, ui::MUTED, 1); ly += lineH; }
     // as mesmas ações do cartão do player: A tenta de novo (quando adianta) e B volta
     float hx = vx + 40, hy = top + h - 44;
-    if (i18n::playerRetryable(pl.error)) hx = hint(g, hx, hy, "A", XA, tr(K::TryAgain));
+    if (failureRetryOwnsA()) hx = hint(g, hx, hy, "A", XA, tr(K::TryAgain));
     hint(g, hx, hy, "B", XB, tr(K::Back));
   }
   (void)now;

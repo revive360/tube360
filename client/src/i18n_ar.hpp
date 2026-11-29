@@ -91,7 +91,7 @@ inline const char* arabic(Key key) {
     case Key::NoResponse: return "لا استجابة من YouTube";
     case Key::BadResponse: return "تعذّر تحميل القائمة";
     case Key::Empty: return "لا توجد نتائج.";
-    case Key::PageError: return "تعذّر تحميل المزيد. اضغط Menu للتحديث.";
+    case Key::PageError: return "تعذّر تحميل المزيد. اضغط {btn} للتحديث.";
     case Key::Live: return "مباشر";
     case Key::PhonePrefix: return "الهاتف: ";
     case Key::AccountPrefix: return "الحساب: ";

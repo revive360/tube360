@@ -251,6 +251,7 @@ struct UiContext {
   void ratePanelInput(uint64_t now);
   void playerNoticeDraw(uint64_t now);
   void playerFailedKeys(uint64_t now);  // cartão de falha do vídeo: A tenta de novo, B volta
+  bool failureRetryOwnsA() const;     // o A do cartão de falha é do "tentar de novo" (e a dica aparece)
   void playerInput(uint64_t now, int optionCount);
   void playerShelfInput(uint64_t now);
   void playerShelfDraw(uint64_t now);

@@ -1480,7 +1480,7 @@ int run(int argc, char** argv) {
             target->feed.items.insert(target->feed.items.end(), r.feed.items.begin(), r.feed.items.end());
             target->feed.more = r.localAccount ? r.feed.more : r.feed.items.size() >= 24;
           } else {
-            target->feed.more = false; toast = tr(K::PageError); toastUntil = now + 4000;
+            target->feed.more = false; toast = pageErrorText(settings.lang); toastUntil = now + 4000;
           }
         }
       } else {

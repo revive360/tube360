@@ -113,9 +113,34 @@ static void f86TextContract() {
   NavPage page; page.kind="history"; page.error="x";
   require(Navigation::retryable(page,L::EN),"list error: a history page that failed to load can be retried");
   page.error=i18n::get(L::EN,Key::AccountRequired); require(!Navigation::retryable(page,L::EN),"list error: 'sign in' is not retryable");
-  page.error="x"; page.kind="channel"; require(!Navigation::retryable(page,L::EN),"list error: the channel page keeps A for its tabs");
+  page.error="x"; page.kind="channel"; require(Navigation::retryable(page,L::EN),"list error: a channel page that failed to load can be retried (its text promises A)");
   page.kind="history"; page.error.clear(); require(!Navigation::retryable(page,L::EN),"list error: no error, no retry");
   std::cout<<"PASS texts: local lists, exit question, list error, player error codes, card menu, retry\n";
 }
 
-static void f86Contracts() { f86GridContract(); f86ShortsTextContract(); f86TextContract(); }
+// Revisão, leva 2: o A do rodapé diz o que o A faz; o aviso do "carregar mais" aponta o botão do mapa.
+static void f86ReviewContract() {
+  using L=i18n::Lang; using Key=i18n::Key;
+  auto failed=[](const char* kind) { NavPage p; p.kind=kind; p.loading=false; p.error="x"; return p; };
+  require(Navigation::footerA(failed("playlist"),L::EN)==Key::TryAgain,"footer: a playlist that failed to load shows A Try again, not Play all");
+  require(Navigation::footerA(failed("channel"),L::EN)==Key::TryAgain,"footer: a channel that failed to load shows A Try again");
+  NavPage known=failed("channel"); known.channelId="UC0000000000000000000001"; known.zone=0;
+  require(!Navigation::retryOwnsA(known,L::EN) && Navigation::footerA(known,L::EN)==Key::Subscribe,"channel: a failed tab keeps A on the Subscribe button of a known channel");
+  known.zone=3; require(Navigation::retryOwnsA(known,L::EN) && Navigation::footerA(known,L::EN)==Key::TryAgain,"channel: away from the Subscribe button, A retries the failed tab");
+  require(Navigation::footerA(failed("history"),L::EN)==Key::TryAgain,"footer: a list that failed to load shows A Try again");
+  NavPage signedOut=failed("history"); signedOut.error=i18n::get(L::EN,Key::AccountRequired);
+  require(Navigation::footerA(signedOut,L::EN)==Key::None,"footer: 'sign in' has no A");
+  NavPage emptyLocal; emptyLocal.kind="local_history"; emptyLocal.loading=false;
+  require(Navigation::footerA(emptyLocal,L::EN)==Key::None,"footer: an empty local list has no A");
+  NavPage ok; ok.kind="playlist"; ok.loading=false; ok.zone=0; NavItem v; v.type="video"; v.id="f86rv000001"; ok.items={v}; ok.grid(4,false);
+  require(Navigation::footerA(ok,L::EN)==Key::PlayAll,"footer: a loaded playlist keeps A Play all on its header");
+  const ctl::Btn b=ctl::button(ctl::Ctx::Home,ctl::Act::Options);
+  const std::string want=b==ctl::Btn::View ? "View" : "Menu", other=b==ctl::Btn::View ? "Menu" : "View";
+  for (L l:{L::EN,L::PT,L::ES,L::AR}) {
+    const std::string s=pageErrorText(l);
+    require(s.find(want)!=s.npos && s.find(other)==s.npos && s.find('{')==s.npos,"page error: the 'load more' notice names the button that opens the page menu");
+  }
+  std::cout<<"PASS review: footer A follows what A does; the page error names the mapped button\n";
+}
+
+static void f86Contracts() { f86GridContract(); f86ShortsTextContract(); f86TextContract(); f86ReviewContract(); }

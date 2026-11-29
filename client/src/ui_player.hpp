@@ -813,10 +813,17 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     for (const auto& line:lines) { gfx::text(g,ui::F_BODY,line,ui::W/2,lineY,ui::MUTED,1); lineY+=lineH; }
     // A tenta de novo (só quando adianta), B volta, Y qualidade (modo manual): as ações moram no cartão, não só no rodapé.
     float hx=(ui::W-w)/2+32, hy=y+h-46;
-    if(i18n::playerRetryable(pl.error))hx=hint(g,hx,hy,"A",XA,tr(K::TryAgain));
+    if(failureRetryOwnsA())hx=hint(g,hx,hy,"A",XA,tr(K::TryAgain));
     hx=hint(g,hx,hy,"B",XB,tr(K::Back));
     if(playback::manual(settings.videoMode))hint(g,hx,hy,"Y",XY,tr(K::PlayerQuality));
   }
+}
+
+// O A do cartão de falha tenta de novo quando a falha pode passar e nenhum botão tem o foco: com um botão em foco (ícones do player,
+// ações ao lado do Short, fileira "A seguir") o A é dele, e a dica do cartão some junto (cartão e tecla perguntam aqui).
+inline bool UiContext::failureRetryOwnsA() const {
+  const bool buttonFocused = shelf.open || (playing.shortForm ? shelf.shortsFocus != 0 : playerUI.options && playerUI.selected != PlayerUI::TRANSPORT);
+  return i18n::playerRetryable(pl.error) && !buttonFocused;
 }
 
 // Cartão de falha: A tenta de novo (se a falha pode passar) e B volta; o resto das teclas segue para o player.
@@ -825,9 +832,7 @@ inline void UiContext::playerFailedKeys(uint64_t now) {
   (void)now;
   if (pl.state != player::FAILED || playerUI.panel != PlayerUI::NONE || (pl.nestFailed && !nestSkip)) return;
   if (in.hit(Input::B)) { LOG("player: falha, B volta (%s)", pl.error.c_str()); stopVideo(); return; }
-  // Com um botão em foco (ícones do player, ações ao lado do Short, fileira "A seguir") o A é dele, como antes; só sem foco o A tenta de novo.
-  const bool buttonFocused = shelf.open || (playing.shortForm ? shelf.shortsFocus != 0 : playerUI.options && playerUI.selected != PlayerUI::TRANSPORT);
-  if (i18n::playerRetryable(pl.error) && !buttonFocused && in.hit(Input::A)) {
+  if (failureRetryOwnsA() && in.hit(Input::A)) {
     LOG("player: falha, A tenta de novo %s (%s)", playing.id.c_str(), pl.error.c_str());
     startVideo(playing, pl.position(), playerFromRemote);
   }

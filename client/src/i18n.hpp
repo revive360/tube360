@@ -123,7 +123,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SeekTarget, "Seek to ", "Ir para ", "Ir a ") \
   X(BadResponse, "Could not load this list", "Não deu para carregar esta lista", "No se pudo cargar esta lista") \
   X(Empty, "Nothing found.", "Nada encontrado.", "No se encontraron resultados.") \
-  X(PageError, "Could not load more videos. Press Menu to refresh.", "Não deu para carregar mais vídeos. Aperte Menu para atualizar.", "No se pudieron cargar más videos. Presiona Menu para actualizar.") \
+  X(PageError, "Could not load more videos. Press {btn} to refresh.", "Não deu para carregar mais vídeos. Aperte {btn} para atualizar.", "No se pudieron cargar más videos. Presiona {btn} para actualizar.") \
   X(Live, "LIVE", "AO VIVO", "EN VIVO") \
   X(PhonePrefix, "Phone: ", "Celular: ", "Teléfono: ") \
   X(AccountPrefix, "Account: ", "Conta: ", "Cuenta: ") \

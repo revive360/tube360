@@ -128,10 +128,8 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
 
   if (sleepPanel || sleepWarning || shutdownAt) {
     gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.65f});
-    // O aviso de 60 s e o "desligando" só têm o título (e A/B no aviso): caixa mais baixa, sem o vão da linha "Só o Xbox" que saiu.
-    const bool choosing = sleepPanel && !sleepWarning && !shutdownAt;
-    float h = choosing ? 252 : sleepWarning ? 160 : 110;
-    float x = (ui::W-720)/2, y = choosing ? 190 : (ui::H-h)/2, w = 720;
+    float x = (ui::W-720)/2, y = sleepPanel && !sleepWarning && !shutdownAt ? 190 : 242, w = 720;
+    float h = sleepPanel && !sleepWarning && !shutdownAt ? 252 : 226;
     gfx::shadow(g, x, y + 12, w, h, 24, 32, 0.6f);
     gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
     std::string title = shutdownAt ? tr(K::SleepShuttingDown) : sleepWarning ? std::string(tr(K::SleepWarning)) +
@@ -142,7 +140,8 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
         gfx::rect(g, x + 30, y + 90, w - 60, 62, ui::TEXT, 12);
         gfx::text(g, ui::F_KEY, sleepLabel(sleepChoice), x + 50, y + 108, ui::INK);
         gfx::text(g, ui::F_KEY, "<   >", x + w - 50, y + 108, ui::INK, 2);
-      }
+        gfx::text(g, ui::F_SMALL, tr(K::SleepXbox), x + 36, y + 166, ui::MUTED);
+      } else gfx::text(g, ui::F_KEY, tr(K::SleepXbox), x + 36, y + 92, ui::A2);
       float hy = y + h - 48, hx = x + 36;
       if (!sleepWarning) hx = hint(g, hx, hy, tr(K::BtnHorizontal), XG, tr(K::ChangeValue));
       hx = hint(g, hx, hy, "A", XA, tr(sleepWarning ? K::SleepAdd : K::SleepApply));
@@ -323,20 +322,20 @@ inline void Navigation::drawFooter(NavDraw& d) {
   // Só nas listas simples: canal, playlist e busca têm ações no cabeçalho e nas abas (A inscrever, tocar tudo, chips) mesmo sem item.
   const bool empty = (home ? p.items.empty() : p.rows.empty()) && !p.loading && !p.more && !p.music && !channel && !playlist && p.kind != "search";
   std::vector<Item> items;
-  if (!empty) items.push_back({ctx, ctl::Act::Open, p.zone == 0 ? channel ? p.subscribed ? K::Subscribed : K::Subscribe : playlist ? K::PlayAll : K::Open : K::Open, 0});
-  else if (retryable(p, d.lang)) items.push_back({ctx, ctl::Act::Open, K::TryAgain, 0});
+  const K openText = footerA(p, d.lang);
+  if (openText != K::None) items.push_back({ctx, ctl::Act::Open, openText, 0});
   items.push_back({ctx, ctl::Act::Back, K::None, 0});
   // X = Assistir mais tarde (F61). O Menu abre as opções do vídeo em foco ou, sem vídeo (página vazia ou com erro), as da
   // página, e "Atualizar" mora nele. Na Música o X não age fora do Tocando agora, então não há dica dele aqui.
   // No canal e na busca o X também funciona (ui_collection.hpp), mas só num vídeo em foco: ali a dica aparece só então (P14).
   const bool videoFocused = p.zone == 3 && p.sel >= 0 && p.sel < (int)p.items.size() && p.items[(size_t)p.sel].type == "video";
-  if (!empty && !p.music && !home && (!(channel || p.kind == "search") || videoFocused)) items.push_back({ctx, ctl::Act::WatchLater, K::None, 1});
+  if (!empty && openText != K::TryAgain && !p.music && !home && (!(channel || p.kind == "search") || videoFocused)) items.push_back({ctx, ctl::Act::WatchLater, K::None, 1});
   if (p.music && (p.kind == "music" || p.kind == "music_search")) items.push_back({ctx, ctl::Act::PrevTab, K::None, 4});  // LB RB: abas da Música
   items.push_back({ctx, ctl::Act::Options, K::MoreOptions, 2});
   items.push_back({ctx, ctl::Act::Search, K::None, 3});
   const float limit = ui::W - 48;
   auto total = [&]() { float w = 136; for (const auto& i : items) w += ctlHintWidth(g, i.ctx, i.act, d.lang, i.text); return w; };
-  const size_t fixed = empty && !retryable(p, d.lang) ? 1 : 2;  // A e B sempre; na página vazia sem "tentar de novo", só o B
+  const size_t fixed = openText == K::None ? 1 : 2;  // A e B sempre; sem dica do A (página vazia sem "tentar de novo"), só o B
   while (items.size() > fixed && total() > limit) {
     size_t drop = fixed;
     for (size_t i = fixed; i < items.size(); i++) if (items[i].priority >= items[drop].priority) drop = i;
@@ -344,6 +343,15 @@ inline void Navigation::drawFooter(NavDraw& d) {
   }
   float hx = 136;
   for (const auto& i : items) hx = ctlHint(g, hx, 676, i.ctx, i.act, d.lang, i.text);
+}
+
+inline K Navigation::footerA(const NavPage& p, i18n::Lang lang) {
+  bool home = p.musicHome(), channel = p.kind == "channel", playlist = playlistKind(p);
+  // Página que não carregou (qualquer tipo que o A tenta de novo, inclusive canal e playlist): o A diz "Tentar de novo", não "Tocar tudo".
+  if ((home ? p.items.empty() : p.rows.empty()) && !p.loading && retryOwnsA(p, lang)) return K::TryAgain;
+  const bool empty = (home ? p.items.empty() : p.rows.empty()) && !p.loading && !p.more && !p.music && !channel && !playlist && p.kind != "search";
+  if (!empty) return p.zone == 0 ? channel ? p.subscribed ? K::Subscribed : K::Subscribe : playlist ? K::PlayAll : K::Open : K::Open;
+  return retryable(p, lang) ? K::TryAgain : K::None;
 }
 
 inline std::string Navigation::menuMeta(const NavItem& item) {

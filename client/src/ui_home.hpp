@@ -2,6 +2,15 @@
 #pragma once
 #include "ui_context.hpp"
 
+// Aviso do "carregar mais" que falhou no Início e na busca: aponta o botão que abre o menu da página (onde mora "Atualizar").
+// O botão sai do mapa único (controls.hpp), não do texto: o texto fixo dizia "Menu" e ficaria errado quando Opções muda de botão.
+inline std::string pageErrorText(i18n::Lang lang) {
+  std::string text = i18n::get(lang, K::PageError);
+  const auto at = text.find("{btn}");
+  if (at != std::string::npos) text.replace(at, 5, ctl::button(ctl::Ctx::Home, ctl::Act::Options) == ctl::Btn::View ? "View" : "Menu");
+  return text;
+}
+
 // A Home da conta (TVHTML5) vem em prateleiras com título, na ordem do YouTube; cada uma vira uma fileira rolável com o título.
 // Só a categoria Início da conta e só quando a conta trouxe as seções; busca e demais categorias seguem a lista única.
 inline int UiContext::homeShelves(const Shelf& cur) const {
