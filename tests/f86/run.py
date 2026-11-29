@@ -157,6 +157,10 @@ if case('quit'):
     check('captura:' in log and 'captura painel sair: 0' in log, 'B na confirmação volta ao trilho sem sair')
     log, _ = snap('quit-keys', signed=False, keys=down7 + 'ADURL', ms=4200, **RAIL)
     check('captura:' in log and 'captura painel sair: 1' in log, 'as direções por cima da confirmação não a fecham nem saem')
+    # mapa único (F85): View abre opções e Y busca na Home; com a confirmação aberta nenhum dos dois passa por baixo dela
+    log, _ = snap('quit-map-keys', signed=False, keys=down7 + 'AVSXY', ms=4600, **RAIL)
+    check('captura painel sair: 1' in log and re.search(r'captura: frame \d+, tempo \d+ ms, tela 0,', log) is not None and 'captura busca: painel=0' in log,
+          'View, Menu, X e Y por cima da confirmação não a fecham nem abrem opções ou a busca')
     log, _ = snap('quit-yes', signed=False, keys=down7 + 'AA', ms=6000, **RAIL)
     check('captura:' not in log and 'Tube360 saindo' in log, 'A na confirmação sai do app antes da captura (o comportamento de antes, depois do sim)')
     for lang, mode in (('en', '720'), ('es', '43'), ('ar', '720'), ('pt', '43')):
@@ -237,10 +241,13 @@ if case('action-error'):
         got = re.findall(r'navegação ação: falha "([^"]*)"', log)
         check(got == [want], f'Assistir mais tarde que falha ({lang}) avisa "{want}" (aviso: {got})')
 
+# A linha de ícones do player abre no pausar (decisão 1); sem faixas de áudio, CC, vídeo e áudio vêm antes do Timer.
+TO_TIMER = 'RRRR'
+
 # ---- 5b) revisão: com um botão em foco (ícones do player, ações do Short), o A age no botão e não vira "tentar de novo"
 if case('failure-focus'):
     KEEP = dict(fixture='failures')
-    log, _ = snap('failure-focus-player', lang='en', keys='.' * 36 + 'DDRRRA', ms=11000, XT_PLAY='f86Nowhere1', **KEEP)
+    log, _ = snap('failure-focus-player', lang='en', keys='.' * 36 + 'DD' + TO_TIMER + 'RRRA', ms=11000, XT_PLAY='f86Nowhere1', **KEEP)
     panel = re.findall(r'captura qualidade: .*? painel=([0-9]+)', log)
     check('A tenta de novo' not in log and panel == ['5'], f'falha no player com o ícone Comentários em foco: A abre os comentários (painel 5), não tenta de novo (painel: {panel})')
     log, _ = snap('failure-focus-short', lang='en', keys='.' * 36 + 'RDDDA', ms=11000, XT_PLAY='f86Nowhere1', XT_PLAY_SHORT='1', **KEEP)
@@ -280,9 +287,10 @@ if case('sleep-xbox'):  # decisão 25: "Só o Xbox" volta ao painel do timer (o 
     n = count(im, (300, 326, 700, 366), red)
     check(n > 60, f'aviso de 60 s do timer: "Só o Xbox" em vermelho embaixo do título ({n} px)')
     for lang in ('pt', 'en', 'es', 'ar'):
-        _, im = snap(f'sleep-xbox-panel-{lang}', lang=lang, keys='.' * 36 + 'DDA', ms=8600, XT_PLAY='f86Nowhere1', fixture='failures')  # ↓↓ leva ao Timer, A abre o painel
+        _, im = snap(f'sleep-xbox-panel-{lang}', lang=lang, keys='.' * 36 + 'DD' + TO_TIMER + 'A', ms=8600, XT_PLAY='f86Nowhere1', fixture='failures')  # ↓↓ abre a linha no pausar, →×4 leva ao Timer, A abre o painel
         n = count(im, (300, 350, 1000, 382), gray)
-        check(n > 40, f'painel do timer ({lang}): a linha "Só o Xbox" embaixo da escolha ({n} px)')
+        pill = count(im, (330, 290, 880, 330), lambda p: min(p[:3]) > 230)  # a linha da escolha (pílula clara): o painel do timer está aberto
+        check(n > 40 and pill > 5000, f'painel do timer ({lang}): a linha "Só o Xbox" embaixo da escolha ({n} px; pílula da escolha {pill} px)')
 
 if case('channel-error'):  # o canal que não carregou: o texto promete "A para tentar de novo" e o A faz
     log, _ = snap('channel-error', lang='en', keys='.' * 14 + 'A', ms=5200, channel_status=400, XT_NAV='channel', XT_NAV_ID='UC0000000000000000000001')
@@ -290,7 +298,7 @@ if case('channel-error'):  # o canal que não carregou: o texto promete "A para 
 
 if case('failure-hint'):  # a dica do A no cartão de falha segue quem tem o A
     KEEP = dict(fixture='failures')
-    _, im = snap('failure-hint-focus', lang='en', keys='.' * 36 + 'DD', ms=8200, XT_PLAY='f86Nowhere1', **KEEP)
+    _, im = snap('failure-hint-focus', lang='en', keys='.' * 36 + 'DD' + TO_TIMER, ms=8200, XT_PLAY='f86Nowhere1', **KEEP)
     n = count(im, (190, 380, 700, 455), green)
     check(n == 0, f'player com o Timer em foco: o cartão não mostra "A Tentar de novo" ({n} px verdes)')
     _, im = snap('failure-hint-free', lang='en', keys='', ms=8200, XT_PLAY='f86Nowhere1', **KEEP)
@@ -330,7 +338,7 @@ if case('shorts-contrast'):  # dicas dos Shorts sobre vídeo claro: pelo menos 4
 
 # ---- visuais soltos para olhar (menu do cartão, painel do timer)
 if case('misc'):
-    snap('card-menu', lang='en', keys='....S', ms=3600, fixture='shelves')
+    snap('card-menu', lang='en', keys='....V', ms=3600, fixture='shelves')
     snap('sleep-warning', lang='pt', keys='', ms=3600, XT_SLEEP_PATH='/api/sleep/set?what=xbox&min=0.5')  # aviso de 60 s do timer (P16: sem o "Só o Xbox")
 
 print(f'\n{len(fails)} falha(s)' if fails else '\nf86: tudo certo')
