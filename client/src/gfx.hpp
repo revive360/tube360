@@ -44,8 +44,9 @@ namespace gfx {
 inline void (*failureScreen)(const char*)=nullptr;
 [[noreturn]] inline void fail(const char* reason) { if(failureScreen)failureScreen(reason);std::exit(1); }
 }
+#define VK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) { LOG("Vulkan falhou (%d): %s", (int)r_, #x); char detail_[256];std::snprintf(detail_,sizeof(detail_),"%d: %s",(int)r_,#x);boot_event("error","gpu.vulkan","%s",detail_);gfx::fail(detail_); } } while (0)
+// Mesma falha de VK(), para um resultado que a chamada já guardou (makeSwapchain no Xbox).
 #define VK_FAIL(r_,text_) do { LOG("Vulkan falhou (%d): %s", (int)(r_), text_); char detail_[256];std::snprintf(detail_,sizeof(detail_),"%d: %s",(int)(r_),text_);boot_event("error","gpu.vulkan","%s",detail_);gfx::fail(detail_); } while (0)
-#define VK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) VK_FAIL(r_,#x); } while (0)
 
 namespace gfx {
 
