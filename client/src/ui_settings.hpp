@@ -108,7 +108,9 @@ inline std::optional<int> UiContext::settingsInput(uint64_t now) {
       }
       else if (settingsRow == 10) settings.originalAudio=!settings.originalAudio;
       else if (settingsRow == 11) {
-        settings.largeText=!settings.largeText;
+        // Normal -> Grande -> Maior (←→ giram); a TV SD nunca fica em Normal, então lá só Grande e Maior
+        const int lowest = g.extent.height <= 576 ? 1 : 0;
+        settings.textSize = lowest + (std::max(settings.textSize, lowest) - lowest + direction + (3 - lowest)) % (3 - lowest);
         pl.resetQualityMeasurements();
         if (!loadDisplay()) return startup::fail(K::StartupFonts,"font atlas",K::StartupCopy);
         pl.resetQualityMeasurements();
@@ -141,7 +143,7 @@ inline void UiContext::settingsDraw() {
     gfx::textBox(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::W-ui::X0-64, ui::TEXT);
     if (!ui::large) gfx::textBox(g, ui::F_BODY, tr(K::SettingsIntro), ui::X0, 89, ui::W-ui::X0-64, ui::MUTED);
     else gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,tr(K::SavedAutomatically),ui::W-ui::X0-64),ui::X0,82,ui::W-ui::X0-64,ui::MUTED);
-    const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingVolume,K::SettingLiveLowLatency,K::SettingPhoneRemote};
+    const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::TextSize,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingVolume,K::SettingLiveLowLatency,K::SettingPhoneRemote};
     const auto& all=settings_ui::sections();
     int section=settings_ui::sectionOf(settingsRow);
     // Seções à esquerda, opções da seção atual à direita.
@@ -183,7 +185,7 @@ inline void UiContext::settingsDraw() {
       else if (i==8) value=tr(settings.errorReports ? K::SettingOn : K::SettingOff);
       else if (i==9) value=std::to_string(g.extent.width)+"×"+std::to_string(g.extent.height);
       else if (i==10) value=tr(settings.originalAudio ? K::AudioAlwaysOriginal : K::AudioInterface);
-      else if (i==11) value=tr(ui::large ? K::Enabled : K::SleepOff);
+      else if (i==11) value=tr(settings.textSize==2 ? K::TextSizeLarger : ui::large ? K::TextSizeLarge : K::TextSizeNormal);
       else if (i==13) value=tr(K::Open);
       else if (i==14) value=updateUI.settingsValue(settings.lang);
       else if (i==19) value=tr(settings.liveLowLatency ? K::SettingOn : K::SettingOff);
@@ -192,13 +194,14 @@ inline void UiContext::settingsDraw() {
       else if(i>=16)value=i18n::localCount(settings.lang,i==16?localUI.library.history.size():localUI.library.later.size(),i==16);
       else if (i==15) value=tr(sponsorblock::modeLabel(settings.sponsorBlock));
       else value=tr(settings.videoFill ? K::VideoFitFill : K::VideoFitLetterbox);
-      float right=x+w-66, maxValue=ui::large ? w-112 : w*.48f;
+      // O valor alinhado à direita (sempre em árabe) para antes das setas "< >", que crescem com o tamanho do texto.
+      float right=std::min(x+w-66,x+w-20-gfx::textWidth(g,ui::F_KEY,"< >")-16), maxValue=ui::large ? w-112 : w*.48f;
       gfx::textBox(g,ui::F_CHAN,gfx::ellipsize(g,ui::F_CHAN,tr(labels[i]),ui::large ? w-56 : w*.43f),x+28,y+(ui::large ? 10 : 17),ui::large ? w-56 : w*.43f,disabled ? ui::MUTED : ui::TEXT);
       std::string shown=gfx::ellipsize(g,ui::F_KEY,value,maxValue);
       gfx::text(g,ui::F_KEY,shown,ui::large && !g.rtlText ? x+28 : right,y+(ui::large ? 47 : 15),disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT,ui::large && !g.rtlText ? 0 : 2);
       if (selected && settings_ui::changesWithArrows(i) && !disabled) gfx::text(g,ui::F_KEY,"< >",x+w-20,y+(ui::large ? 47 : 15),ui::MUTED,2);
     }
-    K help=!settingsInside?K::SavedAutomatically:(settingsRow==16 || settingsRow==17)?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==19 ? K::LiveLowLatencyHelp : settingsRow==20 ? K::PhoneRemoteHelp : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+    K help=!settingsInside?K::SavedAutomatically:(settingsRow==16 || settingsRow==17)?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::TextSizeHelp : settingsRow==4 ? K::SyncHelp : settingsRow==19 ? K::LiveLowLatencyHelp : settingsRow==20 ? K::PhoneRemoteHelp : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
     float hy=ui::large ? 608 : 610;
     // Com texto grande o "salvas automaticamente" já está no topo, no lugar do subtítulo; o rodapé só mostra ajuda própria da linha.
     if (!(ui::large && help==K::SavedAutomatically))

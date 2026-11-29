@@ -1,6 +1,8 @@
 // Mapa único do controle (issue #40: um papel por botão). Cada tela pergunta aqui o que cada botão faz no seu contexto e
 // qual o rótulo da dica; mudar um papel é mudar uma linha da tabela, e o comportamento e a dica mudam juntos.
 // Parte pura (sem desenho): as funções de dica ficam em ui_cards.hpp (`ctlHint`, `ctlFooter`).
+// Regras que valem entre contextos (tests/controls): Opções é sempre o View; Menu só pausa (onde algo toca) ou fica livre;
+// anterior/próximo (item) é sempre LB/RB.
 #pragma once
 #include <initializer_list>
 #include "i18n.hpp"
@@ -22,19 +24,19 @@ enum class Act {
 struct Table { Act a[(int)Btn::Count]; };
 //                       A               B          X                Y              LB             RB             LT               RT                 Menu           View
 static constexpr Table kMap[(int)Ctx::Count] = {
-  /* Home       */ {{Act::Open,      Act::Back, Act::WatchLater, Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::Options, Act::None}},
-  /* Collection */ {{Act::Open,      Act::Back, Act::WatchLater, Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::Options, Act::None}},
-  /* Channel    */ {{Act::Open,      Act::Back, Act::WatchLater, Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::Options, Act::None}},
-  /* Search     */ {{Act::Open,      Act::Back, Act::WatchLater, Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::Options, Act::None}},
+  /* Home       */ {{Act::Open,      Act::Back, Act::WatchLater, Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::None,    Act::Options}},
+  /* Collection */ {{Act::Open,      Act::Back, Act::WatchLater, Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::None,    Act::Options}},
+  /* Channel    */ {{Act::Open,      Act::Back, Act::WatchLater, Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::None,    Act::Options}},
+  /* Search     */ {{Act::Open,      Act::Back, Act::WatchLater, Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::None,    Act::Options}},
   /* Player     */ {{Act::PlayPause, Act::Back, Act::WatchLater, Act::Quality, Act::PrevItem, Act::NextItem, Act::SeekBack, Act::SeekForward, Act::Pause,   Act::Options}},
   /* Shorts     */ {{Act::PlayPause, Act::Back, Act::WatchLater, Act::None,    Act::PrevItem, Act::NextItem, Act::VolumeDown, Act::VolumeUp,   Act::Pause,   Act::Options}},
-  /* Music      */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevItem, Act::NextItem, Act::PageUp,   Act::PageDown,    Act::Pause,   Act::Options}},  // View = mover faixa (só na fila local; fora dela vale a View do MusicNow)
+  /* Music      */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevItem, Act::NextItem, Act::None,     Act::None,        Act::Pause,   Act::Options}},  // View = mover faixa (só na fila local; fora dela vale a View do MusicNow)
   /* Settings   */ {{Act::Open,      Act::Back, Act::None,       Act::None,    Act::PrevTab,  Act::NextTab,  Act::None,     Act::None,        Act::None,    Act::None}},
   /* Panel      */ {{Act::Open,      Act::Back, Act::None,       Act::Search,  Act::None,     Act::None,     Act::None,     Act::None,        Act::None,    Act::None}},
   /* Update     */ {{Act::Open,      Act::Back, Act::None,       Act::None,    Act::None,     Act::None,     Act::None,     Act::None,        Act::Refresh, Act::None}},
   /* PlayerShelf*/ {{Act::Open,      Act::Back, Act::WatchLater, Act::None,    Act::PrevTab,  Act::NextTab,  Act::None,     Act::None,        Act::Pause,   Act::Options}},
-  /* MusicPage  */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::Options, Act::None}},
-  /* MusicNow   */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PrevItem, Act::NextItem,    Act::Pause,   Act::SongVideo}},  // Tocando agora com o foco nos botões e na barra: LT RT = volume (nas listas vale Music, LT RT = página)
+  /* MusicPage  */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::None,    Act::Options}},
+  /* MusicNow   */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevItem, Act::NextItem, Act::PrevTab,  Act::NextTab,     Act::Pause,   Act::SongVideo}},  // Tocando agora: LB RB = faixa anterior/próxima (como no player); LT RT = abas A seguir, Letra, Relacionados (decisão 22); View = Música/Vídeo
 };
 
 constexpr Act act(Ctx c, Btn b) { return kMap[(int)c].a[(int)b]; }

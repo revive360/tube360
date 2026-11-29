@@ -16,6 +16,10 @@ CONVERTED = ['client/src/ui_settings.hpp', 'client/src/ui_shell.hpp', 'client/sr
 # em 0, mova o arquivo para CONVERTED.
 WATCHED = {'client/src/ui_player.hpp': 2, 'client/src/ui_shorts.hpp': 1}
 RAW = re.compile(r'Input::(X|Y|LB|RB|LT|RT|START|BACK)\b')
+# Menu (START) e View (BACK) nunca são lidos crus fora do teclado de busca (onde o Menu confirma a consulta) e do mapeamento do aparelho no main.cpp:
+# as opções do cartão no View e a pausa no Menu só existem pelo mapa (decisão de 2026-11-29: Opções sempre no View).
+MENU_VIEW = re.compile(r'Input::(START|BACK)\b')
+MENU_VIEW_OK = {'client/src/search_ui.hpp', 'client/src/main.cpp'}
 
 with tempfile.TemporaryDirectory() as tmp:
     binary = Path(tmp) / 'controls_test'
@@ -32,6 +36,18 @@ for name, ceiling in WATCHED.items():
     found = [line.strip() for line in (ROOT / name).read_text().splitlines() if RAW.search(line.split('//')[0])]
     if len(found) > ceiling:
         bad.append(f'{name}: {len(found)} Input:: crus (teto {ceiling})')
+for path in sorted((ROOT / 'client/src').rglob('*.hpp')):
+    name = str(path.relative_to(ROOT))
+    if name in MENU_VIEW_OK or name == 'client/src/controls.hpp':
+        continue
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        if MENU_VIEW.search(line.split('//')[0]):
+            bad.append(f'{name}:{number}: Menu/View lido cru (use ctl::hit): {line.strip()}')
+# Tocando agora (decisão 22): as abas andam por LT/RT do mapa e a dica do rodapé mostra o par; sem isso a linha do mapa vira letra morta.
+music = (ROOT / 'client/src/ui_music.hpp').read_text()
+for need in ('ctl::hit(in, now_ctx, Act::PrevTab)', 'ctl::hit(in, now_ctx, Act::NextTab)', '{Ctx::MusicNow, Act::PrevTab,'):
+    if need not in music:
+        bad.append(f'client/src/ui_music.hpp: falta {need} (abas do Tocando agora em LT/RT)')
 if bad:
     print('Input:: cru em arquivo convertido (use ctl::hit / ctl::inputIndex):')
     print('\n'.join(bad))

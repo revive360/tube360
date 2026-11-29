@@ -86,6 +86,6 @@ run('settings-shorts', screen='settings', keys=seq(7,'R'), lang='pt')
 run('settings-reports', screen='settings', keys=seq(8,'R'), lang='pt')
 run('shorts-crt', keys='S....DD', mixed=True, height=480)
 run('settings-ar', screen='settings', keys=seq(8), lang='ar', height=480)
-run('sleep-panel', keys='S....A....DA')
-run('sleep-apply', keys='S....A....DADRA')
+run('sleep-panel', keys='S....A....DRRRRA')  # ↓ abre a linha de ícones no 1º botão (pausar); 4 passos à direita chegam ao Timer
+run('sleep-apply', keys='S....A....DRRRRADRA')
 (work / 'manifest.json').write_text(json.dumps(manifest, indent=2))

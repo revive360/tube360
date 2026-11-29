@@ -237,7 +237,7 @@ As dicas usam o estilo Xbox One / Series (Menu / View correspondem a Start / Bac
 |---|---|---|
 | Início / navegação | A · X · Y | Abrir / assistir · Atualizar · Buscar |
 | | Esquerda na primeira coluna | Menu lateral |
-| | Menu | Ações do card: canal, Assistir mais tarde ou rádio |
+| | View | Ações do card: canal, Assistir mais tarde ou rádio (o View é o botão de opções em toda tela; o Menu só pausa) |
 | | B | Voltar uma página |
 | Teclado de busca | A · X · Y · Menu | Digitar · Apagar · Espaço · Buscar |
 | Busca / resultados | LB | Filtros; A aplica, B descarta as alterações |

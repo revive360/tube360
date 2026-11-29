@@ -345,19 +345,19 @@ inline void UiContext::musicNowInput(uint64_t now) {
   if (nav.tab == 1) loadLyrics();
   if (nav.tab == 2) loadRelated();
 
-  // Faixas e modo valem em qualquer zona (LB RB e View do mapa); na fila local (A seguir) o View é "mover faixa" e o modo fica no seletor
+  // Faixas, abas e modo valem em qualquer zona (LB RB, LT RT e View do mapa); na fila local (A seguir) o View é "mover faixa" e o modo fica no seletor
   const auto now_ctx = ctl::Ctx::MusicNow;
   const bool moveZone = nav.nowZone == Zone::ZoneQueue && nav.tab == 0 && nav.localQueue;
   if (ctl::hit(in, now_ctx, Act::PrevItem)) previous();
   if (ctl::hit(in, now_ctx, Act::NextItem)) next();
   if (!moveZone && ctl::hit(in, now_ctx, Act::SongVideo)) toggleVideo();
-  // LB/RB trocam de aba (A seguir, Letra, Relacionados) em qualquer zona, sem precisar subir a fila inteira
+  // LT/RT trocam de aba (A seguir, Letra, Relacionados) em qualquer zona, sem precisar subir a fila inteira
   if (ctl::hit(in, now_ctx, Act::PrevTab) && nav.tab > 0) { nav.tab--; nav.autoFocus = false; }
   if (ctl::hit(in, now_ctx, Act::NextTab) && nav.tab < 2) { nav.tab++; nav.autoFocus = false; }
 
   bool up = in.hit(Input::UP), down = in.hit(Input::DOWN), left = in.hit(Input::LEFT), right = in.hit(Input::RIGHT), a = in.hit(Input::A);
   bool pageUp = false, pageDown = false;
-  // A página das listas segue pelas setas; LT/RT agora são faixa anterior e próxima
+  // A página das listas segue pelas setas; LT/RT são as abas e LB/RB a faixa anterior e próxima, como no player
   bool menu = moveZone && ctl::hit(in, ctx, Act::Options);
   std::vector<NavItem>& list = nav.tab == 2 ? nav.related : nav.queue;
   int& sel = nav.tab == 2 ? nav.relatedSel : nav.queueSel;
@@ -481,7 +481,7 @@ inline void UiContext::musicNowDraw() {
   struct Hint { Ctx ctx; Act act; K text; int priority; };  // quanto maior, mais cedo sai
   const bool queue = nav.nowZone == MusicNavigation::ZoneQueue, move = queue && nav.tab == 0 && nav.localQueue;
   std::vector<Hint> row = {{ctx, Act::Open, K::None, 0}, {ctx, Act::Back, K::None, 0}, {Ctx::MusicNow, Act::Pause, pl.paused ? K::Resume : K::Pause, 0},
-                           {Ctx::MusicNow, Act::PrevTab, K::None, 2}, {Ctx::MusicNow, Act::PrevItem, K::None, 3},
+                           {Ctx::MusicNow, Act::PrevItem, K::None, 2}, {Ctx::MusicNow, Act::PrevTab, K::None, 3},
                            move ? Hint{ctx, Act::Options, K::MusicMoveTrack, 1} : Hint{Ctx::MusicNow, Act::SongVideo, K::None, 1}};
   if (queue && nav.tab == 2 && nav.localQueue) row.push_back({ctx, Act::AddQueue, K::None, 1});
   const bool seek = nav.nowZone == MusicNavigation::ZoneSeek;  // a dica da barra de busca (←→) vem depois e também conta na largura
@@ -602,8 +602,15 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
   float tx = 136;
   if (!home && !p.image.empty()) { artwork(g, d.thumbs, d.worker, p.image, d.frame, tx, 46, 86, 86, true, p.kind == "channel" || p.kind == "artist"); tx += 110; }
   int titleFont = !home ? ui::F_HERO : ui::F_BIG;
-  gfx::textBox(g, titleFont, p.displayTitle.empty() ? d.tr(titleKey(p)) : p.displayTitle, tx, !home ? 42 : 28, home ? (ui::narrow ? 150 : 480) : ui::W-tx-64, ui::TEXT);
-  if (home && !p.musicLabel.empty()) gfx::textBox(g, ui::F_TINY, p.musicLabel, ui::narrow ? 300 : tx, ui::narrow ? 32 : 69, ui::W-(ui::narrow ? 300 : tx)-64, ui::MUTED);
+  const std::string pageTitle = p.displayTitle.empty() ? d.tr(titleKey(p)) : p.displayTitle;
+  gfx::textBox(g, titleFont, pageTitle, tx, !home ? 42 : 28, home ? (ui::narrow ? 150 : 480) : ui::W-tx-64, ui::TEXT);
+  if (home && !p.musicLabel.empty()) {
+    // Com o texto em "Maior" a linha da origem não cabe mais sob o título (bateria na 1ª prateleira): vai para a mesma linha, depois dele.
+    const bool beside = !ui::narrow && ui::textScale > 1.3f;
+    const float lx = beside ? tx + gfx::textWidth(g, titleFont, pageTitle) + 22 : ui::narrow ? 300 : tx;
+    const float ly = beside ? 28 + (g.fonts[titleFont].lineH - g.fonts[ui::F_TINY].lineH) / 2 + 2 : ui::narrow ? 32 : 69;
+    gfx::textBox(g, ui::F_TINY, p.musicLabel, lx, ly, beside ? 640 - lx : ui::W-lx-64, ui::MUTED);
+  }
   if (!home) gfx::text(g, ui::F_CHAN, p.displaySub, tx, 103, ui::MUTED);
   if (channel || playlist) {
     bool f = d.contentFocus && p.zone == 0;

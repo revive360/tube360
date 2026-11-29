@@ -582,8 +582,8 @@ inline void videoQuad(Gfx& g, float x, float y, float w, float h, float alpha = 
 
 // ---------------------------------------------------------------- vídeo
 // A ilha cabe no quadro de vídeo em 16:9. Em letterbox que corta a ilha, usa a transparência sobre a faixa preta.
-inline void playerIsland(Gfx& g, float x, float w) {
-  constexpr float y = 640, h = 52;
+inline void playerIsland(Gfx& g, float x, float w, float h = 52) {
+  const float y = 692 - h;  // a ilha cresce para cima: a borda de baixo fica em 692, como sempre
   Video* v = g.video;
   if (v && v->ready && !g.insetX && g.extent.width*9 == g.extent.height*16) {
     float scale = std::min(1280.f / v->w, 720.f / v->h);

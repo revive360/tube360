@@ -464,6 +464,12 @@ inline const char* arabic(Key key) {
     case Key::HomeLiveNone: return "لا أحد ممن تتابعهم يبث مباشرة الآن.";
     case Key::HomeLiveSignIn: return "سجّل الدخول من الإعدادات لترى من تتابعهم يبثون مباشرة.";
 
+    case Key::TextSize: return "حجم النص";
+    case Key::TextSizeNormal: return "عادي";
+    case Key::TextSizeLarge: return "كبير";
+    case Key::TextSizeLarger: return "أكبر";
+    case Key::TextSizeHelp: return "نص أكبر وأعمدة أقل. شاشات SD تستخدم حجم كبير على الأقل.";
+
     default: return nullptr;  // Strings novas usam inglês até receberem tradução.
   }
 }

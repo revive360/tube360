@@ -132,7 +132,7 @@ inline void UiContext::soundPanelDraw(const SoundPanel& p, uint64_t now) {
 
 inline void UiContext::playerNextInput() {
   ctl::hit(in, ctl::Ctx::Player, ctl::Act::Pause);  // Menu (pausar) não tem o que pausar: o vídeo já acabou
-  if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Options)) { nextAt = 0; playerUI.options = true; playerUI.touch(SDL_GetTicks()); }  // View = opções, não inicia o próximo
+  if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Options)) { nextAt = 0; playerUI.openOptions(SDL_GetTicks()); }  // View = opções, não inicia o próximo
   else if (in.hit(Input::A)) { Video v = upNext; startVideo(v, 0, false); }
   else if (in.hit(Input::B)) { nextAt = 0; stopVideo(); }
 }
@@ -200,7 +200,7 @@ inline void UiContext::playerInput(uint64_t now, int optionCount) {
     } else openPlayerChannel(captions.channelId, playing.id);
     any = true;
   }
-  if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Options)) { playerUI.options = !playerUI.options || !playerUI.visible(now); any = true; }
+  if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Options)) { if (!playerUI.options || !playerUI.visible(now)) playerUI.openOptions(now); else playerUI.options = false; any = true; }
   // Menu (Start) pausa e retoma de qualquer ponto (barra, linha de botões, controles escondidos); A só no botão de play ou sem opções.
   const bool pressStart = ctl::hit(in, ctl::Ctx::Player, ctl::Act::Pause);
   if (((pressA && (!open || playerUI.selected == PlayerUI::TRANSPORT)) || pressStart) && togglePause()) any = true;
@@ -384,7 +384,7 @@ inline void UiContext::playerShelfDraw(uint64_t now) {
   const Color ink{0.043f, 0.043f, 0.055f, 0};
   auto shade = [&](float a) { Color c = ink; c.a = a; return c; };
   // Escurecimento em dois degraus com cortes em pixel inteiro (corte fracionário deixava uma linha fina atravessando a tela).
-  const float y1 = std::round(ui::H * .38f), y2 = std::round(ui::H * .62f);
+  const float y1 = snapY(g, std::round(ui::H * .38f)), y2 = snapY(g, std::round(ui::H * .62f));
   gfx::vgrad(g, 0, 0, ui::W, y1, shade(.15f), shade(.55f));
   gfx::vgrad(g, 0, y1, ui::W, y2 - y1, shade(.55f), shade(.96f));
   gfx::rect(g, 0, y2, ui::W, ui::H - y2, shade(.96f));
@@ -488,47 +488,77 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
   }
   bool panelOpen = ratePanel || sleepPanel || playerUI.panel != PlayerUI::NONE || sleepWarning || shutdownAt || nextAt || shelf.open;
   bool show = !shortScene && !shelf.open && (playerUI.visible(now) || panelOpen);
+  float captionLimit = 482;  // base das legendas com a barra à mostra: acima das dicas
   if (show) {
     const Color red = rgb(0xff0033), island = {0,0,0,0.63f};
-    gfx::vgrad(g, 0, 420, ui::W, 300, {0,0,0,0}, {0,0,0,0.87f});
     bool options = playerUI.options && !panelOpen;
     bool transportFocus = options && playerUI.selected == PlayerUI::TRANSPORT;
+    const bool live = pl.live;
+    double pos = seekHold.active?seekHold.target:pl.position(), dur = pl.duration;
+    if (!live && (clockSecond != (int)pos || clockDuration != (int)dur)) {
+      clockSecond = (int)pos; clockDuration = (int)dur;
+      clockLabel = fmtTime(pos);
+      if (dur > 0) clockLabel += " / " + fmtTime(dur);
+      clockWidth = gfx::textWidth(g, ui::F_CLOCK, clockLabel);
+    }
+    const char* liveLabel = tr(K::Live);
+    const float clockText = live ? 14 + gfx::textWidth(g, ui::F_CLOCK, liveLabel) : clockWidth;
+    // Geometria da barra: ícones, ilha e passo crescem com o tamanho do texto (k) e a ilha cresce para cima, com a borda de baixo fixa em
+    // y=692; o que fica acima (progresso, meta, título, dicas) sobe junto, com as alturas de linha vindas das fontes. Em 4:3 o k para onde
+    // a fileira inteira ainda cabe na largura.
+    const int slots = optionCount - 1 - (playerUI.tracks ? 0 : 1);
+    const float kFit = (ui::W - 64 - 16 - clockText) / (86.f + slots * 48);
+    const float k = std::clamp(std::min(std::clamp(ui::textScale, 1.f, 1.5f), kFit), 1.f, 1.5f);
+    const float islandH = 52 * k, islandTop = 692 - islandH, cy = 692 - islandH / 2;
+    const float by = islandTop - 16;
+    const float metaY = by - 8 - g.fonts[ui::F_META].lineH, titleY = metaY - 2 - g.fonts[ui::F_VIDEO_TITLE].lineH;
+    const float hintY = titleY - 10 - glyphD(g);
+    captionLimit = std::min(482.f, hintY - 12);
+    // Degradê de fundo: já forte na linha das dicas (alfa ~0,6 no topo delas, ~0,8 no título), para o texto passar de 4,5:1 até sobre vídeo claro.
+    const float s0 = snapY(g, std::max(0.f, hintY - 100)), s1 = snapY(g, hintY - 20), s2 = snapY(g, titleY);  // emendas em pixel inteiro
+    gfx::vgrad(g, 0, s0, ui::W, s1 - s0, {0,0,0,0}, {0,0,0,.5f});
+    gfx::vgrad(g, 0, s1, ui::W, s2 - s1, {0,0,0,.5f}, {0,0,0,.82f});
+    gfx::vgrad(g, 0, s2, ui::W, 720 - s2, {0,0,0,.82f}, {0,0,0,.9f});
+    // A dica do botão de pausar (foco inicial da linha de ícones) cairia sobre o começo da linha de meta: a meta começa depois dela.
+    static float metaShiftDrawn = -1;  // largura com que a meta foi composta pela última vez
+    const float metaShift = transportFocus ? gfx::textWidth(g, ui::F_CARD, tr(pl.paused ? K::Resume : K::Pause)) + 24 + 4 : 0;
     const std::string& title = !captions.title.empty() ? captions.title : pl.title.empty() ? playing.title : pl.title;
     const std::string& channel = captions.channel.empty() ? playing.channel : captions.channel;
-    if (metaChannel != channel || metaDate != captions.date || metaLang != settings.lang) {
-      metaChannel = channel; metaDate = captions.date; metaLang = settings.lang;
+    if (metaChannel != channel || metaShift != metaShiftDrawn || metaDate != captions.date || metaLang != settings.lang) {
+      metaChannel = channel; metaDate = captions.date; metaLang = settings.lang; metaShiftDrawn = metaShift;
       std::string meta = channel;
       if (!metaDate.empty()) {
         if (!meta.empty()) meta += " · ";
         meta += i18n::shortDate(metaDate, metaLang);
       }
-      overlayMeta.update(g, ui::F_META, meta.c_str(), ui::W-80);
+      overlayMeta.update(g, ui::F_META, meta.c_str(), ui::W-80-metaShift);
     }
-    overlayTitle.update(g, ui::F_VIDEO_TITLE, title.c_str(), options && !transportFocus ? ui::W-520 : ui::W-80);
+    // O título para antes da dica do ícone em foco (largura da dica do quadro anterior; o ícone sai da mesma conta da fileira lá embaixo).
+    const int focusSlot = playerUI.selected - PlayerUI::CC - (!playerUI.tracks && playerUI.selected > PlayerUI::TRACK ? 1 : 0);
+    const float focusCx = ui::W - 32 - (8 + slots * 48) * k + (28 + focusSlot * 48) * k, tipHalf = std::max(tipLabel.width, tipValue.width) / 2 + 12;
+    overlayTitle.update(g, ui::F_VIDEO_TITLE, title.c_str(), options && !transportFocus ? std::clamp(focusCx - tipHalf - 52, 240.f, ui::W - 80) : ui::W - 80);
     if(!panelOpen && pl.state!=player::FAILED) {
-      // Menu (pausar/retomar) e View (opções) sempre; X, Y e LB RB (só fora do celular) enquanto couberem: a de menor prioridade que não
-      // cabe (4:3, texto grande) sai inteira, nunca cortada. Árabe: a fileira encosta na direita.
+      // Menu (pausar/retomar) e View (opções) sempre; LB RB, Y e X (só fora do celular) enquanto couberem: a de menor prioridade que não
+      // cabe (4:3, texto grande) sai inteira, nunca cortada; anterior/próximo é a última a sair. Árabe: a fileira encosta na direita.
       using ctl::Act; const auto P = ctl::Ctx::Player;
       struct Hint { Act act; K text; int priority; };  // quanto maior, mais cedo sai
-      std::vector<Hint> row = {{Act::WatchLater, K::None, 1}, {Act::Quality, K::None, 2}, {Act::Pause, pl.paused ? K::Resume : K::Pause, 0}, {Act::Options, K::None, 0}};
-      if (!playerFromRemote && !phonePlaybackSerial) row.insert(row.begin() + 2, {Act::PrevItem, K::None, 3});
+      std::vector<Hint> row = {{Act::WatchLater, K::None, 3}, {Act::Quality, K::None, 2}, {Act::Pause, pl.paused ? K::Resume : K::Pause, 0}, {Act::Options, K::None, 0}};
+      if (!playerFromRemote && !phonePlaybackSerial) row.insert(row.begin() + 2, {Act::PrevItem, K::None, 1});
       auto width = [&]() { float w = 0; for (const auto& h : row) w += ctlHintWidth(g, P, h.act, settings.lang, h.text); return w; };
       while (row.size() > 2 && width() - 26 > ui::W - 80) {
         size_t drop = 0;
-        for (size_t k = 1; k < row.size(); ++k) if (row[k].priority > row[drop].priority) drop = k;
+        for (size_t n = 1; n < row.size(); ++n) if (row[n].priority > row[drop].priority) drop = n;
         row.erase(row.begin() + (long)drop);
       }
-      float hy = ui::large ? 508 : 523, hx = g.rtlText ? ui::W - 40 - (width() - 26) : 40;
-      for (const auto& h : row) hx = ctlHint(g, hx, hy, P, h.act, settings.lang, h.text);
+      float hx = g.rtlText ? ui::W - 40 - (width() - 26) : 40;
+      for (const auto& h : row) hx = ctlHint(g, hx, hintY, P, h.act, settings.lang, h.text, ui::TEXT);
     }
     if (!shelf.open) {
-      gfx::textBox(g, ui::F_VIDEO_TITLE, overlayTitle.text, 40, ui::large ? 548 : 563, ui::W-80, ui::TEXT);
-      gfx::textBox(g, ui::F_META, overlayMeta.text, 40, 591, ui::W-80, rgb(0xd4d4d8));
+      gfx::textBox(g, ui::F_VIDEO_TITLE, overlayTitle.text, 40, titleY, ui::W-80, ui::TEXT);
+      gfx::textBox(g, ui::F_META, overlayMeta.text, 40 + metaShift, metaY, ui::W-80-metaShift, rgb(0xe4e4e7));
     }
 
-    const bool live = pl.live;
-    double pos = seekHold.active?seekHold.target:pl.position(), dur = pl.duration;
-    const float bx = 40, by = 624, bw = ui::W-80;
+    const float bx = 40, bw = ui::W-80;
     float frac = live ? 1.f : dur > 0 ? (float)std::clamp(pos / dur, 0.0, 1.0) : 0;
     gfx::rect(g, bx, by, bw, 4, {1,1,1,0.25f}, 2);
     if (frac > 0) gfx::rect(g, bx, by, bw * frac, 4, red, 2);
@@ -543,53 +573,47 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     }
     gfx::rect(g, bx + bw * frac - 7, by - 5, 14, 14, red, 7);
 
-    if (!live && (clockSecond != (int)pos || clockDuration != (int)dur)) {
-      clockSecond = (int)pos; clockDuration = (int)dur;
-      clockLabel = fmtTime(pos);
-      if (dur > 0) clockLabel += " / " + fmtTime(dur);
-      clockWidth = gfx::textWidth(g, ui::F_CLOCK, clockLabel);
-    }
-    const char* liveLabel = tr(K::Live);
-    float leftW = 78 + (live ? 14 + gfx::textWidth(g, ui::F_CLOCK, liveLabel) : clockWidth);
-    gfx::playerIsland(g, 32, leftW);
-    playerIcon(g, pl.paused ? icons::PLAY : icons::PAUSE, 60, transportFocus);
+    const float leftW = 78 * k + clockText;
+    gfx::playerIsland(g, 32, leftW, islandH);
+    playerIcon(g, pl.paused ? icons::PLAY : icons::PAUSE, 32 + 28 * k, transportFocus, false, k, cy);
+    const float textX = 32 + 60 * k, clockY = cy - g.fonts[ui::F_CLOCK].lineH / 2 + 1;
     if (live) {
       Color status = behindLive ? ui::MUTED : red;
-      gfx::rect(g, 92, 662, 8, 8, status, 4);
-      gfx::text(g, ui::F_CLOCK, liveLabel, 106, 657, status);
-    } else gfx::text(g, ui::F_CLOCK, clockLabel, 92, 657, ui::TEXT);
+      gfx::rect(g, textX, cy - 4, 8, 8, status, 4);
+      gfx::text(g, ui::F_CLOCK, liveLabel, textX + 14, clockY, status);
+    } else gfx::text(g, ui::F_CLOCK, clockLabel, textX, clockY, ui::TEXT);
     if (currentChapter && !options && !panelOpen) {
-      overlayChapter.update(g, ui::F_META, currentChapter->title.c_str(), 430);
-      gfx::text(g, ui::F_META, overlayChapter.text, 46 + leftW, 658, ui::TEXT);
+      overlayChapter.update(g, ui::F_META, currentChapter->title.c_str(), 430 * k);
+      gfx::text(g, ui::F_META, overlayChapter.text, 46 + leftW, cy - g.fonts[ui::F_META].lineH / 2 + 1, ui::TEXT);
     }
 
     if(seekHold.active) {
       if(seekSecond!=int(seekHold.target)){seekSecond=int(seekHold.target);seekLabel=std::string(tr(K::SeekTarget))+fmtTime(seekHold.target);}
-      gfx::text(g,ui::F_H2,seekLabel,ui::W/2,490,ui::TEXT,1);
+      gfx::text(g,ui::F_H2,seekLabel,ui::W/2,std::min(490.f,hintY-8-g.fonts[ui::F_H2].lineH),ui::TEXT,1);
     }
     constexpr icons::PlayerIcon symbols[] = {icons::CLOSED_CAPTIONING, icons::GEAR, icons::SPEAKER_HIGH, icons::TRANSLATE_PLAYER,
                                              icons::MOON, icons::THUMBS_UP, icons::THUMBS_DOWN, icons::CHAT_CIRCLE_TEXT, icons::GAUGE, icons::REPEAT, icons::USER_CIRCLE, icons::BROADCAST};
-    float rightW = 8 + (optionCount - 1 - (playerUI.tracks ? 0 : 1)) * 48, rightX = ui::W-32 - rightW;
-    gfx::playerIsland(g, rightX, rightW);
-    float focusX = 60;
+    float rightW = (8 + slots * 48) * k, rightX = ui::W-32 - rightW;
+    gfx::playerIsland(g, rightX, rightW, islandH);
+    float focusX = 32 + 28 * k;
     int slot = 0;
     for (int i = PlayerUI::CC; i < optionCount; i++) {
       if (i == PlayerUI::TRACK && !playerUI.tracks) continue;
-      float cx = rightX + 28 + slot++ * 48;
+      float cx = rightX + (28 + slot++ * 48) * k;
       bool focused = options && playerUI.selected == i;
       // Avaliação já dada fica com o joinha cheio, como no YouTube.
       bool marked = (i == PlayerUI::RATE && likeState == "LIKE") || (i == PlayerUI::DISLIKE && likeState == "DISLIKE") || (i == PlayerUI::LOOP && pl.loop) || (i == PlayerUI::SPEED && pl.speed!=1);
-      playerIcon(g, symbols[i - PlayerUI::CC], cx, focused, marked);
+      playerIcon(g, symbols[i - PlayerUI::CC], cx, focused, marked, k, cy);
       if (focused) focusX = cx;
       if (i == PlayerUI::VIDEO) {
         int height=playback::labelHeight(videoTex.w,pl.actualHeight.load());
-        bool full = height > 720;
-        float badgeWidth = full ? 29 : 23;
-        gfx::rect(g, cx - 3, 648, badgeWidth, 11, red, 3);
         const char* badge=height>=1080?"1080":height>=720?"720":height>=480?"480":height>=360?"360":height>=240?"240":height>0?"144":"?";
-        gfx::text(g, ui::F_BADGE,badge, cx - 3 + badgeWidth / 2, 648, rgb(0xffffff), 1);
+        // Selo de resolução sobre o ombro da engrenagem: a única fonte abaixo de 19 px, porque o valor aparece por extenso na dica do ícone em foco.
+        const float badgeW = gfx::textWidth(g, ui::F_BADGE, badge) + 10, badgeH = g.fonts[ui::F_BADGE].lineH - 1, badgeX = cx + 4 * k - badgeW / 2, badgeY = islandTop + 2 * k;
+        gfx::rect(g, badgeX, badgeY, badgeW, badgeH, red, 3);
+        gfx::text(g, ui::F_BADGE, badge, badgeX + badgeW / 2, badgeY + (badgeH - g.fonts[ui::F_BADGE].lineH) / 2, rgb(0xffffff), 1);
       } else if (i == PlayerUI::AUDIO && pl.nest) {
-        gfx::rect(g, cx + 6, 652, 8, 8, rgb(0x22c55e), 4);
+        gfx::rect(g, cx + 6 * k, cy - 14 * k, 8, 8, rgb(0x22c55e), 4);
       }
     }
     if (options) {
@@ -638,11 +662,11 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
         case PlayerUI::CHANNEL: value = channel.c_str(); break;
         case PlayerUI::EDGE: value = tr(K::GoLive); break;
       }
-      tipLabel.update(g, ui::F_CARD, tr(labels[playerUI.selected]), 310);
-      tipValue.update(g, ui::F_DETAIL, value, 360);
-      playerTip(g, focusX, tipLabel, tipValue, transportFocus);
+      tipLabel.update(g, ui::F_CARD, tr(labels[playerUI.selected]), 310 * k);
+      tipValue.update(g, ui::F_DETAIL, value, 360 * k);
+      playerTip(g, focusX, tipLabel, tipValue, transportFocus, islandTop);
       if (playerUI.selected==PlayerUI::DISLIKE && extras.votes.available)
-        gfx::text(g,ui::F_DETAIL,tr(K::DislikeEstimate),40,533,ui::MUTED);
+        gfx::text(g,ui::F_DETAIL,tr(K::DislikeEstimate),40,hintY-g.fonts[ui::F_DETAIL].lineH-6,ui::TEXT);
     }
   }
   if (shelf.open) playerShelfDraw(now);
@@ -663,7 +687,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     }
     if (!captionLines.empty()) {
       float lineH=g.fonts[ui::F_H2].lineH+4;
-      float height = (float)captionLines.size() * lineH + 16, bottom = show ? 482 : 674;
+      float height = (float)captionLines.size() * lineH + 16, bottom = show ? captionLimit : 674;
       gfx::rect(g, (ui::W - captionWidth) / 2 - 18, bottom - height, captionWidth + 36, height, {0, 0, 0, 0.78f}, 8);
       float cy = bottom - height + 8;
       for (size_t i = 0; i < captionLines.size(); i++) {

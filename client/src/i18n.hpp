@@ -492,6 +492,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(HomeLiveNone, "No one you follow is live right now.", "Ninguém que você segue está ao vivo agora.", "Nadie a quien sigues está en directo ahora.") \
   X(HomeLiveSignIn, "Sign in to YouTube in Settings to see who you follow is live.", "Conecte sua conta em Configurações para ver quem você segue ao vivo.", "Inicia sesión en Configuración para ver quién de tus canales está en directo.") \
   /* */ \
+  /* ---- Leva 2 (F85): tamanho do texto */ \
+  X(TextSize, "Text size", "Tamanho do texto", "Tamaño del texto") \
+  X(TextSizeNormal, "Normal", "Normal", "Normal") \
+  X(TextSizeLarge, "Large", "Grande", "Grande") \
+  X(TextSizeLarger, "Larger", "Maior", "Más grande") \
+  X(TextSizeHelp, "Bigger text and fewer columns. SD TVs always use at least Large.", "Textos maiores e menos colunas. TVs SD usam no mínimo Grande.", "Texto más grande y menos columnas. Las TV SD usan como mínimo Grande.") \
   /* ---- fim da lista */
 
 enum class Key {

@@ -20,8 +20,19 @@ int main() {
   ui.until = 0;
   assert(ui.direction(7000, 0, 1) == 0 && !ui.options);
   assert(ui.direction(7100, 0, 1) == 0 && ui.options);
+  // Decisão de 2026-11-29: o primeiro ↓ foca o primeiro botão da esquerda (pausar), nunca o Timer de dormir, nem o último usado
+  assert(PlayerUI{}.selected == PlayerUI::TRANSPORT && PlayerUI::TRANSPORT < PlayerUI::TIMER);
+  assert(ui.selected == PlayerUI::TRANSPORT);
   int old = ui.selected;
   assert(ui.direction(7200, 1, 0) == 0 && ui.selected != old);
+  assert(ui.selected == PlayerUI::CC);
+  ui.selected = PlayerUI::TIMER; ui.options = false; ui.touch(7300);
+  assert(ui.direction(7300, 0, 1) == 0 && ui.options && ui.selected == PlayerUI::TRANSPORT);  // ↓ com a barra visível: primeiro botão, mesmo depois de ter usado o Timer
+  ui.selected = PlayerUI::VIDEO; ui.options = false; ui.openOptions(7400);                    // View (e o próximo vídeo) abrem do mesmo jeito
+  assert(ui.options && ui.selected == PlayerUI::TRANSPORT && ui.visible(7400));
+  ui.selected = PlayerUI::COMMENTS; ui.panel = PlayerUI::COMMENTS_PANEL;                      // fechar um painel volta ao ícone que o abriu, não ao primeiro
+  assert(ui.back(7500) && ui.options && ui.selected == PlayerUI::COMMENTS);
+  ui.selected = old; ui.options = true;
   for (int count : {PlayerUI::EDGE, PlayerUI::COUNT}) {
     ui.tracks = true;
     ui.selected = PlayerUI::TRANSPORT;

@@ -9,6 +9,7 @@ enum { F_BODY, F_SMALL, F_CARD, F_H2, F_LOGO, F_BIG, F_KEY, F_TINY, F_HERO, F_CH
 inline float W = 1280;
 constexpr float H = 720, RAIL = 96, X0 = 136;
 inline bool large = false, narrow = false;
+inline float textScale = 1;  // multiplicador de fonte em uso (display::Layout::fontScale): 1 Normal, 1,25 Grande, 1,5 Maior; a TV SD parte de 1,5
 inline float bottom = 646;  // onde o cartão de vídeo é cortado: acima da barra de dicas; a Início, com as dicas no topo, usa a borda da tela
 inline int columns(int preferred) { return narrow ? 2 : large ? std::min(3,preferred) : preferred; }
 inline Color alpha(Color c, float a) { return {c.r, c.g, c.b, c.a * a}; }
