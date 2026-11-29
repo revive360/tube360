@@ -195,6 +195,8 @@ run('hidden-first-page', signed=True, hide=True, keys='', expected='landscape', 
 run('all-hidden', signed=True, hide=True, only=True, keys='....A', expected='empty')
 run('toggle-loaded-feed', signed=True, keys='....L'+'D'*6+'A'+seq(7,'RBBR'), expected='landscape', toggle=True)
 # F83 (#6) "Seus vídeos": entrada pela Biblioteca e a página. `SA` = Menu > Atualizar: a Biblioteca aberta por XT_NAV antes de a conta responder só carrega depois. Conta e dados inventados; o FEmy_videos é respondido pelo transporte fechado.
+# a Biblioteca inteira, com o foco em Assistir mais tarde (4º cartão): mostra a ordem dos atalhos antes de "Seus vídeos"
+run('library-order', signed=True, nav=True, nav_kind='library', nav_focus=3, keys='....SA........RRR', expected='any', check_nav=True)
 run('library-uploads-focus', signed=True, nav=True, nav_kind='library', nav_focus=4, keys='....SA........D', expected='any', check_nav=True)
 run('library-open-uploads', signed=True, nav=True, nav_kind='library', shot_kind='uploads', nav_focus=0, keys='....SA........DA........', expected='landscape', sample=250,
     check_nav=True, log_has=('navegação uploads: 5 itens',))
@@ -206,6 +208,8 @@ run('uploads-empty', signed=True, nav=True, nav_kind='uploads', nav_focus=0, key
 run('uploads-empty-pt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='pt')
 run('uploads-pt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='landscape', sample=250, check_nav=True, lang='pt')
 run('uploads-ar', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='any', check_nav=True, lang='ar')
+run('uploads-empty-es', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='es')
+run('uploads-empty-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, sd=True)
 run('uploads-empty-ar', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='ar')
 run('uploads-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='any', check_nav=True, sd=True)
 # 480p: duas colunas, então o 5º item (Seus vídeos) fica duas linhas abaixo

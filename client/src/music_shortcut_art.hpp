@@ -37,13 +37,11 @@ inline bool musicShortcutArt(gfx::Gfx& g, const std::string& id, float x, float 
   } else if(kind==5) {  // artistas: pessoa
     gfx::rect(g,cx-s*.1f,cy-s*.24f,s*.2f,s*.2f,accent,s*.1f);
     gfx::rect(g,cx-s*.2f,cy+s*.02f,s*.4f,s*.22f,ink,s*.1f);
-  } else {  // Seus vídeos (atalho da Biblioteca): seta de envio sobre a bandeja, acima do rótulo que a Biblioteca escreve no pé do cartão
-    s*=.78f; cy=y+h*.4f;
-    gfx::triangle(g,cx,cy-s*.27f,cx-s*.17f,cy-s*.07f,cx+s*.17f,cy-s*.07f,ink);
-    gfx::rect(g,cx-s*.055f,cy-s*.09f,s*.11f,s*.25f,ink,2);
-    gfx::rect(g,cx-s*.27f,cy+s*.22f,s*.54f,s*.065f,accent,3);
-    gfx::rect(g,cx-s*.27f,cy+s*.12f,s*.065f,s*.165f,accent,3);
-    gfx::rect(g,cx+s*.205f,cy+s*.12f,s*.065f,s*.165f,accent,3);
+  } else {  // Seus vídeos (atalho da Biblioteca): tela com play, acima do rótulo que a Biblioteca escreve no pé do cartão
+    s*=.8f; cy=y+h*.33f;  // alto no cartão: o degradê do rótulo escurece o que desce
+    gfx::rect(g,cx-s*.28f,cy-s*.2f,s*.56f,s*.4f,ink,s*.06f);
+    gfx::rect(g,cx-s*.24f,cy-s*.16f,s*.48f,s*.32f,bases[kind],s*.04f);
+    gfx::triangle(g,cx-s*.07f,cy-s*.11f,cx-s*.07f,cy+s*.11f,cx+s*.12f,cy,accent);
   }
   return true;
 }
