@@ -59,7 +59,8 @@ NEW_RULE_KEYS = {('strings', 'tvPlayerPath'): '0.4.0', ('limits', 'nsig'): '0.4.
 
 
 def version_key(v):
-    return tuple(int(x) for x in re.findall(r'\d+', v)[:3])
+    parts = [int(x) for x in re.findall(r'\d+', v)[:3]]
+    return tuple(parts + [0] * (3 - len(parts)))  # '0.4' == '0.4.0'
 
 
 def rules_compat(data, min_app):

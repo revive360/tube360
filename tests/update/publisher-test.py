@@ -67,4 +67,17 @@ with tempfile.TemporaryDirectory(prefix='tube360-publisher-') as temporary:
     changed[changed.index('--url') + 1] = 'http://127.0.0.1:8266/good.xex'
     call(*changed, '--allow-test-url')
     call('sign', output, success=False)  # No implicit access to a maintainer key.
-    print('PASS publisher: exact size/hash, real Ed25519 verification, both owners/hosts, no key overwrite, adversarial URL/schema rejects, explicit test HTTP and key')
+    # Regras com chave nova: o app mais antigo que as recusaria decide. '0.4' e '0.4.0' são a mesma versão.
+    rules = json.loads((ROOT / 'client/src/update/rules-default.json').read_text())
+    rules_file = folder / 'rules.json'
+    rules_file.write_text(json.dumps(rules))
+    call('--key', key, 'sign', rules_file, success=False)
+    for old_app in ('0.3.3', '0.4', '0.4.0'):
+        call('--key', key, 'sign', rules_file, '--min-app', old_app, success=False)
+    call('--key', key, 'sign', rules_file, '--min-app', '0.4.1')
+    del rules['strings']['myVideosId']
+    rules_file.write_text(json.dumps(rules))
+    for app in ('0.4', '0.4.0', '0.4.1'):
+        call('--key', key, 'sign', rules_file, '--min-app', app)
+    call('--key', key, 'sign', rules_file, '--min-app', '0.3.3', success=False)
+    print('PASS publisher: exact size/hash, real Ed25519 verification, both owners/hosts, no key overwrite, adversarial URL/schema rejects, explicit test HTTP and key, rules refused for apps that do not know their keys')
