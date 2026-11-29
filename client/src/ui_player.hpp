@@ -132,7 +132,7 @@ inline void UiContext::soundPanelDraw(const SoundPanel& p, uint64_t now) {
 
 inline void UiContext::playerNextInput() {
   ctl::hit(in, ctl::Ctx::Player, ctl::Act::Pause);  // Menu (pausar) não tem o que pausar: o vídeo já acabou
-  if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Options)) { nextAt = 0; playerUI.options = true; playerUI.touch(SDL_GetTicks()); }  // View = opções, não inicia o próximo
+  if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Options)) { nextAt = 0; playerUI.openOptions(SDL_GetTicks()); }  // View = opções, não inicia o próximo
   else if (in.hit(Input::A)) { Video v = upNext; startVideo(v, 0, false); }
   else if (in.hit(Input::B)) { nextAt = 0; stopVideo(); }
 }
@@ -200,7 +200,7 @@ inline void UiContext::playerInput(uint64_t now, int optionCount) {
     } else openPlayerChannel(captions.channelId, playing.id);
     any = true;
   }
-  if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Options)) { playerUI.options = !playerUI.options || !playerUI.visible(now); any = true; }
+  if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Options)) { if (!playerUI.options || !playerUI.visible(now)) playerUI.openOptions(now); else playerUI.options = false; any = true; }
   // Menu (Start) pausa e retoma de qualquer ponto (barra, linha de botões, controles escondidos); A só no botão de play ou sem opções.
   const bool pressStart = ctl::hit(in, ctl::Ctx::Player, ctl::Act::Pause);
   if (((pressA && (!open || playerUI.selected == PlayerUI::TRANSPORT)) || pressStart) && togglePause()) any = true;
