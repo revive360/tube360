@@ -302,7 +302,7 @@ def finish_display_fix_v8(sdk,v4x):
     finish_display_fix_v9(sdk,v4x)
 
 def finish_display_fix_v9(sdk,v4x):
-    """O viewport do kernel pode mudar entre a escolha da saída e a abertura do display (relatório 25 da 0.3.3: 640x480 e depois 852x480):
+    """O viewport do kernel pode mudar entre a escolha da saída e a abertura do display (um relatório da 0.3.3: 640x480 e depois 852x480):
     o swapchain fecha o display, reescolhe a saída e devolve OUT_OF_DATE para a aplicação refazer a superfície, em vez de falhar a partida."""
     stamp=sdk/'tube360-video-policy-v9'
     if stamp.exists():

@@ -1,6 +1,6 @@
 """Quadro YUV de tamanho ímpar pelo shader real no PC: Cb e Cr precisam continuar nos planos certos com o staging alinhado.
 
-Usa o alvo video-quality-test (Vulkan do PC, janela offscreen). 854x468 é a fonte do relatório 35 da 0.3.3 (Cr em 499590 no layout
+Usa o alvo video-quality-test (Vulkan do PC, janela offscreen). 854x468 é a fonte de um relatório da 0.3.3 (Cr em 499590 no layout
 colado). Cb e Cr de valores diferentes: se os planos trocassem de lugar, a cor mudaria de vermelho para azul."""
 from pathlib import Path
 import os

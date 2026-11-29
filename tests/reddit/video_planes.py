@@ -1,4 +1,4 @@
-"""Planos YUV no staging do caminho safe: o V4X só copia buffer para imagem em offsets múltiplos de 4 (relatório 35 da 0.3.3).
+"""Planos YUV no staging do caminho safe: o V4X só copia buffer para imagem em offsets múltiplos de 4 (um relatório da 0.3.3).
 
 Compila as funções reais videoPlanes/videoCopyPlanes de client/src/gfx.hpp e confere offsets alinhados e pixels íntegros em fontes
 de tamanhos comuns e ímpares. `--legacy` troca o layout pelo colado de antes e precisa reprovar em 854x468."""

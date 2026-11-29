@@ -13,13 +13,13 @@ typedef struct {
     unsigned viewport_width, viewport_height;
     int steps;
     struct {int request; unsigned width, height; float aspect;} step[6];
-    // Viewport do kernel depois da escolha da saída (relatório 25: 640x480 e, na abertura do display, 852x480) e a extensão que o retry deve alcançar.
+    // Viewport do kernel depois da escolha da saída (um relatório da 0.3.3: 640x480 e, na abertura do display, 852x480) e a extensão que o retry deve alcançar.
     unsigned shift_width, retry_width, retry_height;
 } Scenario;
 
 #define HD(w, h, wide) {.display_width = w, .display_height = h, .is_widescreen = wide, .is_hi_def = 1, .refresh_rate = 60}
 static const Scenario scenarios[] = {
-    // Os cinco layouts dos relatórios 1, 2, 6, 13, 14, 15, 30 e 38: HDMI 1080p/720p e VGA 1360x768, tudo wide, Corona/Winchester (native).
+    // Os layouts dos relatórios `describe_image` da 0.3.3: HDMI 1080p/720p e VGA 1360x768, tudo wide, Corona/Winchester (native).
     {"native-1080p-wide-cycle", 1, HD(1920, 1080, 1), 1280, 720, 5,
         {{1080, 1920, 1080, 0}, {480, 864, 480, 16.f / 9}, {720, 1280, 720, 0}, {480, 864, 480, 16.f / 9}, {1080, 1920, 1080, 0}}},
     {"native-720p-wide-cycle", 1, HD(1280, 720, 1), 1280, 720, 4,

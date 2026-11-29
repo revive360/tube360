@@ -46,8 +46,9 @@ bool xsdk_splash_hand_over(uint32_t* w,uint32_t* h){(void)w;(void)h;assert(allow
 void VdSetGraphicsInterruptCallback(VdGraphicsInterruptCallback cb,void* ctx){(void)ctx;if(!cb){++removed;return;}assert(trace_done);trace_done=0;++interrupts;}
 // Regra real do xsdk (gpu_resolve.c): linhas em múltiplos de 32 e, pelo GUIDE, largura múltipla de 32; fora disso o banco quebra como o console.
 uint32_t xsdk_gpu_resolve_bytes(uint32_t w,uint32_t h){assert(w%32==0 && "resolve width must be a multiple of 32");return w*((h+31)&~31u)*4;}
-volatile uint32_t* xsdk_gpu_alloc(uint32_t size){assert(allocs<3);return buffers[allocs++]=calloc(1,size);}
-void xsdk_gpu_free(volatile uint32_t* p){free((void*)p);}
+static int live; // buffers vivos: com o close real a última devolução zera o contador e uma nova abertura reaproveita as vagas
+volatile uint32_t* xsdk_gpu_alloc(uint32_t size){assert(allocs<3);++live;return buffers[allocs++]=calloc(1,size);}
+void xsdk_gpu_free(volatile uint32_t* p){free((void*)p);if(!--live)allocs=0;}
 uint32_t xsdk_gpu_address(const volatile uint32_t* p){for(int i=0;i<allocs;++i)if(p==buffers[i])return (i+1)*0x100000;abort();}
 volatile uint32_t* xsdk_present_pixels(uint32_t address){return buffers[address/0x100000-1];}
 uint32_t xsdk_present_buffer_address(uint32_t i){assert(i<(uint32_t)allocs);return (i+1)*0x100000;}
