@@ -335,6 +335,10 @@ if case('shorts-contrast'):  # dicas dos Shorts sobre vídeo claro: pelo menos 4
     hx = int((1280 - 405) / 2) + 405 + 150
     rows = [contrast(im, (hx + 30, y, min(1270, hx + 240), y + 26)) for y in range(252, 252 + 40 * 6, 40)]
     check(min(rows) >= 4.5, f'Shorts sobre vídeo claro: dicas a pelo menos 4,5:1 (pior {min(rows):.2f}; {[round(r, 2) for r in rows]})')
+    # rótulos das ações (Curtir, Não gostei, Comentários, Canal), embaixo de cada botão: F_TINY de 19 px (linha 23), passo 58 + 23 + 26
+    cx = int((1280 - 405) / 2) + 405 + 56
+    labels = [contrast(im, (cx - 55, 234 + 107 * i, cx + 55, 234 + 107 * i + 24)) for i in range(4)]
+    check(min(labels) >= 4.5, f'Shorts sobre vídeo claro: rótulos das ações a pelo menos 4,5:1 (pior {min(labels):.2f}; {[round(r, 2) for r in labels]})')
 
 # ---- visuais soltos para olhar (menu do cartão, painel do timer)
 if case('misc'):

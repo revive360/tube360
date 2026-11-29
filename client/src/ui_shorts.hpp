@@ -125,23 +125,11 @@ inline void UiContext::shortsDraw(uint64_t now, double t) {
     gfx::rect(g, ui::W / 2 - 14, ui::H / 2 - 17, 9, 34, rgb(0xffffff), 3);
     gfx::rect(g, ui::W / 2 + 5, ui::H / 2 - 17, 9, 34, rgb(0xffffff), 3);
   }
-  // Ações ao lado, como no celular.
   const bool rtl = g.rtlText;
-  const float cx = rtl ? vx - 56 : vx + vw + 56;
-  // Espaço entre ações pelo tamanho real do rótulo (480p e texto grande não encostam no botão de baixo).
-  const float step = 58 + g.fonts[ui::F_TINY].lineH + 26, top = ui::H / 2 - step * 1.5f;
-  const bool liked = likeState == "LIKE", disliked = likeState == "DISLIKE";
-  struct Action { icons::PlayerIcon icon; const char* label; bool marked; };
-  const Action actions[] = {{icons::THUMBS_UP, tr(K::Like), liked}, {icons::THUMBS_DOWN, tr(K::Dislike), disliked},
-                            {icons::CHAT_CIRCLE_TEXT, tr(K::Comments), false}, {icons::USER_CIRCLE, tr(K::Channel), false}};
-  for (int i = 0; i < 4; ++i) {
-    float cy = top + (float)i * step;
-    shortsIcon(g, actions[i].icon, cx, cy, focus == i + 1, actions[i].marked);
-    gfx::text(g, ui::F_TINY, actions[i].label, cx, cy + 34, focus == i + 1 ? ui::TEXT : ui::MUTED, 1);
-  }
   // Dicas ao lado do vídeo, depois da coluna de ações (como na proposta A4); no árabe, espelhadas para o lado esquerdo.
   const float hy = ui::H / 2 - 110, hw0 = 290, hx = rtl ? std::max(16.f, vx - 150 - hw0) : vx + vw + 150, hw = std::min(hw0, ui::W - hx - 24);
   using ctl::Act; const auto C = ctl::Ctx::Shorts;
+  float hintL = 0, hintR = 0;
   {  // Fundo escuro atrás das dicas: um Short deitado (ou claro) passa por trás delas e o cinza das dicas some (2,3:1 medido sobre vídeo claro).
     // Alfa .82 deixa o texto acima de 4,5:1 até sobre branco; sobre o preto de um Short em pé o fundo não aparece.
     const float d = ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24;
@@ -151,7 +139,31 @@ inline void UiContext::shortsDraw(uint64_t now, double t) {
     for (Act a : {Act::WatchLater, Act::Pause, Act::Options, Act::Back, Act::VolumeDown}) {
       wMax = std::max(wMax, ctlHintWidth(g, C, a, settings.lang, a == Act::Pause ? (pl.paused ? K::Resume : K::Pause) : a == Act::Back && focus ? K::Close : K::None)); ++rows;
     }
-    gfx::rect(g, hx - 14, hy - 12, wMax - 26 + 28, (float)rows * 40 - 16 + 24, {0, 0, 0, 0.82f}, 16);
+    hintL = hx - 14; hintR = hintL + wMax - 26 + 28;
+    gfx::rect(g, hintL, hy - 12, hintR - hintL, (float)rows * 40 - 16 + 24, {0, 0, 0, 0.82f}, 16);
+  }
+  // Ações ao lado, como no celular.
+  const float cx = rtl ? vx - 56 : vx + vw + 56;
+  // Espaço entre ações pelo tamanho real do rótulo (480p e texto grande não encostam no botão de baixo).
+  const float step = 58 + g.fonts[ui::F_TINY].lineH + 26, top = ui::H / 2 - step * 1.5f;
+  const bool liked = likeState == "LIKE", disliked = likeState == "DISLIKE";
+  struct Action { icons::PlayerIcon icon; const char* label; bool marked; };
+  const Action actions[] = {{icons::THUMBS_UP, tr(K::Like), liked}, {icons::THUMBS_DOWN, tr(K::Dislike), disliked},
+                            {icons::CHAT_CIRCLE_TEXT, tr(K::Comments), false}, {icons::USER_CIRCLE, tr(K::Channel), false}};
+  {  // O mesmo fundo atrás da coluna de ações: os rótulos em cinza ficavam a 2,3:1 sobre vídeo claro. Fica entre o Short e o fundo das dicas;
+    // só entra no Short o que um rótulo comprido (Maior) já ocupa dele.
+    float labelW = 58;
+    for (const auto& a : actions) labelW = std::max(labelW, gfx::textWidth(g, ui::F_TINY, a.label));
+    float l = cx - labelW / 2 - 12, r = cx + labelW / 2 + 12;
+    if (rtl) { l = std::max(l, hintR); r = std::min(r, std::max(vx, cx + labelW / 2 + 4)); }
+    else { l = std::max(l, std::min(vx + vw, cx - labelW / 2 - 4)); r = std::min(r, hintL); }
+    const float colTop = top - 29 - 10, colBottom = top + 3 * step + 34 + g.fonts[ui::F_TINY].lineH + 8;
+    gfx::rect(g, l, colTop, r - l, colBottom - colTop, {0, 0, 0, 0.82f}, 16);
+  }
+  for (int i = 0; i < 4; ++i) {
+    float cy = top + (float)i * step;
+    shortsIcon(g, actions[i].icon, cx, cy, focus == i + 1, actions[i].marked);
+    gfx::text(g, ui::F_TINY, actions[i].label, cx, cy + 34, focus == i + 1 ? ui::TEXT : ui::MUTED, 1);
   }
   hint(g, hx, hy, tr(K::BtnVertical), XG, focus ? tr(K::ChooseRow) : tr(K::ShortsStep));
   // A só aparece com o foco nas ações (abrir); no vídeo ele pausa como o Menu, que já tem a dica de pausar/retomar.
