@@ -27,6 +27,15 @@
               }
              ]
             },
+            "movingThumbnail": {
+             "thumbnails": [
+              {
+               "url": "https://i.ytimg.com/an_webp/f83upl00001/mqdefault_6s.webp?sqp=F83MOVING",
+               "width": 640,
+               "height": 360
+              }
+             ]
+            },
             "thumbnailOverlays": [
              {
               "thumbnailOverlayTimeStatusRenderer": {

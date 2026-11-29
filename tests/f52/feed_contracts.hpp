@@ -40,6 +40,46 @@ static Feed parseNativeFeed(const yt::AccountReply& reply) {
   Feed feed; parseFeed(std::vector<uint8_t>(reply.body.begin(),reply.body.end()),feed);
   require(feed.error==K::None,"native feed wire parses"); return feed;
 }
+// Mais de 500 envios (#6): cada cartão de "Seus vídeos" registra a própria miniatura. As chaves precisam continuar resolvendo
+// depois de mais de mil registros na sessão; com a ordem de texto ("~yt1000" < "~yt101") a chave recém-criada era a primeira a sair.
+struct ManyUploads : yt::Transport {
+  int posts=0;
+  yt::Response request(const std::string& url,const std::string& body={},bool=false) override { return send({url,body}); }
+  yt::Response send(const yt::Request& r) override {
+    using namespace yt::catalog;
+    J data; require(parse(r.body,data),"uploads request JSON");
+    auto cursor=str(data,"continuation");
+    require(!cursor.empty() || str(data,"browseId")=="FEmy_videos","many uploads: browse FEmy_videos or its cursor");
+    int page=cursor.empty() ? 0 : std::atoi(cursor.c_str()+7);
+    ++posts;
+    std::string items;
+    for (int i=0;i<30;++i) {
+      char id[16]; std::snprintf(id,sizeof(id),"f83big%05d",page*30+i);
+      items+=std::string(i ? "," : "")+R"({"tileRenderer":{"contentType":"TILE_CONTENT_TYPE_VIDEO","contentId":")"+id+R"(","header":{"tileHeaderRenderer":{"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/)"+id+R"(/hqdefault.jpg?sqp=F83BIG","width":336,"height":188}]}}},"metadata":{"tileMetadataRenderer":{"title":{"simpleText":"Envio )"+id+R"("}}},"onSelectCommand":{"watchEndpoint":{"videoId":")"+id+R"("}}}})";
+    }
+    return {200,R"({"contents":{"tvBrowseRenderer":{"content":{"tvSurfaceContentRenderer":{"content":{"gridRenderer":{"items":[)"+items+
+      R"(],"continuations":[{"nextContinuationData":{"continuation":"F83_BIG)"+std::to_string(page+1)+R"("}}]}}}}}}})"};
+  }
+};
+static void manyUploadsContract(const std::string& dir) {
+  const std::string path=dir+"uploads-many-token.json"; seedFeedAccount(path);
+  ManyUploads net; yt::ConsoleAccount account(net,path);
+  size_t seen=0;
+  for (int offset=0;offset<=1000;offset+=24) {
+    auto reply=account.request("/api/nav?kind=uploads&offset="+std::to_string(offset),1000,10);
+    NavPage page; page.kind="uploads";
+    require(reply.ok() && Navigation::parse(reply.body,page) && !page.items.empty(),"many uploads: every page of a long channel parses");
+    char first[16]; std::snprintf(first,sizeof(first),"f83big%05d",offset);
+    require(page.items[0].id==first,"many uploads: pages follow the channel order");
+    for (const auto& item:page.items) {
+      require(item.image.rfind("~yt",0)==0,"many uploads: own thumbnail key");
+      require(!account.pictureUrl(item.image).empty(),"many uploads: the thumbnail key of the page just listed still resolves");
+    }
+    seen+=page.items.size();
+  }
+  require(seen>=1000,"many uploads: more than a thousand uploads listed");
+  std::cout<<"PASS many uploads: "<<seen<<" cards over "<<net.posts<<" requests, every listed thumbnail key resolves\n";
+}
 static std::string uploadsFixture(const char* name) {
   std::ifstream file(std::filesystem::path(__FILE__).parent_path()/"fixtures"/name);
   require(bool(file),"uploads fixture exists");
@@ -106,6 +146,7 @@ static void uploadsContract(const std::string& dir) {
   for (auto lang:{i18n::Lang::EN,i18n::Lang::PT,i18n::Lang::ES,i18n::Lang::AR})
     for (auto key:{K::YourVideos,K::NoUploads})
       require(*i18n::get(lang,key) && (lang!=i18n::Lang::AR || i18n::arabic(key)),"uploads strings translated in all four languages");
+  manyUploadsContract(dir);
   std::cout<<"PASS uploads: FEmy_videos listing, continuation, dedupe, videos only, own thumbnails, Shorts row, empty page, Library shortcut order, four languages\n";
 }
 static void feedContract(const std::string& dir) {

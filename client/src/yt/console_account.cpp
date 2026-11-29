@@ -359,7 +359,10 @@ struct ConsoleAccount::Impl {
         int64_t created=0;
     };
     std::map<string,List> lists;
-    std::map<string,string> images;
+    // "~yt<n>" em ordem de criação (tamanho, depois texto): o teto de registerImage descarta a mais antiga. Em ordem de texto
+    // "~yt1000" vinha antes de "~yt101" e, passadas mil miniaturas, cada chave nova saía no registro seguinte.
+    struct ByAge { bool operator()(const string& a,const string& b) const { return a.size()!=b.size() ? a.size()<b.size() : a<b; } };
+    std::map<string,string,ByAge> images;
     unsigned imageSerial=0;
     struct Tracking { string playback, watchtime, cpn; bool added=false; };
     std::map<string,Tracking> tracking;
