@@ -194,7 +194,8 @@ inline void UiContext::settingsDraw() {
       else if(i>=16)value=i18n::localCount(settings.lang,i==16?localUI.library.history.size():localUI.library.later.size(),i==16);
       else if (i==15) value=tr(sponsorblock::modeLabel(settings.sponsorBlock));
       else value=tr(settings.videoFill ? K::VideoFitFill : K::VideoFitLetterbox);
-      float right=x+w-66, maxValue=ui::large ? w-112 : w*.48f;
+      // O valor alinhado à direita (sempre em árabe) para antes das setas "< >", que crescem com o tamanho do texto.
+      float right=std::min(x+w-66,x+w-20-gfx::textWidth(g,ui::F_KEY,"< >")-16), maxValue=ui::large ? w-112 : w*.48f;
       gfx::textBox(g,ui::F_CHAN,gfx::ellipsize(g,ui::F_CHAN,tr(labels[i]),ui::large ? w-56 : w*.43f),x+28,y+(ui::large ? 10 : 17),ui::large ? w-56 : w*.43f,disabled ? ui::MUTED : ui::TEXT);
       std::string shown=gfx::ellipsize(g,ui::F_KEY,value,maxValue);
       gfx::text(g,ui::F_KEY,shown,ui::large && !g.rtlText ? x+28 : right,y+(ui::large ? 47 : 15),disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT,ui::large && !g.rtlText ? 0 : 2);
