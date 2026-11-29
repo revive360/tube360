@@ -210,6 +210,8 @@ run('uploads-pt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='
 run('uploads-ar', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='any', check_nav=True, lang='ar')
 run('uploads-empty-es', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='es')
 run('uploads-empty-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, sd=True)
+run('uploads-empty-pt-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='pt', sd=True)
+run('uploads-empty-ar-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='ar', sd=True)
 run('uploads-empty-ar', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='ar')
 run('uploads-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='any', check_nav=True, sd=True)
 # 480p: duas colunas, então o 5º item (Seus vídeos) fica duas linhas abaixo
