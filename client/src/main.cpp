@@ -258,8 +258,11 @@ struct Worker {
             std::vector<uint8_t> raw(reply.body.begin(), reply.body.end()); parseFeed(raw, r.feed);
           } else r.feed.title = std::move(reply.body);
         } else if (j.kind == 6) {
+          // O kind 6 leva as listas (/api/nav, canal) E as ações da conta (Assistir mais tarde, inscrever, fila): só a lista "não carregou".
+          const std::string route = j.a.substr(0, j.a.find('?'));
+          const bool list = route == "/api/nav" || route == "/api/nav/channel";
           r.feed.title = std::string("erro\t") + i18n::get(j.lang,
-              reply.error == "signed_out" ? K::AccountRequired : K::ListLoadFailed) + "\n";
+              reply.error == "signed_out" ? K::AccountRequired : list ? K::ListLoadFailed : K::ActionFailed) + "\n";
         } else r.feed.error = K::BadResponse;
         if (j.kind == 7 && !reply.ok()) LOG("histórico nativo: %s", reply.error.c_str());
       };
@@ -1452,6 +1455,7 @@ int run(int argc, char** argv) {
           if (r.key.rfind("/api/nav/lyrics?", 0) == 0) { nav.lyricsFailed = true; continue; }  // erro de rede: a aba diz que falhou, sem aviso por cima  // sem letra: a aba mostra "Letra indisponível", sem aviso
           auto fields = net::split(r.feed.title.substr(0, r.feed.title.find('\n')), '\t');
           toast = fields.size() > 1 ? fields[1] : tr(K::ActionFailed); toastUntil = now + 4500;
+          LOG("navegação ação: falha \"%s\"", toast.c_str());
         }
       } else {
         if (shelfChannel.stamp && r.stamp == shelfChannel.stamp) {

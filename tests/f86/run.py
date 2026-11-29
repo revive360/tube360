@@ -60,7 +60,7 @@ def player_route(manifest, replay, vid, payload):
     manifest['requests'].insert(0, {'url': f'https://www.youtube.com/watch?v={vid}&bpctr=9999999999&has_verified=1', 'file': 'watch.html'})
 
 
-def prepare_case(case_dir, fixture=None, history_status=None):
+def prepare_case(case_dir, fixture=None, history_status=None, later_status=None):
     """Cópia da conta e do replay do caso, com a fixture pedida: shelves = Início da conta em prateleiras; short = Short de título longo."""
     accounts, replay = case_dir / 'accounts', case_dir / 'replay'
     shutil.copytree(work / 'accounts', accounts); replay.mkdir()
@@ -87,6 +87,11 @@ def prepare_case(case_dir, fixture=None, history_status=None):
         for r in rules:
             if r.get('contains') == '"browseId":"FEhistory"':
                 r['status'] = history_status; r['json'] = {'error': {'code': history_status, 'message': 'Request contains an invalid argument.', 'status': 'INVALID_ARGUMENT'}}
+    if later_status:  # "Assistir mais tarde" da conta (browse/edit_playlist) responde erro: a AÇÃO falha, não a lista
+        for r in rules:
+            if r.get('url') == '/youtubei/v1/browse/edit_playlist':
+                r['status'] = later_status; r['json'] = {'error': {'code': later_status, 'message': 'Request contains an invalid argument.', 'status': 'INVALID_ARGUMENT'}}
+                r.pop('authorization', None)  # a conta do caso usa outro token que a fixture da bancada
     for vid in ids:
         for kind in ('sddefault', 'hq720', 'mqdefault', 'hqdefault'):
             manifest['requests'].insert(0, {'url': f'https://i.ytimg.com/vi/{vid}/{kind}.jpg', 'file': 'art.png', 'fields': {}})
@@ -95,9 +100,9 @@ def prepare_case(case_dir, fixture=None, history_status=None):
     return accounts, replay
 
 
-def snap(name, lang='pt', mode='720', signed=True, keys='', ms=3200, fixture=None, history_status=None, **extra):
+def snap(name, lang='pt', mode='720', signed=True, keys='', ms=3200, fixture=None, history_status=None, later_status=None, **extra):
     case_dir = work / 'cases' / name; shutil.rmtree(case_dir, ignore_errors=True); (case_dir / 'assets').mkdir(parents=True)
-    accounts, replay = prepare_case(case_dir, fixture, history_status)
+    accounts, replay = prepare_case(case_dir, fixture, history_status, later_status)
     assets = case_dir / 'assets'
     for font in (ROOT / 'client/assets').glob('*.ttf'): shutil.copy(font, assets)
     modes = {'720': 'output_height=720\n', '43': 'output_height=480\n'}
@@ -202,6 +207,24 @@ if case('list-error'):
     snap('list-error-ar', lang='ar', keys='', ms=3600, history_status=400, XT_NAV='history')
     snap('list-error-crt', lang='pt', mode='43', keys='', ms=3600, history_status=400, XT_NAV='history')
     snap('list-ok-history', lang='en', keys='', ms=3600, XT_NAV='history')
+
+# ---- 6b) revisão: a AÇÃO da conta que falha (Assistir mais tarde) continua dizendo "salvar", não "carregar"
+if case('action-error'):
+    for lang, want in (('en', 'Could not save. Press A to retry.'), ('pt', 'Não foi possível salvar. Aperte A para tentar de novo.')):
+        log, _ = snap(f'action-error-{lang}', lang=lang, keys='.' * 22 + 'X', ms=6400, later_status=400, XT_NAV='history')
+        got = re.findall(r'navegação ação: falha "([^"]*)"', log)
+        check(got == [want], f'Assistir mais tarde que falha ({lang}) avisa "{want}" (aviso: {got})')
+
+# ---- 5b) revisão: com um botão em foco (ícones do player, ações do Short), o A age no botão e não vira "tentar de novo"
+if case('failure-focus'):
+    KEEP = dict(fixture='failures')
+    log, _ = snap('failure-focus-player', lang='en', keys='.' * 36 + 'DDRRRA', ms=11000, XT_PLAY='f86Nowhere1', **KEEP)
+    panel = re.findall(r'captura qualidade: .*? painel=([0-9]+)', log)
+    check('A tenta de novo' not in log and panel == ['5'], f'falha no player com o ícone Comentários em foco: A abre os comentários (painel 5), não tenta de novo (painel: {panel})')
+    log, _ = snap('failure-focus-short', lang='en', keys='.' * 36 + 'RDDDA', ms=11000, XT_PLAY='f86Nowhere1', XT_PLAY_SHORT='1', **KEEP)
+    check('A tenta de novo' not in log and 'captura navegação: channel' in log, 'falha no Short com a ação Canal em foco: A abre o canal, não tenta de novo')
+    log, _ = snap('failure-nofocus-short', lang='en', keys='.' * 36 + 'A', ms=11000, XT_PLAY='f86Nowhere1', XT_PLAY_SHORT='1', **KEEP)
+    check('A tenta de novo f86Nowhere1' in log, 'falha no Short sem ação em foco: A tenta de novo')
 
 # ---- 7) Biblioteca aberta antes de a conta responder
 if case('library'):

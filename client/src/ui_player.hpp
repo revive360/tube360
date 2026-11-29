@@ -825,7 +825,9 @@ inline void UiContext::playerFailedKeys(uint64_t now) {
   (void)now;
   if (pl.state != player::FAILED || playerUI.panel != PlayerUI::NONE || (pl.nestFailed && !nestSkip)) return;
   if (in.hit(Input::B)) { LOG("player: falha, B volta (%s)", pl.error.c_str()); stopVideo(); return; }
-  if (i18n::playerRetryable(pl.error) && in.hit(Input::A)) {
+  // Com um botão em foco (ícones do player, ações ao lado do Short, fileira "A seguir") o A é dele, como antes; só sem foco o A tenta de novo.
+  const bool buttonFocused = shelf.open || (playing.shortForm ? shelf.shortsFocus != 0 : playerUI.options && playerUI.selected != PlayerUI::TRANSPORT);
+  if (i18n::playerRetryable(pl.error) && !buttonFocused && in.hit(Input::A)) {
     LOG("player: falha, A tenta de novo %s (%s)", playing.id.c_str(), pl.error.c_str());
     startVideo(playing, pl.position(), playerFromRemote);
   }
