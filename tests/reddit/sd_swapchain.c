@@ -23,7 +23,7 @@ NTSTATUS XexGetProcedureAddress(HANDLE module,uint32_t ordinal,void** out){stati
 extern int tube360_set_output(int);
 extern int tube360_output_fixed(void);
 extern float tube360_output_aspect(void);
-static int native,allocs,interrupts,scaler_writes,trace_done;
+static int native,allocs,interrupts,removed,scaler_writes,trace_done,allow_splash_probe;
 static VIDEO_MODE video;
 static uint32_t width,height;
 static volatile uint32_t* buffers[3];
@@ -42,16 +42,19 @@ int fixture_clock_gettime(clockid_t c,struct timespec* t){(void)c;t->tv_sec=1;t-
 void fixture_barrier(void){}
 void xsdk_splash_end(void){}
 void xsdk_splash_free(void){}
-bool xsdk_splash_hand_over(uint32_t* w,uint32_t* h){(void)w;(void)h;assert(0 && "SD must not take a 720p splash");return false;}
-void VdSetGraphicsInterruptCallback(VdGraphicsInterruptCallback cb,void* ctx){(void)cb;(void)ctx;assert(trace_done);++interrupts;}
+bool xsdk_splash_hand_over(uint32_t* w,uint32_t* h){(void)w;(void)h;assert(allow_splash_probe && "SD must not take a 720p splash");return false;}
+void VdSetGraphicsInterruptCallback(VdGraphicsInterruptCallback cb,void* ctx){(void)ctx;if(!cb){++removed;return;}assert(trace_done);trace_done=0;++interrupts;}
 // Regra real do xsdk (gpu_resolve.c): linhas em múltiplos de 32 e, pelo GUIDE, largura múltipla de 32; fora disso o banco quebra como o console.
 uint32_t xsdk_gpu_resolve_bytes(uint32_t w,uint32_t h){assert(w%32==0 && "resolve width must be a multiple of 32");return w*((h+31)&~31u)*4;}
-volatile uint32_t* xsdk_gpu_alloc(uint32_t size){assert(allocs<3);return buffers[allocs++]=calloc(1,size);}
-void xsdk_gpu_free(volatile uint32_t* p){free((void*)p);}
+static int live; // buffers vivos: com o close real a última devolução zera o contador e uma nova abertura reaproveita as vagas
+volatile uint32_t* xsdk_gpu_alloc(uint32_t size){assert(allocs<3);++live;return buffers[allocs++]=calloc(1,size);}
+void xsdk_gpu_free(volatile uint32_t* p){free((void*)p);if(!--live)allocs=0;}
 uint32_t xsdk_gpu_address(const volatile uint32_t* p){for(int i=0;i<allocs;++i)if(p==buffers[i])return (i+1)*0x100000;abort();}
 volatile uint32_t* xsdk_present_pixels(uint32_t address){return buffers[address/0x100000-1];}
 uint32_t xsdk_present_buffer_address(uint32_t i){assert(i<(uint32_t)allocs);return (i+1)*0x100000;}
+#ifndef REAL_PRESENT_CLOSE
 void xsdk_present_close(void){abort();} // Só ocorreria com dimensões divergentes na criação.
+#endif
 NTSTATUS xsdk_texture_init(XsdkTexture* t,uint32_t f,uint32_t w,uint32_t h,uint32_t levels,bool tiled){
     (void)f;(void)levels;(void)tiled;assert(w==width && h==height);t->size_bytes=xsdk_gpu_resolve_bytes(w,h);return 0;
 }

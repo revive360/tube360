@@ -155,7 +155,7 @@ def main():
     files["START-HERE.txt"] = (
         f"Tube360 {args.version} - Xbox 360\n\n"
         "EN: Copy this entire folder to writable Xbox storage. Open default.xex with Aurora, FSD or XeXMenu.\n"
-        "Keep default.xex (launcher), tube360.xex (app) and all eight fonts (inter-*.ttf + noto-sans-arabic-*.ttf) together.\n"
+        "Keep default.xex (launcher) and tube360.xex (app) together. The fonts (inter-*.ttf + noto-sans-arabic-*.ttf) are optional: the app carries a copy and uses the ones beside it first.\n"
         "Arabic: Settings > Language; connected letters and RTL text, controller navigation stays the same.\n"
         "App updates: Settings > App updates, A to download, B to cancel. Reopen default.xex to install.\n"
         "If the new app cannot confirm startup, the next launch restores the previous app.\n"
@@ -172,7 +172,7 @@ def main():
         "Press B back to browsing before closing the app, so the speaker receives STOP.\n\n"
         "Sleep timer: 15 min to 2 h or end of video; the console powers itself off, without a PC.\n\n"
         "PT: Copie esta pasta inteira para armazenamento gravavel do Xbox. Abra default.xex no Aurora/FSD/XeXMenu.\n"
-        "Mantenha default.xex (lancador), tube360.xex (app) e as oito fontes (inter-*.ttf + noto-sans-arabic-*.ttf) juntos.\n"
+        "Mantenha default.xex (lancador) e tube360.xex (app) juntos. As fontes (inter-*.ttf + noto-sans-arabic-*.ttf) sao opcionais: o app leva uma copia e usa primeiro as que estiverem ao lado.\n"
         "Arabe: Configuracoes > Idioma; letras conectadas e texto RTL, mesmos controles.\n"
         "Atualize em Configuracoes > Atualizacoes do app: A baixa, B cancela. Reabra default.xex para instalar.\n"
         "Sem confirmacao de inicio do novo app, a proxima abertura restaura o anterior.\n"

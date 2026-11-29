@@ -2,6 +2,7 @@
 #pragma once
 #include "i18n.hpp"
 #include "boot_log.h"
+#include "font_source.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -49,11 +50,12 @@ inline std::string missingFonts(const std::string& dir) {
     boot_event("begin","fonts.header","file=%s",name);
     FILE* f=std::fopen((dir+name).c_str(),"rb");
     unsigned char header[4]{};
-    bool valid=f && std::fread(header,1,4,f)==4 &&
-        ((!header[0] && header[1]==1 && !header[2] && !header[3]) || !std::memcmp(header,"OTTO",4));
+    bool valid=f && std::fread(header,1,4,f)==4 && fontsrc::validHeader(header);
     if(f)std::fclose(f);
-    boot_event(valid?"end":"error","fonts.header","file=%s valid=%d errno=%d",name,valid,valid?0:errno);
-    if(!valid) {if(!result.empty())result+=", ";result+=name;}
+    // Sem o arquivo ao lado do xex vale a cópia embutida (gfx::loadFonts): só falta o que a reserva não cobre.
+    bool covered=!valid && fontsrc::embedded(name,nullptr);
+    boot_event(valid?"end":covered?"detect":"error","fonts.header","file=%s valid=%d embedded=%d errno=%d",name,valid,covered,valid?0:errno);
+    if(!valid && !covered) {if(!result.empty())result+=", ";result+=name;}
   }
   return result;
 }

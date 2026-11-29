@@ -48,6 +48,32 @@ SD de board-sim e precisam falhar no setter, comprovando que a fixture não masc
 a regressão. A leitura do viewport é real dentro dessa fronteira; kernel/MMIO/
 alocação/textura são simulados. Não representa prova física do sinal entrelaçado.
 
+`output_switch.py` (relatórios da 0.3.3): os relatórios `describe_image` eram Corona/Winchester em tela HD wide
+(1920x1080, 1280x720, VGA 1360x768) trocando a saída para 480p em Configurações. O teste prepara o SDK/V4X como o
+`build-xbox.sh`, abre e destrói o swapchain real em sequência (como `gfx::output`: close, nova saída, nova superfície,
+novo swapchain) e também parte direto em 480p. Com `--tools` apontando os `prepare-*.py` da 0.3.3 e `--expect-fail`
+ele precisa abortar na regra de largura múltipla de 32 do resolve; `--mutant 848` faz o mesmo sobre o preparo atual.
+
+```bash
+V=~/Documentos/VS/forcepush-360/vendor
+python3 tests/reddit/output_switch.py --source-sdk $V/xsdk --source-v4x $V/vulkan4xenon
+python3 tests/reddit/output_switch.py --source-sdk $V/xsdk --source-v4x $V/vulkan4xenon --mutant 848 --expect-fail
+```
+
+Os dois cenários `*-viewport-shift` do mesmo teste cobrem um relatório da 0.3.3 (o kernel mudou o viewport de 640 para 852 entre a
+escolha da saída e a abertura do display): o swapchain precisa devolver `VK_ERROR_OUT_OF_DATE_KHR` com a saída já em 864x480
+e a segunda tentativa com superfície nova abrir. Com os `prepare-*.py` do commit anterior ao v9 ele reprova na primeira criação.
+
+`gfx_retry.py` executa o `gfx::displaySurface` e o `gfx::makeSwapchain` reais (extraídos de `gfx.hpp` com `-D__XSDK__`) sobre o V4X e o
+xsdk reais: viewport 640 na escolha da saída e 852 na abertura do display, e a aplicação refaz a superfície uma vez e abre 864x480.
+Um segundo OUT_OF_DATE e qualquer outra falha seguem para a tela de erro com o texto de sempre, sem terceira tentativa. Com o
+`gfx.hpp` de `dev-041` (`--gfx`) o cenário `shift` reprova com `-1000001004: vkCreateSwapchainKHR(...)`.
+
+`video_planes.py` e `video_planes_render.py` (um relatório da 0.3.3, caminho safe): Cb e Cr ficam em offsets múltiplos de 4 no staging,
+que é o que o V4X exige ao gravar a cópia. O primeiro compila `videoPlanes`/`videoCopyPlanes` de `gfx.hpp` (com `--legacy`, o
+layout colado de antes precisa reprovar em 854x468); o segundo desenha quadros 854x468, 854x480, 426x240 e 1280x720 pelo
+shader real (`cmake --build client/build --target video-quality-test`) e compara o pixel central com BT.709.
+
 ### Console: manual e Corona Slim
 
 Só o coordenador executa, em pasta temporária com os dois XEX e quatro fontes.
