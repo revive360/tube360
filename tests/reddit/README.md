@@ -60,6 +60,15 @@ python3 tests/reddit/output_switch.py --source-sdk $V/xsdk --source-v4x $V/vulka
 python3 tests/reddit/output_switch.py --source-sdk $V/xsdk --source-v4x $V/vulkan4xenon --mutant 848 --expect-fail
 ```
 
+Os dois cenários `*-viewport-shift` do mesmo teste cobrem o relatório 25 (o kernel mudou o viewport de 640 para 852 entre a
+escolha da saída e a abertura do display): o swapchain precisa devolver `VK_ERROR_OUT_OF_DATE_KHR` com a saída já em 864x480
+e a segunda tentativa com superfície nova abrir. Com os `prepare-*.py` do commit anterior ao v9 ele reprova na primeira criação.
+
+`video_planes.py` e `video_planes_render.py` (relatório 35, caminho safe): Cb e Cr ficam em offsets múltiplos de 4 no staging,
+que é o que o V4X exige ao gravar a cópia. O primeiro compila `videoPlanes`/`videoCopyPlanes` de `gfx.hpp` (com `--legacy`, o
+layout colado de antes precisa reprovar em 854x468); o segundo desenha quadros 854x468, 854x480, 426x240 e 1280x720 pelo
+shader real (`cmake --build client/build --target video-quality-test`) e compara o pixel central com BT.709.
+
 ### Console: manual e Corona Slim
 
 Só o coordenador executa, em pasta temporária com os dois XEX e quatro fontes.
