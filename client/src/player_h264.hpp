@@ -78,11 +78,17 @@ inline void Player::decodeOriginal() {
     transport = yt::https(&stop);
     youtube = std::make_unique<yt::Client>(*transport, cacheBase);
   }
-  if (media.id != id || quality != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || SDL_GetTicks() >= validUntil) {
+  const int sourceLimit = playback::sourceCeiling(quality, videoMode, outputHeight);
+  if (media.id != id || sourceLimit != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || SDL_GetTicks() >= validUntil) {
     youtube->setLanguage(requestLanguage);
-    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
+    media = youtube->player(id, sourceLimit, nullptr,videoMode,audioSelection,memberResponse());
+    // Vídeo sem nenhuma fonte AVC até o teto da saída SD: vale o teto normal, melhor um 720p reduzido que erro.
+    if (sourceLimit < quality && media.status == "OK" && media.hls.empty() && media.video.url.empty() && !stop) {
+      LOG("qualidade: saida %dp sem fonte ate %dp neste video; teto %dp", outputHeight.load(), sourceLimit, quality);
+      media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
+    }
     validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
-    cachedQuality = quality;
+    cachedQuality = sourceLimit;
     cachedVideoMode=videoMode; cachedAudio=audioSelection;
   }
   if (stop) return;
@@ -93,10 +99,11 @@ inline void Player::decodeOriginal() {
     transport = yt::https(&stop);
     youtube = std::make_unique<yt::Client>(*transport, cacheBase);
     youtube->setLanguage(requestLanguage);
-    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
+    media = youtube->player(id, sourceLimit, nullptr,videoMode,audioSelection,memberResponse());
     validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
   }
   if (stop) return;
+  if (sourceLimit < quality) LOG("qualidade: saida SD %dp, teto automatico da fonte %dp (sem subir acima)", outputHeight.load(), sourceLimit);
   qualityAvailable=media.qualityModes;qualityModesReady=true;
   if (media.status != "OK") {
     LOG("console: player %s, classe %s, cliente %s, %u pedidos: %s", media.status.c_str(), yt::failureName(media.failure),
@@ -154,9 +161,13 @@ inline void Player::decodeOriginal() {
   } else if (live) {
     liveTransport = yt::https(&endLiveReader);
     playlistTransport = yt::https(&endLiveReader);
-    broadcast = std::make_unique<yt::LiveFile>(*playlistTransport, *liveTransport, endLiveReader);
-    broadcast->startBack = liveLowLatency ? 1 : yt::LiveFile::reserve;
-    bool opened=broadcast->open(media.hls,playback::manual(videoMode)?playback::fixedHeight(videoMode):quality,videoMode==playback::FAST,media.selectedAudio.empty() ? audioSelection : media.selectedAudio,playback::manual(videoMode));
+    auto openBroadcast=[&](int ceiling) {
+      broadcast = std::make_unique<yt::LiveFile>(*playlistTransport, *liveTransport, endLiveReader);
+      broadcast->startBack = liveLowLatency ? 1 : yt::LiveFile::reserve;
+      return broadcast->open(media.hls,playback::manual(videoMode)?playback::fixedHeight(videoMode):ceiling,videoMode==playback::FAST,media.selectedAudio.empty() ? audioSelection : media.selectedAudio,playback::manual(videoMode));
+    };
+    bool opened=openBroadcast(sourceLimit);
+    if (!opened && sourceLimit<quality && !stop && broadcast->status!=403) opened=openBroadcast(quality);   // live sem variante até o teto da saída SD
     qualityAvailable=broadcast->qualityModes;qualityModesReady=true;
     if (!opened) {r = AVERROR_INVALIDDATA;if(playback::manual(videoMode) && broadcast->status!=403){error="manual_quality_unavailable";state=FAILED;return;}}
     else {
