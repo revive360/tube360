@@ -2,6 +2,15 @@
 #pragma once
 #include "ui_context.hpp"
 
+// Aviso do "carregar mais" que falhou no Início e na busca: aponta o botão que abre o menu da página (onde mora "Atualizar").
+// O botão sai do mapa único (controls.hpp), não do texto: o texto fixo dizia "Menu" e ficaria errado quando Opções muda de botão.
+inline std::string pageErrorText(i18n::Lang lang) {
+  std::string text = i18n::get(lang, K::PageError);
+  const auto at = text.find("{btn}");
+  if (at != std::string::npos) text.replace(at, 5, ctl::button(ctl::Ctx::Home, ctl::Act::Options) == ctl::Btn::View ? "View" : "Menu");
+  return text;
+}
+
 // A Home da conta (TVHTML5) vem em prateleiras com título, na ordem do YouTube; cada uma vira uma fileira rolável com o título.
 // Só a categoria Início da conta e só quando a conta trouxe as seções; busca e demais categorias seguem a lista única.
 inline int UiContext::homeShelves(const Shelf& cur) const {
@@ -96,7 +105,9 @@ inline void UiContext::homeDraw(Shelf& cur, double t, double sleepLeft) {
       int selected=grid.gridRow(cur.sel)>=0 && grid.rows[grid.gridRow(cur.sel)].shorts ? grid.gridPosition(cur.sel) : grid.shortColumn;
       first=std::clamp(selected-visible+1,0,std::max(0,(int)row.items.size()-visible));
     }
-    for (int col=first;col<std::min((int)row.items.size(),first+visible);++col) {
+    // Prateleira rolável com mais itens à direita: o cartão seguinte aparece pela borda (como a fileira do player), sem seta nem texto.
+    const int peek=row.carousel && first+visible<(int)row.items.size() ? 1 : 0;
+    for (int col=first;col<std::min((int)row.items.size(),first+visible+peek);++col) {
       int i=row.items[col];
       const Video& v=cur.feed.items[(size_t)i];
       float artW=row.shorts ? shortW : cw, artH=row.shorts ? shortH : th;
@@ -138,7 +149,12 @@ inline void UiContext::homeDraw(Shelf& cur, double t, double sleepLeft) {
       for(const auto& line:gfx::wrap(g,ui::F_H2,tr(account.signedIn() ? K::HomeLiveNone : K::HomeLiveSignIn),ui::W-ui::X0-64,3)) {
         gfx::textBox(g,ui::F_H2,line,ui::X0,y,ui::W-ui::X0-64,ui::MUTED);y+=g.fonts[ui::F_H2].lineH+8;
       }
-    } else gfx::text(g, ui::F_BODY, tr(K::Empty), ui::X0, 190, ui::MUTED);
+    } else {  // lista vazia: diz como encher as listas locais em vez do genérico "nada encontrado"
+      float y=190;
+      for(const auto& line:gfx::wrap(g,ui::F_BODY,tr(cur.kind=="local_history" ? K::NoLocalHistory : cur.kind=="local_later" ? K::NoLocalLater : K::Empty),ui::W-ui::X0-64,3)) {
+        gfx::textBox(g,ui::F_BODY,line,ui::X0,y,ui::W-ui::X0-64,ui::MUTED);y+=g.fonts[ui::F_BODY].lineH+4;
+      }
+    }
   }
   if (ui::large || ui::narrow) gfx::rect(g,96,648,ui::W-96,72,ui::BG);
   // topo fixo: o nome e as categorias (a grade passa por baixo)
@@ -187,9 +203,12 @@ inline void UiContext::homeDraw(Shelf& cur, double t, double sleepLeft) {
       float w = gfx::textWidth(g, ui::F_BODY, cats[(size_t)c].title) + 34;
       if (cx + w > ui::W - 64) break;
       bool sel = c == cat, f = sel && zone == 1 && !railFocus;
+      // Três estados que se leem de longe: com foco = pílula branca cheia (o mesmo branco do foco dos cartões); a categoria aberta
+      // sem foco = vidro claro com o traço do trilho embaixo; as outras = vidro apagado. Antes o ativo era branco a 90% e o foco branco a 100%.
       if (f) gfx::shadow(g, cx, 76 + 5, w, 40, 20, 14, 0.5f);
-      gfx::rect(g, cx, 76, w, 40, f ? rgb(0xffffff) : sel ? ui::alpha(rgb(0xffffff), 0.9f) : ui::alpha(rgb(0xffffff), 0.09f), 20);
-      gfx::text(g, ui::F_BODY, cats[(size_t)c].title, cx + w / 2, 85, sel ? ui::INK : ui::TEXT, 1);
+      gfx::rect(g, cx, 76, w, 40, f ? rgb(0xffffff) : sel ? ui::alpha(rgb(0xffffff), 0.2f) : ui::alpha(rgb(0xffffff), 0.09f), 20);
+      if (sel && !f) gfx::hgrad(g, cx + w / 2 - 14, 120, 28, 3, ui::A1, ui::A2, 1.5f);
+      gfx::text(g, ui::F_BODY, cats[(size_t)c].title, cx + w / 2, 85, f ? ui::INK : ui::TEXT, 1);
       if (cats[(size_t)c].feed.loading && cats[(size_t)c].feed.items.empty()) gfx::rect(g, cx + w - 12, 82, 6, 6, ui::A1, 3);
       cx += w + 10;
       last = c;

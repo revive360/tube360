@@ -3,6 +3,14 @@
 #pragma once
 #include "ui_context.hpp"
 
+// Onde o título (1 ou 2 linhas) e o canal ficam embaixo do Short: o canal sempre acima da 1ª linha do título,
+// qualquer que seja o número de linhas (antes ele ficava num y fixo e o título de 2 linhas subia por cima dele).
+struct ShortsText { float titleY, channelY; };
+inline ShortsText shortsTextLayout(size_t titleLines, float bodyLineH, float channelLineH) {
+  const float titleY = ui::H - 36 - (float)titleLines * (bodyLineH + 2);
+  return {titleY, titleY - channelLineH - 8};
+}
+
 // Botão redondo de ação, no mesmo sprite dos ícones do player (cy = centro vertical).
 static void shortsIcon(gfx::Gfx& g, icons::PlayerIcon iconId, float cx, float cy, bool focused, bool marked) {
   int level = g.scale > 1 ? 1 : 0;
@@ -104,9 +112,10 @@ inline void UiContext::shortsDraw(uint64_t now, double t) {
     shortTitle = title; shortLang = settings.lang;
     shortLines = gfx::wrap(g, ui::F_BODY, title, vw - 44, 2);
   }
-  float y = ui::H - 36 - (float)shortLines.size() * (g.fonts[ui::F_BODY].lineH + 2);
+  const ShortsText text = shortsTextLayout(shortLines.size(), g.fonts[ui::F_BODY].lineH, g.fonts[ui::F_H2].lineH);
+  float y = text.titleY;
   for (const auto& line : shortLines) { gfx::textBox(g, ui::F_BODY, line, vx + 22, y, vw - 44, ui::TEXT); y += g.fonts[ui::F_BODY].lineH + 2; }
-  if (!channel.empty()) gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, channel, vw - 44), vx + 22, y - g.fonts[ui::F_H2].lineH - 54 + 24, ui::TEXT);
+  if (!channel.empty()) gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, channel, vw - 44), vx + 22, text.channelY, ui::TEXT);
   double dur = pl.duration, pos = pl.position();
   float frac = dur > 0 ? (float)std::clamp(pos / dur, 0.0, 1.0) : 0;
   gfx::rect(g, vx, ui::H - 4, vw, 4, {1, 1, 1, 0.25f});
@@ -132,10 +141,21 @@ inline void UiContext::shortsDraw(uint64_t now, double t) {
   }
   // Dicas ao lado do vídeo, depois da coluna de ações (como na proposta A4); no árabe, espelhadas para o lado esquerdo.
   const float hy = ui::H / 2 - 110, hw0 = 290, hx = rtl ? std::max(16.f, vx - 150 - hw0) : vx + vw + 150, hw = std::min(hw0, ui::W - hx - 24);
+  using ctl::Act; const auto C = ctl::Ctx::Shorts;
+  {  // Fundo escuro atrás das dicas: um Short deitado (ou claro) passa por trás delas e o cinza das dicas some (2,3:1 medido sobre vídeo claro).
+    // Alfa .82 deixa o texto acima de 4,5:1 até sobre branco; sobre o preto de um Short em pé o fundo não aparece.
+    const float d = ui::large ? std::max(36.f, g.fonts[ui::F_TINY].size + 10) : 24;
+    float wMax = 40 * d / 24 + 8 + gfx::textWidth(g, ui::F_SMALL, focus ? tr(K::ChooseRow) : tr(K::ShortsStep)) + 26;
+    int rows = 1 + (focus ? 1 : 0);
+    if (focus) wMax = std::max(wMax, ctlHintWidth(g, C, Act::PlayPause, settings.lang, K::Open));
+    for (Act a : {Act::WatchLater, Act::Pause, Act::Options, Act::Back, Act::VolumeDown}) {
+      wMax = std::max(wMax, ctlHintWidth(g, C, a, settings.lang, a == Act::Pause ? (pl.paused ? K::Resume : K::Pause) : a == Act::Back && focus ? K::Close : K::None)); ++rows;
+    }
+    gfx::rect(g, hx - 14, hy - 12, wMax - 26 + 28, (float)rows * 40 - 16 + 24, {0, 0, 0, 0.82f}, 16);
+  }
   hint(g, hx, hy, tr(K::BtnVertical), XG, focus ? tr(K::ChooseRow) : tr(K::ShortsStep));
   // A só aparece com o foco nas ações (abrir); no vídeo ele pausa como o Menu, que já tem a dica de pausar/retomar.
   float ry = hy + 40;
-  using ctl::Act; const auto C = ctl::Ctx::Shorts;
   if (focus) { ctlHint(g, hx, ry, C, Act::PlayPause, settings.lang, K::Open); ry += 40; }
   for (Act a : {Act::WatchLater, Act::Pause, Act::Options, Act::Back, Act::VolumeDown}) {
     ctlHint(g, hx, ry, C, a, settings.lang, a == Act::Pause ? (pl.paused ? K::Resume : K::Pause) : a == Act::Back && focus ? K::Close : K::None);
@@ -146,10 +166,16 @@ inline void UiContext::shortsDraw(uint64_t now, double t) {
     spinner(g, ui::W / 2, ui::H / 2, 26, t);
   }
   if (pl.state == player::FAILED) {
-    gfx::rect(g, vx + 20, ui::H / 2 - 60, vw - 40, 120, ui::SURFACE, 18);
-    gfx::text(g, ui::F_H2, tr(K::VideoFailed), ui::W / 2, ui::H / 2 - 34, ui::TEXT, 1);
-    float ly = ui::H / 2 + 2;
-    for (const auto& line : gfx::wrap(g, ui::F_SMALL, tr(i18n::playerError(pl.error)), vw - 80, 2)) { gfx::text(g, ui::F_SMALL, line, ui::W / 2, ly, ui::MUTED, 1); ly += g.fonts[ui::F_SMALL].lineH + 2; }
+    const auto lines = gfx::wrap(g, ui::F_SMALL, tr(i18n::playerError(pl.error)), vw - 80, 3);
+    const float lineH = g.fonts[ui::F_SMALL].lineH + 2, h = 96 + lineH * (float)lines.size() + 44, top = (ui::H - h) / 2;
+    gfx::rect(g, vx + 20, top, vw - 40, h, ui::SURFACE, 18);
+    gfx::text(g, ui::F_H2, tr(K::VideoFailed), ui::W / 2, top + 22, ui::TEXT, 1);
+    float ly = top + 66;
+    for (const auto& line : lines) { gfx::text(g, ui::F_SMALL, line, ui::W / 2, ly, ui::MUTED, 1); ly += lineH; }
+    // as mesmas ações do cartão do player: A tenta de novo (quando adianta) e B volta
+    float hx = vx + 40, hy = top + h - 44;
+    if (failureRetryOwnsA()) hx = hint(g, hx, hy, "A", XA, tr(K::TryAgain));
+    hint(g, hx, hy, "B", XB, tr(K::Back));
   }
   (void)now;
 }

@@ -18,6 +18,8 @@ inline void UiContext::navInput(uint64_t now) {
   bool hasItems = p.musicHome() ? count != 0 : !p.rows.empty();
   if (channel) channelSortInput(p);
   bool left = in.hit(Input::LEFT), right = in.hit(Input::RIGHT), up = in.hit(Input::UP), down = in.hit(Input::DOWN), a = in.hit(Input::A);
+  // Lista que não carregou (sem itens, com o erro na tela): A tenta de novo, como o texto promete.
+  if (a && !hasItems && !p.loading && !nav.busy && Navigation::retryOwnsA(p, settings.lang)) { LOG("navegação %s: A tenta de novo", p.kind.c_str()); refreshPage(now); return; }
   bool firstColumn = p.musicHome() && !p.shelves.empty() ? p.sel == p.shelves[p.shelf].first : p.gridPosition() == 0;
   if (left && (p.zone == 0 || (p.zone == 1 && p.tabSel == 0) || (p.zone == 2 && p.channelSel == 0) || (p.zone == 3 && firstColumn))) {
     railFocus = true; railSel = railPage();

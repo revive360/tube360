@@ -828,14 +828,37 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     gfx::text(g, ui::F_BODY, tr(K::Loading), ui::W / 2, ui::H / 2 + 46, ui::TEXT, 1);
   }
   if (pl.state == player::FAILED && !panelOpen) {
-    float w=std::min(900.f,ui::W-100), y=ui::H/2-95;
-    gfx::rect(g,(ui::W-w)/2,y,w,190,ui::SURFACE,22);
+    float w=std::min(900.f,ui::W-100);
+    const auto lines=gfx::wrap(g,ui::F_BODY,tr(i18n::playerError(pl.error)),w-64,3);
+    const float lineH=g.fonts[ui::F_BODY].lineH+4, h=std::max(190.f,76+lineH*(float)lines.size()+74), y=(ui::H-h)/2;
+    gfx::rect(g,(ui::W-w)/2,y,w,h,ui::SURFACE,22);
     gfx::text(g,ui::F_H2,tr(K::VideoFailed),ui::W/2,y+24,ui::TEXT,1);
     float lineY=y+76;
-    for (const auto& line:gfx::wrap(g,ui::F_BODY,tr(i18n::playerError(pl.error)),w-64,3)) {
-      gfx::text(g,ui::F_BODY,line,ui::W/2,lineY,ui::MUTED,1); lineY+=g.fonts[ui::F_BODY].lineH+4;
-    }
-    if(playback::manual(settings.videoMode))hint(g,(ui::W-w)/2+32,y+152,"Y",XY,tr(K::PlayerQuality));
+    for (const auto& line:lines) { gfx::text(g,ui::F_BODY,line,ui::W/2,lineY,ui::MUTED,1); lineY+=lineH; }
+    // A tenta de novo (só quando adianta), B volta, Y qualidade (modo manual): as ações moram no cartão, não só no rodapé.
+    float hx=(ui::W-w)/2+32, hy=y+h-46;
+    if(failureRetryOwnsA())hx=hint(g,hx,hy,"A",XA,tr(K::TryAgain));
+    hx=hint(g,hx,hy,"B",XB,tr(K::Back));
+    if(playback::manual(settings.videoMode))hint(g,hx,hy,"Y",XY,tr(K::PlayerQuality));
+  }
+}
+
+// O A do cartão de falha tenta de novo quando a falha pode passar e nenhum botão tem o foco: com um botão em foco (ícones do player,
+// ações ao lado do Short, fileira "A seguir") o A é dele, e a dica do cartão some junto (cartão e tecla perguntam aqui).
+inline bool UiContext::failureRetryOwnsA() const {
+  const bool buttonFocused = shelf.open || (playing.shortForm ? shelf.shortsFocus != 0 : playerUI.options && playerUI.selected != PlayerUI::TRANSPORT);
+  return i18n::playerRetryable(pl.error) && !buttonFocused;
+}
+
+// Cartão de falha: A tenta de novo (se a falha pode passar) e B volta; o resto das teclas segue para o player.
+// Antes disto o A pausava um vídeo que já tinha parado e o B só escondia a barra.
+inline void UiContext::playerFailedKeys(uint64_t now) {
+  (void)now;
+  if (pl.state != player::FAILED || playerUI.panel != PlayerUI::NONE || (pl.nestFailed && !nestSkip)) return;
+  if (in.hit(Input::B)) { LOG("player: falha, B volta (%s)", pl.error.c_str()); stopVideo(); return; }
+  if (failureRetryOwnsA() && in.hit(Input::A)) {
+    LOG("player: falha, A tenta de novo %s (%s)", playing.id.c_str(), pl.error.c_str());
+    startVideo(playing, pl.position(), playerFromRemote);
   }
 }
 

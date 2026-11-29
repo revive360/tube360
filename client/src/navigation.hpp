@@ -117,7 +117,7 @@ struct Navigation {
   void arrived(const Result& r, gfx::Gfx& g, i18n::Lang lang) {
     for (auto& p : pages) if (p.stamp == r.stamp) {
       p.loading = false;
-      if (r.feed.error != K::None) { p.error = i18n::get(lang, K::NoResponse); return; }
+      if (r.feed.error != K::None) { p.error = i18n::get(lang, K::NoResponse); LOG("navegação %s: erro \"%s\"", p.kind.c_str(), p.error.c_str()); return; }
       bool first = p.offset == 0;
       p.native = r.catalog || r.localAccount;
       size_t start = p.items.size();
@@ -162,6 +162,7 @@ struct Navigation {
         for (const auto& item : p.items) if (item.id.starts_with("RD") || item.id.starts_with("VLRD")) { mixes.image = item.image; break; }
         p.items.insert(p.items.begin(), {history, later, uploads, mixes});
       }
+      if (!p.error.empty()) LOG("navegação %s: erro \"%s\"", p.kind.c_str(), p.error.c_str());
       format(p,g,lang,start);
       // A Home da Música abre no conteúdo, não nos chips do topo
       if (first && p.musicHome() && p.shelves.size() > 1 && p.items[(size_t)p.shelves[0].first].pill()) { p.shelf = 1; p.sel = p.shelves[1].selected; }
@@ -226,6 +227,20 @@ struct Navigation {
     if (busy) return;
     busy = true; actionPath = path; actionStamp = ++serial; worker.add({6, path, actionStamp}, true);
   }
+  // Página de lista que não carregou: sem itens e com texto de erro. A tenta de novo (ui_collection.hpp) e o rodapé diz isso.
+  // Não vale para a Música e a busca (A tem outro papel ali) nem para "entre na conta" (tentar de novo não muda nada). O canal que não
+  // carregou não tem cabeçalho nem abas para o A: ali o A também tenta de novo, como o texto promete.
+  static bool retryable(const NavPage& p, i18n::Lang lang) {
+    if (p.error.empty() || p.music || p.kind == "search" || p.kind == "music" || p.kind == "music_search") return false;
+    return p.error != i18n::get(lang, K::AccountRequired) && p.error != i18n::get(lang, K::MusicLibrarySignIn);
+  }
+  // O A da página que não carregou é do "tentar de novo", menos no botão Inscrever de um canal já conhecido (a aba falhou, o canal não).
+  static bool retryOwnsA(const NavPage& p, i18n::Lang lang) { return retryable(p, lang) && !(p.kind == "channel" && p.zone == 0 && !p.channelId.empty()); }
+  // Linha de baixo do título no menu do cartão: canal e duração. A duração só entra quando se sabe (0 = ao vivo, -1 = desconhecida:
+  // o Short do feed não traz), em vez de "· 0:00".
+  static std::string menuMeta(const NavItem& item);  // ui_shell.hpp
+  // O que o A do rodapé diz nesta página (K::None: sem dica do A). ui_shell.hpp
+  static K footerA(const NavPage& p, i18n::Lang lang);
   // páginas cujo botão do cabeçalho é "Reproduzir tudo"
   static bool playlistKind(const NavPage& p) { return p.kind == "playlist" || p.kind == "album" || p.kind == "music_playlist" || p.kind == "music_recent" || p.kind == "later" || p.kind == "radio"; }
   static K titleKey(const NavPage& p) {

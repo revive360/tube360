@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
   h.refusal=R"({"playabilityStatus":{"status":"OK","reason":"Members only"},"videoDetails":{"videoId":"member00001","lengthSeconds":"600"},"streamingData":{"formats":[{"itag":22,"width":1280,"height":720,"fps":30,"mimeType":"video/mp4; codecs=\"avc1, mp4a\"","url":"https://fixture.googlevideo.com/fixture"}]}})";
   media=client.player("member00001");
   check(media.status=="OK" && !media.video.url.empty(),"authorized player response follows normal playback");
-  check(i18n::playerError("Vídeo só para membros do canal")==i18n::Key::VideoMembers,"player error translates");
+  check(i18n::playerError("members")==i18n::Key::VideoMembers,"player error translates");  // o código do player (sem idioma), não a frase em português
   char path[]="/tmp/tube360-members-XXXXXX"; int fd=mkstemp(path); check(fd>=0,"isolated account file"); close(fd);
   { std::ofstream f(path); f << R"({"access_token":"fake-a","refresh_token":"fake-r","expires_at":5000,"client":{"client_id":"fake-client","client_secret":"fake-secret"}})"; }
   yt::ConsoleAccount account(h,path);

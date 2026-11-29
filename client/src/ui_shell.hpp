@@ -16,7 +16,7 @@ inline void UiContext::railInput() {
     else if (railSel == 4) openNav("music", "", "", true);
     else if (railSel == 5) { phonePanel = true; }
     else if (railSel == 6) { screen = SETTINGS; railFocus = false; accountAt = 0; settingsInside = false; }
-    else quit = true;
+    else quitPanel = true;  // sair pede confirmação (overlaysDraw / quitInput)
   }
 }
 
@@ -52,6 +52,16 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
     gfx::rect(g, 0, 0, ui::W, 720, {0,0,0,0.8f}); gfx::rect(g, (ui::W-780)/2, 250, 780, 210, ui::SURFACE, 24);
     gfx::text(g, ui::F_H2, tr(K::SubscribeConfirm), (ui::W-700)/2, 290, ui::TEXT);
     float hx = hint(g, (ui::W-700)/2, 398, "A", XA, tr(K::Confirm)); hint(g, hx, 398, "B", XB, tr(K::Cancel));
+  }
+  if (quitPanel) {
+    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
+    float pw = 780, ph = 196, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
+    gfx::shadow(g, px, py + 12, pw, ph, 28, 40, 0.7f);
+    gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
+    gfx::hgrad(g, px + 48, py + 24, 56, 4, ui::A1, ui::A2, 2);
+    gfx::text(g, ui::F_BIG, tr(K::QuitTitle), px + 48, py + 52, ui::TEXT);
+    float hx = hint(g, px + 48, py + ph - 62, "A", XA, tr(K::AnswerYes));
+    hint(g, hx, py + ph - 62, "B", XB, tr(K::AnswerNo));
   }
   if (nav.busy && screen != PLAYER) {
     gfx::rect(g, (ui::W-460)/2, 615, 460, 48, ui::SURFACE2, 24);
@@ -139,7 +149,7 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
     }
   }
 
-  if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.open)) updateUI.draw(g,settings.lang);
+  if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !quitPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.open)) updateUI.draw(g,settings.lang);
 
   if (g.arabicAttempted && !g.arabicAtlas.img) {
     gfx::rect(g,ui::X0,8,ui::W-ui::X0-32,88,ui::SURFACE2,14);
@@ -175,6 +185,12 @@ inline void UiContext::loginInput(uint64_t now) {
 inline void UiContext::logoutInput() {
   if (in.hit(Input::B) && !accountBusy) logoutPanel = false;
   if (in.hit(Input::A) && !accountBusy) requestAccount("/api/account/logout");
+}
+
+// A sai do app; B volta ao trilho. Nada além do A fecha o Tube360 (um toque sem querer no ícone de energia não perde a sessão).
+inline void UiContext::quitInput() {
+  if (in.hit(Input::B)) quitPanel = false;
+  else if (in.hit(Input::A)) { quitPanel = false; quit = true; }
 }
 
 inline void UiContext::phoneInput() {
@@ -256,7 +272,7 @@ inline void UiContext::pageMenuIntercept() {
   const int menuKey = ctl::inputIndex<Input>(ctl::button(ctl::Ctx::Collection, ctl::Act::Options));
   if (!in.fired[menuKey]) return;
   const bool free = (screen == HOME || (screen == NAV && !nav.pages.empty())) && !railFocus && !nav.menu && !nav.unsubscribe &&
-      !phonePanel && !loginPanel && !logoutPanel && !sleepPanel && !sleepWarning && !shutdownAt && !ratePanel && !updateUI.open &&
+      !phonePanel && !loginPanel && !logoutPanel && !quitPanel && !sleepPanel && !sleepWarning && !shutdownAt && !ratePanel && !updateUI.open &&
       !searchUI.filterOpen && !localUI.resume && localUI.clear < 0;
   if (free && !videoInFocus()) { in.fired[menuKey] = false; openPageMenu(); }
 }
@@ -284,7 +300,8 @@ inline void Navigation::drawEmpty(NavDraw& d, float top) {
   auto& g = d.g; auto& p = d.p;
   bool home = p.musicHome(), channel = p.kind == "channel";
   if ((home ? p.items.empty() : p.rows.empty()) && !p.loading && !p.more) {
-    std::string msg = !p.error.empty() ? p.error : d.tr(channel && p.tab == "live" ? K::NoLive : p.kind == "uploads" ? K::NoUploads : K::Empty);
+    std::string msg = !p.error.empty() ? p.error : d.tr(channel && p.tab == "live" ? K::NoLive : p.kind == "uploads" ? K::NoUploads :
+        p.kind == "local_history" ? K::NoLocalHistory : p.kind == "local_later" ? K::NoLocalLater : K::Empty);
     float y = top + 42;
     for (const auto& line : gfx::wrap(g, ui::F_H2, msg, ui::W-200, 3)) { gfx::textBox(g, ui::F_H2, line, 136, y, ui::W-200, ui::MUTED); y += 34; }
   }
@@ -300,24 +317,47 @@ inline void Navigation::drawFooter(NavDraw& d) {
   // As dicas encaixam por prioridade: A e B sempre; depois X (assistir mais tarde), Menu, Buscar (já está no trilho) e, por último, as abas. A de menor prioridade que não couber sai
   // INTEIRA (nunca cortada no meio). Em 4:3 o rodapé tem menos de 800 px.
   struct Item { ctl::Ctx ctx; ctl::Act act; K text; int priority; };
-  std::vector<Item> items = {
-    {ctx, ctl::Act::Open, p.zone == 0 ? channel ? p.subscribed ? K::Subscribed : K::Subscribe : playlist ? K::PlayAll : K::Open : K::Open, 0},
-    {ctx, ctl::Act::Back, K::None, 0}};
+  // Página vazia (sem item, sem carga em curso): "Abrir" e "Assistir mais tarde" não têm o que agir e saem do rodapé; com erro de
+  // lista o A tenta de novo (ui_collection.hpp), e a dica diz isso.
+  // Só nas listas simples: canal, playlist e busca têm ações no cabeçalho e nas abas (A inscrever, tocar tudo, chips) mesmo sem item.
+  const bool empty = (home ? p.items.empty() : p.rows.empty()) && !p.loading && !p.more && !p.music && !channel && !playlist && p.kind != "search";
+  std::vector<Item> items;
+  const K openText = footerA(p, d.lang);
+  if (openText != K::None) items.push_back({ctx, ctl::Act::Open, openText, 0});
+  items.push_back({ctx, ctl::Act::Back, K::None, 0});
   // X = Assistir mais tarde (F61). O Menu abre as opções do vídeo em foco ou, sem vídeo (página vazia ou com erro), as da
   // página, e "Atualizar" mora nele. Na Música o X não age fora do Tocando agora, então não há dica dele aqui.
-  if (!p.music && !home && !channel && p.kind != "search") items.push_back({ctx, ctl::Act::WatchLater, K::None, 1});
+  // No canal e na busca o X também funciona (ui_collection.hpp), mas só num vídeo em foco: ali a dica aparece só então (P14).
+  const bool videoFocused = p.zone == 3 && p.sel >= 0 && p.sel < (int)p.items.size() && p.items[(size_t)p.sel].type == "video";
+  if (!empty && openText != K::TryAgain && !p.music && !home && (!(channel || p.kind == "search") || videoFocused)) items.push_back({ctx, ctl::Act::WatchLater, K::None, 1});
   if (p.music && (p.kind == "music" || p.kind == "music_search")) items.push_back({ctx, ctl::Act::PrevTab, K::None, 4});  // LB RB: abas da Música
   items.push_back({ctx, ctl::Act::Options, K::MoreOptions, 2});
   items.push_back({ctx, ctl::Act::Search, K::None, 3});
   const float limit = ui::W - 48;
   auto total = [&]() { float w = 136; for (const auto& i : items) w += ctlHintWidth(g, i.ctx, i.act, d.lang, i.text); return w; };
-  while (items.size() > 2 && total() > limit) {
-    size_t drop = 2;
-    for (size_t i = 2; i < items.size(); i++) if (items[i].priority >= items[drop].priority) drop = i;
+  const size_t fixed = openText == K::None ? 1 : 2;  // A e B sempre; sem dica do A (página vazia sem "tentar de novo"), só o B
+  while (items.size() > fixed && total() > limit) {
+    size_t drop = fixed;
+    for (size_t i = fixed; i < items.size(); i++) if (items[i].priority >= items[drop].priority) drop = i;
     items.erase(items.begin() + (long)drop);
   }
   float hx = 136;
   for (const auto& i : items) hx = ctlHint(g, hx, 676, i.ctx, i.act, d.lang, i.text);
+}
+
+inline K Navigation::footerA(const NavPage& p, i18n::Lang lang) {
+  bool home = p.musicHome(), channel = p.kind == "channel", playlist = playlistKind(p);
+  // Página que não carregou (qualquer tipo que o A tenta de novo, inclusive canal e playlist): o A diz "Tentar de novo", não "Tocar tudo".
+  if ((home ? p.items.empty() : p.rows.empty()) && !p.loading && retryOwnsA(p, lang)) return K::TryAgain;
+  const bool empty = (home ? p.items.empty() : p.rows.empty()) && !p.loading && !p.more && !p.music && !channel && !playlist && p.kind != "search";
+  if (!empty) return p.zone == 0 ? channel ? p.subscribed ? K::Subscribed : K::Subscribe : playlist ? K::PlayAll : K::Open : K::Open;
+  return retryable(p, lang) ? K::TryAgain : K::None;
+}
+
+inline std::string Navigation::menuMeta(const NavItem& item) {
+  std::string meta = item.channel;
+  if (item.duration > 0) meta += (meta.empty() ? "" : " · ") + fmtTime(item.duration);
+  return meta;
 }
 
 inline void Navigation::drawMenu(gfx::Gfx& g, i18n::Lang lang) {
@@ -330,7 +370,7 @@ inline void Navigation::drawMenu(gfx::Gfx& g, i18n::Lang lang) {
   gfx::text(g, ui::F_BIG, tr(page ? K::PageMenu : K::CardMenu), left+38, 180, ui::TEXT);
   if (!page) {
     gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, menuItem.title, 662), left+38, 235, ui::TEXT);
-    gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, menuItem.channel + " · " + fmtTime(menuItem.duration), 662), left+38, 272, ui::MUTED);
+    gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, menuMeta(menuItem), 662), left+38, 272, ui::MUTED);
   }
   for (size_t i = 0; i < entries.size(); i++) {
     const float y = rowTop + i * 60;
