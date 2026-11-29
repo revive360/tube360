@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory(prefix='tube360-output-switch-') as tmp:
                                       'static bool swapchain_exists;\nenum {FIFO_SWAP_INTERVAL=1};\n' + functions)
     run([*common, ROOT / 'tests/reddit/output_switch.c', display_v4x, work / 'swapchain.c', work / 'present.c', work / 'display.o',
          '-Wl,--gc-sections', '-o', work / 'switch'])
-    failures = 0
+    failures = resolve_failures = 0
     environment = {**os.environ, 'OUTPUT_SWITCH_RULES_ONLY': '1'} if a.expect_fail else None
     for name in SCENARIOS:
         result = subprocess.run([str(work / 'switch'), name], capture_output=True, text=True, env=environment)
@@ -86,7 +86,9 @@ with tempfile.TemporaryDirectory(prefix='tube360-output-switch-') as tmp:
             print(result.stdout.strip().splitlines()[-1], flush=True)
         else:
             failures += 1
+            # Só a regra de largura do resolve é a queda do relatório; outro abort (fixture, OUT_OF_DATE) não calibra nada.
+            resolve_failures += 'resolve width must be a multiple of 32' in result.stderr
             print(f'ABORT output switch {name} (exit {result.returncode}): ' + (result.stderr.strip().splitlines() or ['no stderr'])[-1], flush=True)
     if a.expect_fail:
-        sys.exit(0 if failures else 1)
+        sys.exit(0 if resolve_failures else 1)
     sys.exit(1 if failures else 0)
