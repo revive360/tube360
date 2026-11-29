@@ -16,6 +16,7 @@ int __wrap_avcodec_receive_frame(AVCodecContext* codec,AVFrame* frame) {
     int result=__real_avcodec_receive_frame(codec,frame);
     if(result>=0 && codec->codec_type==AVMEDIA_TYPE_VIDEO) {
         const char* delay=std::getenv(frame->height>=1080?"XT_QUALITY_DECODE_1080_MS":"XT_QUALITY_DECODE_720_MS");
+        if(frame->height<=480 && std::getenv("XT_QUALITY_DECODE_480_MS"))delay=std::getenv("XT_QUALITY_DECODE_480_MS");
         if(delay)SDL_Delay(std::max(0,std::atoi(delay)));
     }
     return result;
