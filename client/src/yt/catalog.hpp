@@ -143,6 +143,18 @@ inline string hdThumbnail(const string& address) {
   auto jpg=jpegThumbnail(address); if(jpg.empty() || originalAspect(address))return {};
   return jpg.substr(0,jpg.size()-string("mqdefault.jpg").size())+"hq720.jpg";
 }
+// Capa do Music e avatar (lh3.googleusercontent.com, yt3.ggpht.com): o tamanho vai no fim da URL ("=w120-h120-l90-rj"). A busca do Music
+// só manda 60 e 120 px e o cartão tem ~250 px, então a capa ficava borrada. Pede o tamanho do cartão (até 544, o maior do YouTube Music), em JPEG.
+// Vazia quando a URL não é desse tipo.
+inline string sizedArt(const string& address, int px) {
+  auto u=imageUrl(address); if(u.empty())return {};
+  auto slash=u.find('/',8); if(slash==string::npos)return {};
+  auto host=u.substr(8,slash-8);
+  if(host!="lh3.googleusercontent.com" && host!="yt3.ggpht.com" && host!="yt3.googleusercontent.com")return {};
+  auto eq=u.rfind('='); if(eq==string::npos || eq<slash || eq+1>=u.size() || (u[eq+1]!='w' && u[eq+1]!='s'))return {};
+  int n=std::clamp(px,120,544);
+  return u.substr(0,eq)+"=w"+std::to_string(n)+"-h"+std::to_string(n)+"-l90-rj";
+}
 // Capa de 640x480 (sddefault.jpg): para cartões de até 640 px de largura. Vem com faixa preta em cima e embaixo (16:9 dentro de 4:3);
 // o decodificador corta a faixa e fica com 640x360. Custa ~1/3 dos pixels do hq720.
 inline string sdThumbnail(const string& address) {

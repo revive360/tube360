@@ -306,6 +306,13 @@ struct Worker {
             if (img.status == 200 && img.error.empty()) { native = true; source = wide ? "hq720" : "sd"; image.assign(img.body.begin(), img.body.end()); }
           }
         }
+        if (artwork && !banner && !native) {
+          auto art = yt::catalog::sizedArt(address, std::max(j.w, j.h));
+          if (!art.empty()) {
+            auto img = https->request(art);
+            if (img.status == 200 && img.error.empty()) { native = true; source = "art"; image.assign(img.body.begin(), img.body.end()); }
+          }
+        }
         if (artwork && !native) {
           auto img = https->request(yt::catalog::imageUrl(address));
           native = img.status == 200 && img.error.empty();
