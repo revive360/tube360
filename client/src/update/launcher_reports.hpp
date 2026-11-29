@@ -187,8 +187,10 @@ inline string make(const string& dir,const string& id={}) {
     string logs,hardware="exploit=unknown\n",runtime=tail(dir+"tube360.log",48*1024,300,handoff?0:offset("tube360.log"));
     if(runtime.empty())runtime=tail(dir+"default.log",48*1024,300,offset("default.log"));
     if(handoff && !appStarted)runtime.clear();
-    // Última linha do guide_watch: sessão que termina com o Guide na tela saiu por ele (Xbox Home, desligar pelo Guide); sem ele, foi queda ou energia.
-    auto guideOpen=runtime.rfind("guide: aberto"),guideClosed=runtime.rfind("guide: fechado");
+    // Linhas do guide_watch (XN_SYS_UI): "aberto" por último = a sessão terminou com o Guide na tela (Xbox Home, desligar pelo Guide). A falta de
+    // linha NÃO prova que o Guide não foi usado: no display do kernel (SD/entrelaçado) o app grava "guide: desconhecido" porque o sinal não foi
+    // verificado nesse modo, e o relatório diz isso em vez de sugerir queda ou energia.
+    auto guideOpen=runtime.rfind("guide: aberto"),guideClosed=runtime.rfind("guide: fechado"),guideUnknown=runtime.find("guide: desconhecido");
     bool guideAtEnd=guideOpen!=string::npos && (guideClosed==string::npos || guideClosed<guideOpen);
     for(auto name:{"boot-app.log","ba.log","boot-early.log","be.log","startup.log"}) {
         string data=tail(dir+name,20*1024,100,offset(name));
@@ -226,7 +228,10 @@ inline string make(const string& dir,const string& id={}) {
     auto exception=runtime.rfind("excecao: codigo ");
     if(exception!=string::npos)fields["error"]=J(runtime.substr(exception,24));
     else if(text(fields["error"]).find("unclean session")==0 && !lastCheckpoint.empty())fields["error"]=J("unclean session; last checkpoint: "+lastCheckpoint);
-    if(guideAtEnd && text(fields["error"]).find("unclean session")==0)fields["error"]=J(text(fields["error"])+"; guide open at end");
+    if(text(fields["error"]).find("unclean session")==0) {
+        if(guideAtEnd)fields["error"]=J(text(fields["error"])+"; guide open at end");
+        else if(guideUnknown!=string::npos && guideOpen==string::npos)fields["error"]=J(text(fields["error"])+"; guide unknown (kernel display)");
+    }
     // A navegação já é gravada somente quando a tela muda.
     auto navigation=runtime.rfind("navegacao: ");
     if(navigation!=string::npos){auto arrow=runtime.find(" -> ",navigation),end=runtime.find('\n',navigation);if(arrow!=string::npos)fields["screen"]=J(runtime.substr(arrow+4,std::min(size_t(128),end-(arrow+4))));}

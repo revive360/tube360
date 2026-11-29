@@ -56,6 +56,9 @@ class FenceTests(unittest.TestCase):
         guide = r.classify(self.data('unclean session; last checkpoint: crt.main; guide open at end'))
         self.assertEqual(guide, ('crash', 'session.guide-open'))
         self.assertNotEqual(guide, r.classify(self.data('unclean session; last checkpoint: crt.main')))
+        # "Desconhecido" (display do kernel) não é Guide aberto: continua no balde comum da sessão suja.
+        self.assertEqual(r.classify(self.data('unclean session; last checkpoint: crt.main; guide unknown (kernel display)')),
+                         ('crash', 'crt.main'))
         # A dica só vale junto de sessão não fechada.
         self.assertEqual(r.classify(self.data('guide open at end', '')), ('other', 'other'))
 

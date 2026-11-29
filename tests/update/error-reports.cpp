@@ -101,12 +101,16 @@ int main(int argc,char** argv) {
     write(d+"session.txt",dirty);write(d+"tube360.log","navegacao: Home -> Player\n");
     write(d+"boot-app.log","boot app begin app.loop running\n"+fenceInfo);
     J hang;check(parse(reports::make(d),hang) && text(hang,"category")=="crash" && text(hang,"error").find("last checkpoint: app.loop")!=string::npos,"hang report uses last useful checkpoint, not informational fence line");
-    write(d+"tube360.log","navegacao: Home -> Player\nguide: aberto (quadros do sistema 3)\n");
+    write(d+"tube360.log","navegacao: Home -> Player\nguide: aberto (UI do sistema)\n");
     check(parse(reports::make(d),hang) && text(hang,"category")=="crash" && text(hang,"error").find("unclean session; last checkpoint: app.loop; guide open at end")==0,"session that ends with the Guide open says so in the report");
-    write(d+"tube360.log","navegacao: Home -> Player\nguide: aberto (quadros do sistema 3)\nguide: fechado\n");
+    write(d+"tube360.log","navegacao: Home -> Player\nguide: aberto (UI do sistema)\nguide: fechado\n");
     check(parse(reports::make(d),hang) && text(hang,"error").find("unclean session; last checkpoint: app.loop")==0 && text(hang,"error").find("guide")==string::npos,"Guide closed again before the end is an ordinary unclean session");
     write(d+"tube360.log","navegacao: Home -> Player\n");
     check(parse(reports::make(d),hang) && text(hang,"error").find("guide")==string::npos,"no Guide line, no Guide hint");
+    write(d+"tube360.log","guide: desconhecido (display do kernel)\nnavegacao: Home -> Player\n");
+    check(parse(reports::make(d),hang) && text(hang,"error").find("; guide unknown (kernel display)")!=string::npos && text(hang,"error").find("open at end")==string::npos,"kernel display without a Guide line says the Guide state is unknown, not absent");
+    write(d+"tube360.log","guide: desconhecido (display do kernel)\nnavegacao: Home -> Player\nguide: aberto (UI do sistema)\n");
+    check(parse(reports::make(d),hang) && text(hang,"error").find("; guide open at end")!=string::npos && text(hang,"error").find("unknown")==string::npos,"a Guide line seen even in kernel display wins over unknown");
     write(d+"tube360.log","Vulkan falhou (2): vkWaitForFences(...)\n");
     check(parse(reports::make(d),hang) && text(hang,"category")=="crash","runtime-only Vulkan failure survives report assembly");
     write(d+"session.txt",dirty);write(d+"tube360.log",privateLog+"navegacao: Home -> Player\n"+string(10000,'x')+"\n");
