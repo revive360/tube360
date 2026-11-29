@@ -48,6 +48,18 @@ SD de board-sim e precisam falhar no setter, comprovando que a fixture não masc
 a regressão. A leitura do viewport é real dentro dessa fronteira; kernel/MMIO/
 alocação/textura são simulados. Não representa prova física do sinal entrelaçado.
 
+`output_switch.py` (relatórios da 0.3.3): os dez relatórios `describe_image` eram Corona/Winchester em tela HD wide
+(1920x1080, 1280x720, VGA 1360x768) trocando a saída para 480p em Configurações. O teste prepara o SDK/V4X como o
+`build-xbox.sh`, abre e destrói o swapchain real em sequência (como `gfx::output`: close, nova saída, nova superfície,
+novo swapchain) e também parte direto em 480p. Com `--tools` apontando os `prepare-*.py` da 0.3.3 e `--expect-fail`
+ele precisa abortar na regra de largura múltipla de 32 do resolve; `--mutant 848` faz o mesmo sobre o preparo atual.
+
+```bash
+V=~/Documentos/VS/forcepush-360/vendor
+python3 tests/reddit/output_switch.py --source-sdk $V/xsdk --source-v4x $V/vulkan4xenon
+python3 tests/reddit/output_switch.py --source-sdk $V/xsdk --source-v4x $V/vulkan4xenon --mutant 848 --expect-fail
+```
+
 ### Console: manual e Corona Slim
 
 Só o coordenador executa, em pasta temporária com os dois XEX e quatro fontes.
