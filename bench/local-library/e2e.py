@@ -138,17 +138,17 @@ if r:assert 'conectada=1' in r[1] and json.loads((r[0]/'local-library.json').rea
 r=run('page-back',XT_NAV='library',keys='AB')
 if r:assert 'captura navegação: library' in r[1] and 'pilha=1' in r[1]
 run('corrupt',saved='corrupt',XT_NAV='local_later',seconds=2)
-run('menu-guest',XT_NAV='local_later',keys='S')
-run('menu-account',signed=True,XT_NAV='local_later',keys='S',seconds=4)
-r=run('remove-local-account',signed=True,XT_NAV='local_later',keys='SDDDA',seconds=4)
+run('menu-guest',XT_NAV='local_later',keys='V')
+run('menu-account',signed=True,XT_NAV='local_later',keys='V',seconds=4)
+r=run('remove-local-account',signed=True,XT_NAV='local_later',keys='VDDDA',seconds=4)
 if r:
     assert len(json.loads((r[0]/'local-library.json').read_text())['later'])==1
     assert '/browse/edit_playlist' not in (r[0]/'account-audit.log').read_text()
-r=run('add-local',saved=False,XT_KEYS_MS='500',keys='SDA',seconds=4)
+r=run('add-local',saved=False,XT_KEYS_MS='500',keys='VDA',seconds=4)
 if r:assert len(json.loads((r[0]/'local-library.json').read_text())['later'])==1
-r=run('storage-error',blocked=True,XT_NAV='local_later',keys='SDA')
+r=run('storage-error',blocked=True,XT_NAV='local_later',keys='VDA')
 if r:assert 'ok=0' in r[1] and len(json.loads((r[0]/'local-library.json').read_text())['later'])==2
-r=run('remove-local',XT_NAV='local_later',keys='SDA')
+r=run('remove-local',XT_NAV='local_later',keys='VDA')
 if r:assert len(json.loads((r[0]/'local-library.json').read_text())['later'])==1
 r=run('resume-play',XT_PLAY='video000001',keys='A',seconds=5)
 if r:

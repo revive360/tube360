@@ -67,7 +67,7 @@ inline void UiContext::navInput(uint64_t now) {
       else if (item.type == "history" || item.type == "later" || item.type == "uploads") openNav(item.type, "", "", p.music);
       else openNav(item.type == "playlist" && p.music ? "music_playlist" : item.type, item.id, "", p.music);
     }
-    if (screen == NAV && nav.page().stamp == currentPage && in.hit(Input::START) && hasItems && p.items[(size_t)p.sel].type == "video") { nav.menuItem = p.items[(size_t)p.sel]; nav.menuSel = 0; nav.menu = true; }
+    if (screen == NAV && nav.page().stamp == currentPage && ctl::hit(in, ctl::Ctx::Collection, ctl::Act::Options) && hasItems && p.items[(size_t)p.sel].type == "video") { nav.menuItem = p.items[(size_t)p.sel]; nav.menuSel = 0; nav.menu = true; }
   }
   if (screen == NAV && nav.page().stamp == currentPage && p.more && !p.loading) {
     bool needPage = p.sel >= count - 8 || (p.zone == 2 && p.channelSel >= (int)p.channels.size() - 4);

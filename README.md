@@ -235,7 +235,7 @@ Button prompts use the Xbox One / Series style (Menu / View are Start / Back on 
 |---|---|---|
 | Home / browsing | A · X · Y | Open / watch · Refresh · Search |
 | | D-pad left from first column | Side menu |
-| | Menu | Card actions: channel, Watch later or radio |
+| | View | Card actions: channel, Watch later or radio (View is the options button everywhere; Menu only pauses) |
 | | B | Back one page |
 | Search keyboard | A · X · Y · Menu | Type · Delete · Space · Search |
 | Search / results | LB | Filters; A applies, B discards changes |

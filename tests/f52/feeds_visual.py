@@ -190,15 +190,15 @@ run('subscriptions-row', signed=True, nav=True)
 run('subscriptions-hide', signed=True, hide=True, nav=True, keys='', expected='landscape', sample=350)
 assert results[-1]['widths'] == [252.0] * 4, ('Inscrições (cols=4) mantém 4 colunas de 252 px', results[-1]['widths'])
 # F83: o 4º atalho da Biblioteca (Seus vídeos) empurra a lista um item: o mesmo cartão (Short 101) passou do índice 9 para o 10; a tela é a mesma
-run('account-library-row', signed=True, nav=True, nav_kind='library', nav_focus=10, keys='....SA...DDD', sample=240)
+run('account-library-row', signed=True, nav=True, nav_kind='library', nav_focus=10, keys='....VA...DDD', sample=240)
 run('hidden-first-page', signed=True, hide=True, keys='', expected='landscape', continuation=True)
 run('all-hidden', signed=True, hide=True, only=True, keys='....A', expected='empty')
 run('toggle-loaded-feed', signed=True, keys='....L'+'D'*6+'A'+seq(7,'RBBR'), expected='landscape', toggle=True)
 # F83 (#6) "Seus vídeos": entrada pela Biblioteca e a página. `SA` = Menu > Atualizar: a Biblioteca aberta por XT_NAV antes de a conta responder só carrega depois. Conta e dados inventados; o FEmy_videos é respondido pelo transporte fechado.
 # a Biblioteca inteira, com o foco em Assistir mais tarde (4º cartão): mostra a ordem dos atalhos antes de "Seus vídeos"
-run('library-order', signed=True, nav=True, nav_kind='library', nav_focus=3, keys='....SA........RRR', expected='any', check_nav=True)
-run('library-uploads-focus', signed=True, nav=True, nav_kind='library', nav_focus=4, keys='....SA........D', expected='any', check_nav=True)
-run('library-open-uploads', signed=True, nav=True, nav_kind='library', shot_kind='uploads', nav_focus=0, keys='....SA........DA........', expected='landscape', sample=250,
+run('library-order', signed=True, nav=True, nav_kind='library', nav_focus=3, keys='....VA........RRR', expected='any', check_nav=True)
+run('library-uploads-focus', signed=True, nav=True, nav_kind='library', nav_focus=4, keys='....VA........D', expected='any', check_nav=True)
+run('library-open-uploads', signed=True, nav=True, nav_kind='library', shot_kind='uploads', nav_focus=0, keys='....VA........DA........', expected='landscape', sample=250,
     check_nav=True, log_has=('navegação uploads: 5 itens',))
 run('uploads-row', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='landscape', sample=250, check_nav=True,
     log_has=('navegação uploads: 5 itens',))
@@ -215,5 +215,5 @@ run('uploads-empty-ar-crt', signed=True, nav=True, nav_kind='uploads', nav_focus
 run('uploads-empty-ar', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='ar')
 run('uploads-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='any', check_nav=True, sd=True)
 # 480p: duas colunas, então o 5º item (Seus vídeos) fica duas linhas abaixo
-run('library-uploads-crt', signed=True, nav=True, nav_kind='library', nav_focus=4, keys='....SA........DD', expected='any', check_nav=True, sd=True)
+run('library-uploads-crt', signed=True, nav=True, nav_kind='library', nav_focus=4, keys='....VA........DD', expected='any', check_nav=True, sd=True)
 (work/'manifest.json').write_text(json.dumps(results, indent=2))

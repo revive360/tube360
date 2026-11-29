@@ -47,9 +47,9 @@ inline void UiContext::homeInput(uint64_t now) {
     }
   }
   if (cur.sel != previousSel) LOG("home: categoria %d, foco %d/%d", cat, cur.sel + 1, n);
-  if (in.hit(Input::START) && hasItems && zone == 0) { const auto& v = cur.feed.items[(size_t)cur.sel]; nav.menuItem = {"video",v.id,v.title,v.channel,v.id,"","",v.dur}; nav.menuSel = 0; nav.menu = true; }
+  if (ctl::hit(in, ctl::Ctx::Home, ctl::Act::Options) && hasItems && zone == 0) { const auto& v = cur.feed.items[(size_t)cur.sel]; nav.menuItem = {"video",v.id,v.title,v.channel,v.id,"","",v.dur}; nav.menuSel = 0; nav.menu = true; }
   if (in.hit(Input::Y)) openSearch();
-  // X = Assistir mais tarde no vídeo em foco; atualizar vive no Menu e acontece sozinho ao voltar para o Início
+  // X = Assistir mais tarde no vídeo em foco; atualizar vive nas opções (View) e acontece sozinho ao voltar para o Início
   if (ctl::hit(in, ctl::Ctx::Home, ctl::Act::WatchLater) && hasItems && zone == 0 && !railFocus) {
     const Video& v = cur.feed.items[(size_t)cur.sel];
     saveForLater(NavItem{"video",v.id,v.title,v.channel,v.id,"","",v.live ? 0 : v.dur > 0 ? v.dur : -1,v.members}, now);

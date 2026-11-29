@@ -345,19 +345,16 @@ inline void UiContext::musicNowInput(uint64_t now) {
   if (nav.tab == 1) loadLyrics();
   if (nav.tab == 2) loadRelated();
 
-  // Faixas e modo valem em qualquer zona (LB RB e View do mapa); na fila local (A seguir) o View é "mover faixa" e o modo fica no seletor
+  // Faixas e modo valem em qualquer zona (LB RB e View do mapa, como no player); na fila local (A seguir) o View é "mover faixa" e o modo fica no seletor. As abas (A seguir, Letra, Relacionados) andam pelas setas, na zona das abas
   const auto now_ctx = ctl::Ctx::MusicNow;
   const bool moveZone = nav.nowZone == Zone::ZoneQueue && nav.tab == 0 && nav.localQueue;
   if (ctl::hit(in, now_ctx, Act::PrevItem)) previous();
   if (ctl::hit(in, now_ctx, Act::NextItem)) next();
   if (!moveZone && ctl::hit(in, now_ctx, Act::SongVideo)) toggleVideo();
-  // LB/RB trocam de aba (A seguir, Letra, Relacionados) em qualquer zona, sem precisar subir a fila inteira
-  if (ctl::hit(in, now_ctx, Act::PrevTab) && nav.tab > 0) { nav.tab--; nav.autoFocus = false; }
-  if (ctl::hit(in, now_ctx, Act::NextTab) && nav.tab < 2) { nav.tab++; nav.autoFocus = false; }
 
   bool up = in.hit(Input::UP), down = in.hit(Input::DOWN), left = in.hit(Input::LEFT), right = in.hit(Input::RIGHT), a = in.hit(Input::A);
   bool pageUp = false, pageDown = false;
-  // A página das listas segue pelas setas; LT/RT agora são faixa anterior e próxima
+  // A página das listas segue pelas setas; LT/RT ficam livres (faixa anterior e próxima são LB/RB, como no player)
   bool menu = moveZone && ctl::hit(in, ctx, Act::Options);
   std::vector<NavItem>& list = nav.tab == 2 ? nav.related : nav.queue;
   int& sel = nav.tab == 2 ? nav.relatedSel : nav.queueSel;
@@ -481,7 +478,7 @@ inline void UiContext::musicNowDraw() {
   struct Hint { Ctx ctx; Act act; K text; int priority; };  // quanto maior, mais cedo sai
   const bool queue = nav.nowZone == MusicNavigation::ZoneQueue, move = queue && nav.tab == 0 && nav.localQueue;
   std::vector<Hint> row = {{ctx, Act::Open, K::None, 0}, {ctx, Act::Back, K::None, 0}, {Ctx::MusicNow, Act::Pause, pl.paused ? K::Resume : K::Pause, 0},
-                           {Ctx::MusicNow, Act::PrevTab, K::None, 2}, {Ctx::MusicNow, Act::PrevItem, K::None, 3},
+                           {Ctx::MusicNow, Act::PrevItem, K::None, 2},
                            move ? Hint{ctx, Act::Options, K::MusicMoveTrack, 1} : Hint{Ctx::MusicNow, Act::SongVideo, K::None, 1}};
   if (queue && nav.tab == 2 && nav.localQueue) row.push_back({ctx, Act::AddQueue, K::None, 1});
   const bool seek = nav.nowZone == MusicNavigation::ZoneSeek;  // a dica da barra de busca (←→) vem depois e também conta na largura

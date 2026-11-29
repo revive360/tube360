@@ -224,7 +224,7 @@ inline void UiContext::videoMenuInput(uint64_t now) {
   }
 }
 
-// "Atualizar" não é mais um botão: vive no Menu (#40). Reproduz o que o X fazia no Início e nas páginas de navegação.
+// "Atualizar" não é mais um botão: vive nas opções, no View (#40). Reproduz o que o X fazia no Início e nas páginas de navegação.
 inline void UiContext::refreshPage(uint64_t now) {
   if (screen == HOME) {
     Shelf& cur = inResults ? results : cats[(size_t)cat];
