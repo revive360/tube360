@@ -179,23 +179,26 @@ static void glyph(gfx::Gfx& g, int which, bool big, float x, float y, Color c) {
   gfx::imagePart(g, iconTex, std::round(x), std::round(y), s / std::max(1.f,g.scale), s / std::max(1.f,g.scale), u / icons::W, v / icons::H, (u + s) / icons::W, (v + s) / icons::H, c);
 }
 
-// O UV usa a linha do peso escolhido; o tamanho do quad é o da rasterização.
-static void playerIcon(gfx::Gfx& g, icons::PlayerIcon iconId, float cx, bool focused, bool marked = false) {
-  int level = g.scale > 1 ? 1 : 0;
+// O UV usa a linha do peso escolhido; o tamanho do quad é o da rasterização vezes `k` (a barra cresce com o tamanho do texto).
+// Há duas rasterizações (1x e 1,5x): escolhe a que fica mais perto do tamanho físico final, para não esticar o ícone pequeno.
+static void playerIcon(gfx::Gfx& g, icons::PlayerIcon iconId, float cx, bool focused, bool marked = false, float k = 1, float cy = 666) {
+  int level = g.scale * k > 1.2f ? 1 : 0;
   const auto& sprite = icons::PLAYER[level][iconId];
-  float size = sprite.size / std::max(1.f,g.scale), y = focused || marked ? icons::FILL_Y[level] : icons::REGULAR_Y[level];
-  if (focused) gfx::rect(g, cx - 22, 644, 44, 44, rgb(0xf4f4f5), 22);
-  gfx::imagePart(g, iconTex, cx - size / 2, 666 - size / 2, size, size,
+  float size = sprite.size / (level ? 1.5f : 1.f) * k, y = focused || marked ? icons::FILL_Y[level] : icons::REGULAR_Y[level];
+  if (focused) gfx::rect(g, cx - 22 * k, cy - 22 * k, 44 * k, 44 * k, rgb(0xf4f4f5), 22 * k);
+  gfx::imagePart(g, iconTex, cx - size / 2, cy - size / 2, size, size,
       float(sprite.x) / icons::W, y / icons::H, float(sprite.x + sprite.size) / icons::W, (y + sprite.size) / icons::H,
       focused ? ui::INK : rgb(0xf4f4f5));
 }
 
-static void playerTip(gfx::Gfx& g, float cx, const PlayerText& label, const PlayerText& value, bool transport) {
-  float w = std::max(label.width, value.width) + 24, h = transport ? (ui::large ? 38 : 26) : value.text.empty() ? (ui::large ? 44 : 31) : (ui::large ? 76 : 48);
-  float x = std::clamp(cx - w / 2, 32.f, ui::W - 32 - w), y = (transport ? 636 : 632) - h;
+// Dica do ícone em foco, acima da ilha (`top` = borda de cima dela); a altura vem das fontes, não de números fixos.
+static void playerTip(gfx::Gfx& g, float cx, const PlayerText& label, const PlayerText& value, bool transport, float top = 640) {
+  const float lh = g.fonts[ui::F_CARD].lineH, vh = g.fonts[ui::F_DETAIL].lineH;
+  float w = std::max(label.width, value.width) + 24, h = transport || value.text.empty() ? lh + 12 : lh + vh + 20;
+  float x = std::clamp(cx - w / 2, 32.f, ui::W - 32 - w), y = top - (transport ? 4 : 8) - h;
   gfx::rect(g, x, y, w, h, ui::alpha(rgb(0x18181b), 0.94f), 10);
-  gfx::text(g, ui::F_CARD, label.text, x + w / 2, y + (transport ? 4 : 7), ui::TEXT, 1);
-  if (!value.text.empty()) gfx::text(g, ui::F_DETAIL, value.text, x + w / 2, y + (ui::large ? 42 : 26), ui::MUTED, 1);
+  gfx::text(g, ui::F_CARD, label.text, x + w / 2, y + 6, ui::TEXT, 1);
+  if (!value.text.empty()) gfx::text(g, ui::F_DETAIL, value.text, x + w / 2, y + 6 + lh + 6, ui::MUTED, 1);
 }
 
 // Ícones desenhados com formas (24 px), centrados em (cx, cy).
