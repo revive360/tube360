@@ -743,6 +743,7 @@ int run(int argc, char** argv) {
   std::string captionVideo, captionInterface;
   // like da conta e o "a seguir" do vídeo aberto (/api/video/<id>/next); nextAt: contagem do próximo automático
   std::string likeState; Video upNext; bool ratePanel = false; int rateSel = 0; uint64_t nextAt = 0; bool endedSent = false; uint64_t nextDeadline = 0; bool nextPending = false;
+  uint64_t musicFailAt = 0; int musicFailStreak = 0;
   std::vector<Video> related, shortsQueue, playedBefore; bool historyBack = false; NavPage shelfChannel; PlayerShelf shelf; std::string shortTitle; i18n::Lang shortLang = i18n::Lang::EN; std::vector<std::string> shortLines;  // F63: fileira "a seguir" do player (declarados aqui porque o startVideo os usa)
   bool livePaused = false;
   int& quality = settings.quality;
@@ -1716,6 +1717,20 @@ int run(int argc, char** argv) {
           nav.queueTitle = std::string(tr(K::MusicMixOf)) + " " + playing.title;
         }
       } else { endTimerPending = sleep.active && sleep.end; stopVideo(); }
+    }
+    // Faixa da fila do Music que falhou (rede cortou, áudio menor que a duração): segue para a próxima em 2 s, como no YouTube Music; 3 seguidas param
+    if (screen == PLAYER && nav.localQueue && pl.state == player::FAILED) {
+      if (!musicFailAt) musicFailAt = now;
+      else if (now - musicFailAt >= 2000 && musicFailStreak < 3) {
+        size_t following = 0; musicFailAt = 0;
+        if (nav.advance(following) && !(sleep.active && sleep.end)) {
+          ++musicFailStreak; LOG("musica: faixa falhou, segue para a proxima (%d seguidas)", musicFailStreak);
+          nav.queueIndex = following; if (nav.nowZone != MusicNavigation::ZoneQueue) nav.queueSel = (int)following; startVideo(nav.queue[following].video(),0,false);
+        } else musicFailStreak = 3;
+      }
+    } else {
+      musicFailAt = 0;
+      if (pl.state == player::PLAYING && pl.position() > 5) musicFailStreak = 0;
     }
     if (nav.continuing && !nav.radioFor.empty() && !nav.busy) {
       nav.action(navWorker,"/api/nav/play?kind=radio&id="+net::urlEncode(nav.radioFor)+"&lang="+i18n::code(settings.lang)); nav.radioFor.clear();
