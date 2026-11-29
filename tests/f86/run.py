@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""F86 (rodada 0.4.1, leva 2): telas e textos, no app de PC de verdade (offscreen, replay fechado, conta fictícia).
+  1) o ícone de energia do trilho pede confirmação (A sai, B volta), nos 4 idiomas;
+  2) chip ativo x chip com foco (P04); 3) prateleira da conta mostra o cartão seguinte pela borda (P09);
+  4) Shorts: canal acima do título de 2 linhas (P05); 5) cartão de falha do player: mensagem por código, A tenta de novo, B volta (P07);
+  6) lista da conta que não carrega: texto certo e A tenta de novo (F83-revisão); 7) Biblioteca aberta antes da conta responder (P27);
+  8) "Neste console" nas listas locais.
+Uso: python3 tests/f86/run.py <pasta de trabalho> [caso...]   (precisa de client/build pronto; a pasta recebe o replay e as capturas)
+Saída: uma linha "ok"/"FALHA" por checagem e as capturas em <pasta>/shots/ (para olhar)."""
+import copy
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+work = Path(sys.argv[1]).resolve(); work.mkdir(parents=True, exist_ok=True)
+wanted = set(sys.argv[2:])
+if not (work / 'tube360-replay').exists():
+    subprocess.run([sys.executable, str(ROOT / 'bench/search-account/prepare.py'), str(work)], check=True, stdout=subprocess.DEVNULL)
+shots = work / 'shots'; shots.mkdir(exist_ok=True)
+fails = []
+BG = (0x0b, 0x0b, 0x0e)
+
+
+def check(cond, what):
+    print(('ok    ' if cond else 'FALHA ') + what, flush=True)
+    if not cond: fails.append(what)
+
+
+def case(name): return not wanted or name in wanted
+
+
+def lum(px): return round(0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2])
+
+
+def tile(vid, title, overlays=None):
+    return {'tileRenderer': {'contentType': 'TILE_CONTENT_TYPE_VIDEO', 'contentId': vid, 'onSelectCommand': {'watchEndpoint': {'videoId': vid}},
+            'metadata': {'tileMetadataRenderer': {'title': {'simpleText': title}, 'lines': [{'lineRenderer': {'items': [{'lineItemRenderer': {'text': {'simpleText': 'Canal de demonstração'}}}]}}]}},
+            'header': {'tileHeaderRenderer': {'thumbnailOverlays': overlays or [{'thumbnailOverlayTimeStatusRenderer': {'text': {'simpleText': '12:34'}, 'style': 'DEFAULT'}}]}}}}
+
+
+def shelf(title, tiles):
+    return {'shelfRenderer': {'headerRenderer': {'shelfHeaderRenderer': {'avatarLockup': {'avatarLockupRenderer': {'title': {'simpleText': title}}}}},
+                              'content': {'horizontalListRenderer': {'items': tiles}}}}
+
+
+def home_json(sections):
+    return {'contents': {'tvBrowseRenderer': {'content': {'tvSurfaceContentRenderer': {'content': {'sectionListRenderer': {'contents': sections}}}}}}}
+
+
+def player_route(manifest, replay, vid, payload):
+    (replay / f'{vid}.json').write_text(json.dumps(payload))
+    manifest['requests'].insert(0, {'url': 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false', 'file': f'{vid}.json', 'fields': {'videoId': vid}})
+    # a sessão do cliente de TV abre a página do vídeo antes do /player (sem esta rota o app só vê "rede falhou")
+    manifest['requests'].insert(0, {'url': f'https://www.youtube.com/watch?v={vid}&bpctr=9999999999&has_verified=1', 'file': 'watch.html'})
+
+
+def prepare_case(case_dir, fixture=None, history_status=None):
+    """Cópia da conta e do replay do caso, com a fixture pedida: shelves = Início da conta em prateleiras; short = Short de título longo."""
+    accounts, replay = case_dir / 'accounts', case_dir / 'replay'
+    shutil.copytree(work / 'accounts', accounts); replay.mkdir()
+    for f in (work / 'replay').iterdir():
+        if f.name != 'responses.json': (replay / f.name).symlink_to(f)
+    manifest = json.loads((work / 'replay/responses.json').read_text())
+    rules = json.loads((accounts / 'responses.json').read_text())
+    ids = []
+    if fixture == 'shelves':
+        sections = []
+        for si, name in enumerate(['Recomendados', 'Continuar assistindo', 'Novidades dos seus canais']):
+            tiles = [tile(f'f86h{si:02d}{ti:05d}', f'Vídeo {si + 1}.{ti + 1}') for ti in range(8)]
+            ids += [t['tileRenderer']['contentId'] for t in tiles]
+            sections.append(shelf(name, tiles))
+        for r in rules:
+            if r.get('contains') == '"browseId":"FEwhat_to_watch"': r['json'] = home_json(sections)
+    wide = json.loads((replay / 'wide-player.json').read_text())
+    if fixture == 'long-short':  # um vídeo de verdade (o mesmo da bancada) com título que quebra em 2 linhas na coluna vertical
+        wide['videoDetails'].update(videoId='f86LongShrt', author='Canal de Demonstração', channelId='UC0000000000000000000086', title='Demo · um título bem comprido que precisa quebrar em duas linhas dentro da coluna vertical do Short')
+        player_route(manifest, replay, 'f86LongShrt', wide)
+    if fixture == 'failures':  # o YouTube diz "indisponível"; o outro vídeo nem tem gravação: o app só vê a rede falhar
+        player_route(manifest, replay, 'f86GoneVid1', {'playabilityStatus': {'status': 'ERROR', 'reason': 'Video unavailable'}})
+    if history_status:  # a lista da conta responde erro (o Histórico), como a "conta sem canal" do Seus vídeos
+        for r in rules:
+            if r.get('contains') == '"browseId":"FEhistory"':
+                r['status'] = history_status; r['json'] = {'error': {'code': history_status, 'message': 'Request contains an invalid argument.', 'status': 'INVALID_ARGUMENT'}}
+    for vid in ids:
+        for kind in ('sddefault', 'hq720', 'mqdefault', 'hqdefault'):
+            manifest['requests'].insert(0, {'url': f'https://i.ytimg.com/vi/{vid}/{kind}.jpg', 'file': 'art.png', 'fields': {}})
+    (accounts / 'responses.json').write_text(json.dumps(rules))
+    (replay / 'responses.json').write_text(json.dumps(manifest))
+    return accounts, replay
+
+
+def snap(name, lang='pt', mode='720', signed=True, keys='', ms=3200, fixture=None, history_status=None, **extra):
+    case_dir = work / 'cases' / name; shutil.rmtree(case_dir, ignore_errors=True); (case_dir / 'assets').mkdir(parents=True)
+    accounts, replay = prepare_case(case_dir, fixture, history_status)
+    assets = case_dir / 'assets'
+    for font in (ROOT / 'client/assets').glob('*.ttf'): shutil.copy(font, assets)
+    modes = {'720': 'output_height=720\n', '43': 'output_height=480\n'}
+    (assets / 'settings.txt').write_text(f'lang={lang}\ncols=4\nsound=tv\nvideo_mode=auto\n' + modes[mode])
+    if signed:
+        (assets / 'yt-console-account.json').write_text(json.dumps({'access_token': 'console-fixture-token', 'refresh_token': 'fixture-refresh', 'expires_at': 4070908800,
+            'client': {'client_id': 'fixture-client', 'client_secret': 'fixture-secret'}, 'name': 'Demo'}))
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('XT_', 'F47_'))}
+    env.update(HOME=str(case_dir / 'home'), XDG_CONFIG_HOME=str(case_dir / 'config'), XDG_CACHE_HOME=str(case_dir / 'cache'), SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy',
+               LP_NUM_THREADS='2', XT_CAST_DISABLE='1', XT_ASSETS=str(assets), F47_REPLAY=str(replay), XT_ACCOUNT_FIXTURES=str(accounts), F47_AUDIT=str(case_dir / 'audit.txt'),
+               XT_SHOT=str(case_dir / 'screen.ppm'), XT_SHOT_MS=str(ms), XT_KEYS=keys, XT_KEYS_MS='180', XT_SHOT_FRAME='2147483647')
+    env.update(extra)
+    with (case_dir / 'app.log').open('w') as out:
+        subprocess.run([str(work / 'tube360-replay')], env=env, cwd=case_dir, stdout=out, stderr=subprocess.STDOUT, timeout=90, check=False)
+    log = (case_dir / 'app.log').read_text(errors='replace')
+    image = None
+    if (case_dir / 'screen.ppm').exists():
+        with Image.open(case_dir / 'screen.ppm') as im: im.convert('RGB').save(shots / (name + '.png'))
+        image = Image.open(shots / (name + '.png'))
+    return log, image
+
+
+# ---- 1) ícone de energia: pede confirmação
+RAIL = dict(XT_SCREEN='rail')
+if case('quit'):
+    down7 = 'D' * 7  # trilho: 7 passos para baixo chegam à energia
+    log, im = snap('quit-open', signed=False, keys=down7 + 'A', ms=3600, **RAIL)
+    check('captura:' in log and 'captura painel sair: 1' in log, 'A no ícone de energia abre "Sair do Tube360?" e o app continua aberto até a captura')
+    log, _ = snap('quit-no', signed=False, keys=down7 + 'AB', ms=3800, **RAIL)
+    check('captura:' in log and 'captura painel sair: 0' in log, 'B na confirmação volta ao trilho sem sair')
+    log, _ = snap('quit-keys', signed=False, keys=down7 + 'ADURL', ms=4200, **RAIL)
+    check('captura:' in log and 'captura painel sair: 1' in log, 'as direções por cima da confirmação não a fecham nem saem')
+    log, _ = snap('quit-yes', signed=False, keys=down7 + 'AA', ms=6000, **RAIL)
+    check('captura:' not in log and 'Tube360 saindo' in log, 'A na confirmação sai do app antes da captura (o comportamento de antes, depois do sim)')
+    for lang, mode in (('en', '720'), ('es', '43'), ('ar', '720'), ('pt', '43')):
+        snap(f'quit-{lang}-{mode}', lang=lang, mode=mode, signed=False, keys=down7 + 'A', ms=3600, **RAIL)
+    # a Home sem conta tem o fundo em movimento; o painel é sempre a mesma caixa no centro (SURFACE 18181d)
+    check(im is not None and abs(lum(im.getpixel((640, 360))) - lum((0x18, 0x18, 0x1d))) < 12, 'a caixa de confirmação está no centro da tela')
+
+# ---- 2) chip ativo x chip com foco
+if case('chips'):
+    _, active = snap('chip-active', signed=False, keys='', ms=3000)
+    _, focused = snap('chip-focused', signed=False, keys='', ms=3000, XT_SCREEN='chips')
+    a, f = lum(active.getpixel((144, 96))), lum(focused.getpixel((144, 96)))
+    check(f - a >= 100, f'chip com foco (luminância {f}) se distingue do chip ativo sem foco ({a}): diferença {f - a}')
+    check(f >= 245, f'o chip com foco é a pílula branca cheia ({f})')
+
+# ---- 3) a prateleira da conta mostra o cartão seguinte pela borda
+if case('peek'):
+    _, im = snap('shelf-peek', keys='', ms=3600, fixture='shelves')
+    cells = [im.getpixel((x, y)) for x in range(1250, 1275, 6) for y in range(215, 300, 12)]
+    art = sum(1 for p in cells if max(abs(p[i] - BG[i]) for i in range(3)) > 18)
+    check(art >= len(cells) * 0.6, f'Início da conta: o 5º cartão da prateleira aparece pela borda direita ({art}/{len(cells)} amostras com a capa)')
+    _, scrolled = snap('shelf-peek-end', keys='.' + 'R' * 7, ms=5200, fixture='shelves')
+    check(scrolled is not None, 'Início da conta rolado até o fim da prateleira continua desenhando')
+
+# ---- 4) Shorts: o canal acima do título que quebra em 2 linhas
+def text_bands(im, x0, x1, y0, y1, bright=200, need=3):
+    bands, inside = [], False
+    for y in range(y0, y1):
+        hit = sum(1 for x in range(x0, x1) if min(im.getpixel((x, y))) > bright) >= need
+        if hit and not inside: bands.append([y, y]); inside = True
+        elif hit: bands[-1][1] = y
+        elif inside: inside = False
+    return bands
+
+
+if case('shorts'):
+    log, im = snap('shorts-long-title', lang='en', keys='', ms=5600, fixture='long-short', XT_PLAY='f86LongShrt', XT_PLAY_SHORT='1')
+    if im is not None:
+        vx = int((1280 - int(720 * 9 / 16)) / 2)
+        bands = text_bands(im, vx + 22, vx + 280, 500, 700)
+        check(len(bands) == 3, f'Shorts com título de 2 linhas: canal e as 2 linhas do título são 3 faixas de texto separadas (faixas: {bands})')
+    else:
+        check(False, 'Shorts: sem captura')
+
+# ---- 5) cartão de falha do vídeo
+if case('failure'):
+    KEEP = dict(fixture='failures')
+    for name, vid, code in (('gone', 'f86GoneVid1', 'gone'), ('offline', 'f86Nowhere1', 'offline')):
+        log, im = snap(f'failure-{name}', lang='en', keys='', ms=9000, XT_PLAY=vid, **KEEP)
+        check(f'erro={code}' in log, f'vídeo "{name}": o cartão de falha usa o código {code} (log: {re.findall(r"erro=[a-z_]*", log)[-1:]})')
+    log_g, _ = snap('failure-gone-keys', lang='en', keys='.' * 36 + 'A', ms=9500, XT_PLAY='f86GoneVid1', **KEEP)
+    check('A tenta de novo' not in log_g, 'vídeo indisponível: o A não tenta de novo (não adianta)')
+    log_o, _ = snap('failure-offline-retry', lang='en', keys='.' * 36 + 'A', ms=11000, XT_PLAY='f86Nowhere1', **KEEP)
+    check('A tenta de novo f86Nowhere1' in log_o, 'sem rede: o A tenta de novo')
+    log_b, _ = snap('failure-offline-back', lang='en', keys='.' * 36 + 'B', ms=9500, XT_PLAY='f86Nowhere1', **KEEP)
+    check('falha, B volta' in log_b and re.search(r'captura: frame \d+, tempo \d+ ms, tela 0,', log_b) is not None, 'B no cartão de falha volta para o Início')
+    snap('failure-offline-pt', lang='pt', keys='', ms=9000, XT_PLAY='f86Nowhere1', **KEEP)
+    snap('failure-offline-es-crt', lang='es', mode='43', keys='', ms=9000, XT_PLAY='f86Nowhere1', **KEEP)
+    snap('failure-offline-ar', lang='ar', keys='', ms=9000, XT_PLAY='f86Nowhere1', **KEEP)
+    snap('failure-gone-short', lang='en', keys='', ms=9000, XT_PLAY='f86GoneVid1', XT_PLAY_SHORT='1', **KEEP)
+
+# ---- 6) lista da conta que não carregou
+if case('list-error'):
+    for lang, want in (('en', 'Could not load. Press A to retry.'), ('pt', 'Não foi possível carregar. A para tentar de novo.'), ('es', 'No se pudo cargar. Pulsa A para reintentar.')):
+        log, _ = snap(f'list-error-{lang}', lang=lang, keys='', ms=3600, history_status=400, XT_NAV='history')
+        check(f'navegação history: erro "{want}"' in log, f'Histórico que não carregou ({lang}): "{want}"')
+        check('Could not save' not in log and 'salvar' not in log, f'Histórico que não carregou ({lang}): não diz "salvar"')
+    log, _ = snap('list-error-retry', lang='en', keys='.A', ms=4800, history_status=400, XT_NAV='history')
+    check('navegação history: A tenta de novo' in log, 'Histórico que não carregou: A pede a lista de novo')
+    snap('list-error-ar', lang='ar', keys='', ms=3600, history_status=400, XT_NAV='history')
+    snap('list-error-crt', lang='pt', mode='43', keys='', ms=3600, history_status=400, XT_NAV='history')
+    snap('list-ok-history', lang='en', keys='', ms=3600, XT_NAV='history')
+
+# ---- 7) Biblioteca aberta antes de a conta responder
+if case('library'):
+    log, im = snap('library-early', lang='en', keys='', ms=4800, XT_NAV='library')
+    counts = [int(n) for n in re.findall(r'navegação library: (\d+) itens', log)]
+    check(counts and counts[-1] > 2, f'Biblioteca aberta cedo termina com a lista inteira da conta, não só as 2 locais (itens por carga: {counts})')
+
+# ---- 8) "Neste console" nas listas locais (Início da conta tem os chips e a Biblioteca os atalhos)
+if case('local-names'):
+    for lang, mode in (('pt', '720'), ('en', '720'), ('es', '720'), ('ar', '720'), ('es', '43')):
+        log, _ = snap(f'local-chips-{lang}-{mode}', lang=lang, mode=mode, keys='....U' + 'R' * 5 + '..', ms=4800)  # chip "Continuar · Neste console" (lista local vazia)
+        snap(f'local-later-{lang}-{mode}', lang=lang, mode=mode, keys='....U' + 'R' * 6 + '..', ms=4800)
+        snap(f'local-library-{lang}-{mode}', lang=lang, mode=mode, keys='', ms=4200, XT_NAV='library')
+
+# ---- visuais soltos para olhar (menu do cartão, painel do timer)
+if case('misc'):
+    snap('card-menu', lang='en', keys='....S', ms=3600, fixture='shelves')
+    snap('sleep-warning', lang='pt', keys='', ms=3600, XT_SLEEP_PATH='/api/sleep/set?what=xbox&min=0.5')  # aviso de 60 s do timer (P16: sem o "Só o Xbox")
+
+print(f'\n{len(fails)} falha(s)' if fails else '\nf86: tudo certo')
+sys.exit(1 if fails else 0)
