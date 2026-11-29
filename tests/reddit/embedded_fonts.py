@@ -78,11 +78,10 @@ code, image, log = run('invalid-sidecar', arabic=True, inter=True, sidecar={'int
 assert code == 0 and image and same(reference, image) and reads(log, 'inter-400.ttf') and not reads(log, 'inter-600.ttf'), (code, log[-800:])
 print('PASS an invalid TTF beside the app is replaced by the embedded one, the other three files stay in use', flush=True)
 
-# Árabe: sem os Noto ao lado a interface em árabe usa a reserva e desenha como com os arquivos; sem reserva a tela é outra.
+# Árabe: só as Inter vão embutidas (as Noto Arabic custariam +1,1 MB). Sem os Noto ao lado o app ainda abre em árabe, sem reserva do Noto.
 code, arabic_files, _ = run('ar-with-files', lang='ar', inter=True, arabic=True)
 assert code == 0 and arabic_files
 code, image, log = run('ar-no-noto', lang='ar', inter=True)
-assert code == 0 and image and same(arabic_files, image) and 'fonte embutida: noto-sans-arabic-' in (base / 'ar-no-noto/stdout.log').read_text(errors='replace') + log, (code, log[-500:])
-code, bare, _ = run('ar-no-noto-no-fallback', lang='ar', inter=True, embedded=False)
-assert code == 0 and bare and not same(arabic_files, bare)
-print('PASS Arabic interface without the Noto files draws like the one with them; without the embedded copy it does not', flush=True)
+out = (base / 'ar-no-noto/stdout.log').read_text(errors='replace') + log
+assert code == 0 and image and 'fonte embutida: noto-sans-arabic-' not in out, (code, log[-500:])
+print('PASS Arabic interface without the Noto files still opens; Noto is not embedded (Inter only)', flush=True)
