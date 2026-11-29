@@ -27,6 +27,14 @@ with tempfile.TemporaryDirectory(prefix='tube360-planes-render-') as tmp:
         data = shot.read_bytes()
         header, rest = data.split(b'\n255\n', 1)
         width, height = map(int, header.split(b'\n')[1].split())
-        pixel = rest[(height // 2 * width + width // 2) * 3:][:3]
-        assert all(abs(a - b) <= 3 for a, b in zip(pixel, expected)), f'{w}x{h}: centre pixel {list(pixel)} expected {expected}'
-        print(f'PASS video render {w}x{h}: centre pixel {list(pixel)} matches BT.709 {expected} (Cb and Cr in the right planes)', flush=True)
+        at = lambda x, y: rest[(y * width + x) * 3:][:3]
+        near = lambda p: all(abs(a - b) <= 3 for a, b in zip(p, expected))
+        pixel = at(width // 2, height // 2)
+        assert near(pixel), f'{w}x{h}: centre pixel {list(pixel)} expected {expected}'
+        # Um plano lido do offset errado (o colado, com o upload já alinhado) só desloca uns bytes: com planos uniformes o centro
+        # não muda, mas a ponta de cima à esquerda do vídeo passa a ler o preenchimento zerado do staging.
+        top = next(y for y in range(height) if near(at(width // 2, y)))
+        left = next(x for x in range(width) if near(at(x, height // 2)))
+        corner = at(left + 1, top + 1)
+        assert near(corner), f'{w}x{h}: top-left video pixel {list(corner)} expected {expected} (a plane read from the wrong offset)'
+        print(f'PASS video render {w}x{h}: centre and top-left pixels {list(pixel)} match BT.709 {expected} (Cb and Cr in the right planes, from their own offsets)', flush=True)
