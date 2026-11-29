@@ -91,7 +91,8 @@ int main(int argc, char** argv) {
             VkResult first = vkCreateSwapchainKHR(0, &info, 0, &chain);
             assert(first == VK_ERROR_OUT_OF_DATE_KHR && "the swapchain must ask for a new surface instead of failing the start");
             assert(tube360_display_width == s->retry_width && tube360_display_height == s->retry_height);
-            assert(interrupts == removed && allocs == 2); // o display já foi fechado e os buffers devolvidos
+            // o display já foi fechado e os dois buffers devolvidos (no stub, a última devolução zera allocs: ver sd_swapchain.c)
+            assert(interrupts == removed && live == 0 && allocs == 0);
             allocs = 0; trace_done = 0; retries++;
             // gfx::makeSwapchain: superfície nova, extensão nova, uma segunda tentativa.
             vkDestroySurfaceKHR(&instance, surface, 0);
