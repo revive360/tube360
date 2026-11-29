@@ -533,7 +533,10 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
       }
       overlayMeta.update(g, ui::F_META, meta.c_str(), ui::W-80-metaShift);
     }
-    overlayTitle.update(g, ui::F_VIDEO_TITLE, title.c_str(), options && !transportFocus ? ui::W-520 : ui::W-80);
+    // O título para antes da dica do ícone em foco (largura da dica do quadro anterior; o ícone sai da mesma conta da fileira lá embaixo).
+    const int focusSlot = playerUI.selected - PlayerUI::CC - (!playerUI.tracks && playerUI.selected > PlayerUI::TRACK ? 1 : 0);
+    const float focusCx = ui::W - 32 - (8 + slots * 48) * k + (28 + focusSlot * 48) * k, tipHalf = std::max(tipLabel.width, tipValue.width) / 2 + 12;
+    overlayTitle.update(g, ui::F_VIDEO_TITLE, title.c_str(), options && !transportFocus ? std::clamp(focusCx - tipHalf - 52, 240.f, ui::W - 80) : ui::W - 80);
     if(!panelOpen && pl.state!=player::FAILED) {
       // Menu (pausar/retomar) e View (opções) sempre; LB RB, Y e X (só fora do celular) enquanto couberem: a de menor prioridade que não
       // cabe (4:3, texto grande) sai inteira, nunca cortada; anterior/próximo é a última a sair. Árabe: a fileira encosta na direita.
