@@ -250,6 +250,11 @@ void render(const J& v, const string& key, const string& section, Parsed& out) {
         for (size_t l=1;l<lines.size();++l) if (lines[l].size()>=2) { item.views=lines[l][0]; if (item.date.empty()) item.date=lines[l][1]; }
     }
     item.image=image(v);
+    // Cartão de vídeo da TV: a miniatura estática do cabeçalho, sem a animada (movingThumbnail), que o decodificador não lê.
+    if (type=="TILE_CONTENT_TYPE_VIDEO") {
+        auto still=image(get(get(get(v,"header"),"tileHeaderRenderer"),"thumbnail"));
+        if (!still.empty()) item.image=still;
+    }
     item.duration=seconds(text(get(v,"lengthText")));
     const auto& overlays=key=="tileRenderer" ? get(get(get(v,"header"),"tileHeaderRenderer"),"thumbnailOverlays") : get(v,"thumbnailOverlays");
     bool hidden=flag(v,"isUpcoming") || v.contains("upcomingEventData");
@@ -354,7 +359,10 @@ struct ConsoleAccount::Impl {
         int64_t created=0;
     };
     std::map<string,List> lists;
-    std::map<string,string> images;
+    // "~yt<n>" em ordem de criação (tamanho, depois texto): o teto de registerImage descarta a mais antiga. Em ordem de texto
+    // "~yt1000" vinha antes de "~yt101" e, passadas mil miniaturas, cada chave nova saía no registro seguinte.
+    struct ByAge { bool operator()(const string& a,const string& b) const { return a.size()!=b.size() ? a.size()<b.size() : a<b; } };
+    std::map<string,string,ByAge> images;
     unsigned imageSerial=0;
     struct Tracking { string playback, watchtime, cpn; bool added=false; };
     std::map<string,Tracking> tracking;
@@ -541,8 +549,12 @@ struct ConsoleAccount::Impl {
         auto key="~yt"+std::to_string(++imageSerial);
         images[key]=url; return key;
     }
-    string itemImage(const Item& item) {
-        if (item.type=="video") return item.id;
+    // `own`: vídeos do próprio canal. Os privados não têm miniatura pública pelo id; a URL do próprio cartão serve ao dono.
+    string itemImage(const Item& item, bool own=false) {
+        if (item.type=="video") {
+            if (own) { auto key=registerImage(item.image); if (!key.empty()) return key; }
+            return item.id;
+        }
         return registerImage(item.image);
     }
     string fetch(List& list, const string& kind, const string& itemId, const string& tab) {
@@ -624,7 +636,7 @@ struct ConsoleAccount::Impl {
         auto value=[&](const char* k) { auto it=p.find(k); return it==p.end() ? string{} : it->second; };
         auto kind=value("kind"), itemId=value("id"), tab=value("tab");
         if (kind=="subs") kind="subscriptions";
-        bool privateList=kind=="subscriptions" || kind=="live" || kind=="library" || kind=="history" || kind=="later" || itemId=="WL" || itemId=="VLWL";
+        bool privateList=kind=="subscriptions" || kind=="live" || kind=="library" || kind=="history" || kind=="later" || kind=="uploads" || itemId=="WL" || itemId=="VLWL";
         if (privateList && tokens.refresh.empty()) return {{}, "signed_out"};
         if (!itemId.empty() && !id(itemId)) return {{}, "invalid_id"};
         int offset=std::atoi(value("offset").c_str());
@@ -634,13 +646,14 @@ struct ConsoleAccount::Impl {
         auto existing=lists.find(key);
         if (existing==lists.end() || (!offset && (value("fresh")=="1" || wall-existing->second.created>=300))) {
             if (lists.size()>=8) lists.erase(lists.begin());
-            List list; list.created=wall; list.videosOnly=feed; list.liveOnly=feed && kind=="live";
+            List list; list.created=wall; list.videosOnly=feed || kind=="uploads"; list.liveOnly=feed && kind=="live";
             string browseId;
             if (kind=="home") browseId=policy->s("homeBrowseId");
             else if (kind=="subscriptions" || (feed && kind=="live")) browseId=policy->s("subscriptionsId");
             else if (kind=="library") browseId=policy->s("libraryId");
             else if (kind=="history") browseId=policy->s("historyId");
             else if (kind=="later") browseId=policy->s("laterId");
+            else if (kind=="uploads") browseId=policy->s("myVideosId");  // "Seus vídeos": os envios do canal da conta, privados e não listados inclusive
             else if (kind=="channel") { if (!channel(itemId)) return {{}, "invalid_channel"}; browseId=itemId; }
             else if (kind=="playlist") {
                 if (itemId.compare(0,2,"RD")==0) {
@@ -662,7 +675,7 @@ struct ConsoleAccount::Impl {
             const auto& v=list.items[i];
             if (feed) {
                 if (v.type=="video") body+=v.id+"\t"+std::to_string(v.duration)+"\t"+clean(v.byline)+"\t"+clean(v.views)+"\t"+clean(v.title)+"\t"+std::to_string(v.pos)+"\t"+membershipWire(v.members)+"\t"+(v.shortForm ? "short" : "")+"\t"+clean(v.section)+"\t"+clean(v.date)+"\n";
-            } else if (!play || v.type=="video") body+=v.type+"\t"+v.id+"\t"+clean(v.title)+"\t"+clean(v.byline)+"\t"+std::to_string(v.duration)+"\t"+itemImage(v)+"\t"+v.channelId+"\t"+clean(v.section)+"\t"+membershipWire(v.members)+(v.shortForm ? "\tshort" : "")+"\n";
+            } else if (!play || v.type=="video") body+=v.type+"\t"+v.id+"\t"+clean(v.title)+"\t"+clean(v.byline)+"\t"+std::to_string(v.duration)+"\t"+itemImage(v,kind=="uploads")+"\t"+v.channelId+"\t"+clean(v.section)+"\t"+membershipWire(v.members)+(v.shortForm ? "\tshort" : "")+"\n";
         }
         return {body,{}};
     }
@@ -734,7 +747,7 @@ bool ConsoleAccount::supports(const string& path) {
     if (route!="/api/nav" && route!="/api/feed" && route!="/api/nav/play") return false;
     auto p=params(q==string::npos ? "" : path.substr(q+1));
     auto k=p["kind"];
-    return k=="home" || k=="subs" || k=="subscriptions" || (k=="live" && route=="/api/feed") || k=="library" || k=="history" || k=="later" || k=="playlist" || k=="channel";
+    return k=="home" || k=="subs" || k=="subscriptions" || (k=="live" && route=="/api/feed") || k=="library" || k=="history" || k=="later" || (k=="uploads" && route=="/api/nav") || k=="playlist" || k=="channel";
 }
 AccountReply ConsoleAccount::request(const string& path,int64_t wall,int64_t monotonic) {
     std::lock_guard<std::mutex> lock(impl->mutex);

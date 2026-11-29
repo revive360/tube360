@@ -20,6 +20,19 @@ subprocess.run([sys.executable, str(ROOT/'bench/search/prepare.py'), str(work)],
 replay = work/'replay'
 base = json.loads((replay/'responses.json').read_text())
 mixed = json.loads((ROOT/'tests/f52/fixtures/feeds.json').read_text())
+# "Seus vídeos" (F83, #6): grade do FEmy_videos da TV, com dados inventados; miniaturas servidas pela URL do próprio cartão
+uploads = {name: json.loads((ROOT/f'tests/f52/fixtures/uploads{name}.json').read_text()) for name in ('', '-next', '-empty')}
+
+
+def urls(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == 'url' and isinstance(value, str) and value.startswith('https://i.ytimg.com/'):
+                yield value
+            yield from urls(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from urls(value)
 results = []
 wanted = set(sys.argv[2:])
 
@@ -67,7 +80,7 @@ def artwork_runs(image, y, sd):
 
 def run(name, signed=False, hide=False, keys='....D', expected='portrait', sd=False,
         nav=False, only=False, continuation=False, toggle=False, category=0, sample=None, focus=None,
-        nav_kind='subscriptions', nav_focus=4):
+        nav_kind='subscriptions', nav_focus=4, empty_uploads=False, log_has=(), lang='en', cols=4, check_nav=False, shot_kind=None):
     if wanted and name not in wanted:
         return
     assets = work/name
@@ -75,7 +88,7 @@ def run(name, signed=False, hide=False, keys='....D', expected='portrait', sd=Fa
     for font in (ROOT/'client/assets').glob('*.ttf'):
         shutil.copyfile(font, assets/font.name)
     settings = assets/'settings.txt'
-    settings.write_text(f'lang=en\nsound=tv\ncols=4\nshorts={"hide" if hide else "row"}\noutput_height={480 if sd else 720}\n')
+    settings.write_text(f'lang={lang}\nsound=tv\ncols={cols}\nshorts={"hide" if hide else "row"}\noutput_height={480 if sd else 720}\n')
     payload = copy.deepcopy(mixed)
     if only:
         payload = {'contents': [short(i) for i in range(101, 114)]}
@@ -89,6 +102,8 @@ def run(name, signed=False, hide=False, keys='....D', expected='portrait', sd=Fa
                                        file='public-feed.json', fields={'browseId': 'FEwhat_to_watch'}))
     for vid in set(ids(payload)) | set(ids(tail)):
         manifest['requests'].append(dict(url=f'https://i.ytimg.com/vi/{vid}/mqdefault.jpg', file='art.png'))
+    for url in set(urls(uploads[''])) | set(urls(uploads['-next'])):
+        manifest['requests'].append(dict(url=url, file='art.png'))
     (replay/'responses.json').write_text(json.dumps(manifest))
     accounts = assets/'account-fixtures'
     accounts.mkdir(exist_ok=True)
@@ -98,7 +113,9 @@ def run(name, signed=False, hide=False, keys='....D', expected='portrait', sd=Fa
         {'accountItemRenderer': {'accountName': {'simpleText': 'F52 fixture'}, 'isSelected': True}}]})]
     for bid in ('FEwhat_to_watch', 'FEsubscriptions', 'FEhistory', 'VLWL', 'FEplaylist_aggregation'):
         rules.append(dict(url='/youtubei/v1/browse?', contains=bid, json=payload, authorization='F52_ACCESS'))
-    rules.extend([dict(url='/youtubei/v1/browse?', contains='FEchannels', json=channel, authorization='F52_ACCESS'),
+    rules.extend([dict(url='/youtubei/v1/browse?', contains='FEmy_videos', json=uploads['-empty' if empty_uploads else ''], authorization='F52_ACCESS'),
+                  dict(url='/youtubei/v1/browse?', contains='F83_NEXT', json=uploads['-next'], authorization='F52_ACCESS'),
+                  dict(url='/youtubei/v1/browse?', contains='FEchannels', json=channel, authorization='F52_ACCESS'),
                   dict(url='/youtubei/v1/browse?', contains='F52_NEXT', json=tail, authorization='F52_ACCESS')])
     (accounts/'responses.json').write_text(json.dumps(rules))
     token = assets/'yt-console-account.json'
@@ -123,10 +140,12 @@ def run(name, signed=False, hide=False, keys='....D', expected='portrait', sd=Fa
     assert f'captura conta: conectada={int(signed)}' in text, text[-3000:]
     assert 'tela 4' in text if nav else 'tela 0' in text, text[-3000:]
     assert 'player: pedido' not in text, text[-3000:]
+    for needle in log_has:
+        assert needle in text, (name, needle, text[-3000:])
+    if nav and (expected == 'portrait' or check_nav):
+        assert f'captura navegação: {shot_kind or nav_kind} sel={nav_focus}' in text, text[-3000:]
     if expected == 'portrait':
-        if nav:
-            assert f'captura navegação: {nav_kind} sel={nav_focus}' in text, text[-3000:]
-        elif keys.endswith('D'):
+        if not nav and keys.endswith('D'):
             target = 3 if sd else 5
             assert f'home: categoria {category}, foco {target}/' in text, text[-3000:]
     if toggle:
@@ -137,7 +156,9 @@ def run(name, signed=False, hide=False, keys='....D', expected='portrait', sd=Fa
     with Image.open(assets/'screen.ppm') as image:
         image = image.convert('RGB')
         runs = artwork_runs(image, sample if sample is not None else 450 if nav else 240, sd)
-        if expected == 'portrait':
+        if expected == 'any':
+            pass
+        elif expected == 'portrait':
             assert len(runs) >= 3 and all(90 <= width <= 125 for width in runs), (name, runs)
         elif expected == 'landscape':
             assert runs and all(width > 180 for width in runs), (name, runs)
@@ -168,8 +189,31 @@ run('account-later-row', signed=True, keys='....URRRR..DD', category=4)
 run('subscriptions-row', signed=True, nav=True)
 run('subscriptions-hide', signed=True, hide=True, nav=True, keys='', expected='landscape', sample=350)
 assert results[-1]['widths'] == [252.0] * 4, ('Inscrições (cols=4) mantém 4 colunas de 252 px', results[-1]['widths'])
-run('account-library-row', signed=True, nav=True, nav_kind='library', nav_focus=9, keys='....SA...DDD', sample=240)
+# F83: o 4º atalho da Biblioteca (Seus vídeos) empurra a lista um item: o mesmo cartão (Short 101) passou do índice 9 para o 10; a tela é a mesma
+run('account-library-row', signed=True, nav=True, nav_kind='library', nav_focus=10, keys='....SA...DDD', sample=240)
 run('hidden-first-page', signed=True, hide=True, keys='', expected='landscape', continuation=True)
 run('all-hidden', signed=True, hide=True, only=True, keys='....A', expected='empty')
 run('toggle-loaded-feed', signed=True, keys='....L'+'D'*6+'A'+seq(7,'RBBR'), expected='landscape', toggle=True)
+# F83 (#6) "Seus vídeos": entrada pela Biblioteca e a página. `SA` = Menu > Atualizar: a Biblioteca aberta por XT_NAV antes de a conta responder só carrega depois. Conta e dados inventados; o FEmy_videos é respondido pelo transporte fechado.
+# a Biblioteca inteira, com o foco em Assistir mais tarde (4º cartão): mostra a ordem dos atalhos antes de "Seus vídeos"
+run('library-order', signed=True, nav=True, nav_kind='library', nav_focus=3, keys='....SA........RRR', expected='any', check_nav=True)
+run('library-uploads-focus', signed=True, nav=True, nav_kind='library', nav_focus=4, keys='....SA........D', expected='any', check_nav=True)
+run('library-open-uploads', signed=True, nav=True, nav_kind='library', shot_kind='uploads', nav_focus=0, keys='....SA........DA........', expected='landscape', sample=250,
+    check_nav=True, log_has=('navegação uploads: 5 itens',))
+run('uploads-row', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='landscape', sample=250, check_nav=True,
+    log_has=('navegação uploads: 5 itens',))
+run('uploads-hide', signed=True, hide=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='landscape', sample=250, check_nav=True)
+run('uploads-empty', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True,
+    log_has=('navegação uploads: 0 itens',))
+run('uploads-empty-pt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='pt')
+run('uploads-pt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='landscape', sample=250, check_nav=True, lang='pt')
+run('uploads-ar', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='any', check_nav=True, lang='ar')
+run('uploads-empty-es', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='es')
+run('uploads-empty-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, sd=True)
+run('uploads-empty-pt-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='pt', sd=True)
+run('uploads-empty-ar-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='ar', sd=True)
+run('uploads-empty-ar', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='empty', check_nav=True, empty_uploads=True, lang='ar')
+run('uploads-crt', signed=True, nav=True, nav_kind='uploads', nav_focus=0, keys='', expected='any', check_nav=True, sd=True)
+# 480p: duas colunas, então o 5º item (Seus vídeos) fica duas linhas abaixo
+run('library-uploads-crt', signed=True, nav=True, nav_kind='library', nav_focus=4, keys='....SA........DD', expected='any', check_nav=True, sd=True)
 (work/'manifest.json').write_text(json.dumps(results, indent=2))

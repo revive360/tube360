@@ -1,0 +1,287 @@
+{
+ "continuationContents": {
+  "gridContinuation": {
+   "items": [
+    {
+     "tileRenderer": {
+      "style": "TILE_STYLE_YTLR_DEFAULT",
+      "contentType": "TILE_CONTENT_TYPE_VIDEO",
+      "contentId": "f83upl00004",
+      "header": {
+       "tileHeaderRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "url": "https://i.ytimg.com/vi/f83upl00004/hqdefault.jpg?sqp=F83FIXTURE&rs=F83FIXTURE",
+           "width": 168,
+           "height": 94
+          },
+          {
+           "url": "https://i.ytimg.com/vi/f83upl00004/hqdefault.jpg?sqp=F83FIXTURE336&rs=F83FIXTURE336",
+           "width": 336,
+           "height": 188
+          }
+         ]
+        },
+        "thumbnailOverlays": [
+         {
+          "thumbnailOverlayTimeStatusRenderer": {
+           "text": {
+            "simpleText": "3:12"
+           },
+           "style": "DEFAULT"
+          }
+         }
+        ]
+       }
+      },
+      "metadata": {
+       "tileMetadataRenderer": {
+        "title": {
+         "simpleText": "Tutorial: afinando o violão em 3 minutos"
+        },
+        "lines": [
+         {
+          "lineRenderer": {
+           "items": [
+            {
+             "lineItemRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Estúdio Quintal"
+                }
+               ]
+              }
+             }
+            }
+           ]
+          }
+         },
+         {
+          "lineRenderer": {
+           "items": [
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "9 views"
+              }
+             }
+            },
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "•"
+              }
+             }
+            },
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "1 year ago"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "onSelectCommand": {
+       "watchEndpoint": {
+        "videoId": "f83upl00004"
+       }
+      }
+     }
+    },
+    {
+     "tileRenderer": {
+      "style": "TILE_STYLE_YTLR_DEFAULT",
+      "contentType": "TILE_CONTENT_TYPE_VIDEO",
+      "contentId": "f83upl00002",
+      "header": {
+       "tileHeaderRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "url": "https://i.ytimg.com/vi/f83upl00002/hqdefault.jpg?sqp=F83FIXTURE&rs=F83FIXTURE",
+           "width": 168,
+           "height": 94
+          },
+          {
+           "url": "https://i.ytimg.com/vi/f83upl00002/hqdefault.jpg?sqp=F83FIXTURE336&rs=F83FIXTURE336",
+           "width": 336,
+           "height": 188
+          }
+         ]
+        },
+        "thumbnailOverlays": [
+         {
+          "thumbnailOverlayTimeStatusRenderer": {
+           "text": {
+            "simpleText": "8:05"
+           },
+           "style": "DEFAULT"
+          }
+         }
+        ]
+       }
+      },
+      "metadata": {
+       "tileMetadataRenderer": {
+        "title": {
+         "simpleText": "Receita de pão de queijo (duplicado, não pode aparecer)"
+        },
+        "lines": [
+         {
+          "lineRenderer": {
+           "items": [
+            {
+             "lineItemRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Estúdio Quintal"
+                }
+               ]
+              }
+             }
+            }
+           ]
+          }
+         },
+         {
+          "lineRenderer": {
+           "items": [
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "37 views"
+              }
+             }
+            },
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "•"
+              }
+             }
+            },
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "3 weeks ago"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "onSelectCommand": {
+       "watchEndpoint": {
+        "videoId": "f83upl00002"
+       }
+      }
+     }
+    },
+    {
+     "tileRenderer": {
+      "style": "TILE_STYLE_YTLR_DEFAULT",
+      "contentType": "TILE_CONTENT_TYPE_VIDEO",
+      "contentId": "f83upl00005",
+      "header": {
+       "tileHeaderRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "url": "https://i.ytimg.com/vi/f83upl00005/hqdefault.jpg?sqp=F83FIXTURE&rs=F83FIXTURE",
+           "width": 168,
+           "height": 94
+          },
+          {
+           "url": "https://i.ytimg.com/vi/f83upl00005/hqdefault.jpg?sqp=F83FIXTURE336&rs=F83FIXTURE336",
+           "width": 336,
+           "height": 188
+          }
+         ]
+        },
+        "thumbnailOverlays": [
+         {
+          "thumbnailOverlayTimeStatusRenderer": {
+           "text": {
+            "simpleText": "0:21"
+           },
+           "style": "SHORTS"
+          }
+         }
+        ]
+       }
+      },
+      "metadata": {
+       "tileMetadataRenderer": {
+        "title": {
+         "simpleText": "Short: o gato e o violão"
+        },
+        "lines": [
+         {
+          "lineRenderer": {
+           "items": [
+            {
+             "lineItemRenderer": {
+              "text": {
+               "runs": [
+                {
+                 "text": "Estúdio Quintal"
+                }
+               ]
+              }
+             }
+            }
+           ]
+          }
+         },
+         {
+          "lineRenderer": {
+           "items": [
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "112 views"
+              }
+             }
+            },
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "•"
+              }
+             }
+            },
+            {
+             "lineItemRenderer": {
+              "text": {
+               "simpleText": "1 year ago"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "onSelectCommand": {
+       "watchEndpoint": {
+        "videoId": "f83upl00005"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

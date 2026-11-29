@@ -52,6 +52,7 @@
     "libraryId": "FEplaylist_aggregation",
     "historyId": "FEhistory",
     "laterId": "VLWL",
+    "myVideosId": "FEmy_videos",
     "channelsId": "FEchannels",
     "subscribeParams": "EgIIAhgA",
     "unsubscribeParams": "CgIIAhgA",

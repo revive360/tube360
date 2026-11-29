@@ -29,9 +29,9 @@ with tempfile.TemporaryDirectory(prefix='tube360-update-') as temp:
         rule['players'][0]['agent']='RemoteFixture/7.8'
         rule['timestampMarkers']=['remoteTimestamp:']
         sign('rules'+str(version)+'.json',rule)
-    # F67: regras assinadas para versões anteriores não trazem as chaves novas (tvPlayerPath, nsig): o app 0.4 aceita e preenche.
+    # F67/F83: regras assinadas para versões anteriores não trazem as chaves novas (tvPlayerPath, myVideosId, nsig): o app aceita e preenche.
     older=json.loads(json.dumps(defaults));older['version']=7
-    del older['strings']['tvPlayerPath'];del older['limits']['nsig']
+    del older['strings']['tvPlayerPath'];del older['strings']['myVideosId'];del older['limits']['nsig']
     sign('rules-older.json',older)
     (base/'published.json').write_text((ROOT/'tests/update/fixtures/rules-published-v2.json').read_text())
     missing=json.loads(json.dumps(defaults));del missing['strings']['apiPath']

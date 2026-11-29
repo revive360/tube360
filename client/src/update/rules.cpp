@@ -32,7 +32,7 @@ bool decode(const J& j,Rules& r,const J& base) {
     if (!strings.is<O>() || !limits.is<O>()) return false;
     // Chaves introduzidas por uma versão do app podem faltar em regras assinadas para versões anteriores: o padrão embutido
     // preenche. Qualquer outra chave que falte ou sobre reprova, como antes.
-    static const std::set<string> addedStrings={"tvPlayerPath"}, addedLimits={"nsig"};
+    static const std::set<string> addedStrings={"tvPlayerPath","myVideosId"}, addedLimits={"nsig"};
     for (const auto& kv:strings.get<O>()) if (!get(base,"strings").get<O>().count(kv.first)) return false;
     for (const auto& kv:limits.get<O>()) if (!get(base,"limits").get<O>().count(kv.first)) return false;
     for (const auto& kv:get(base,"strings").get<O>()) {

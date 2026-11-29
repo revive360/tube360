@@ -6,9 +6,9 @@ static void glyph(gfx::Gfx& g, int which, bool big, float x, float y, Color c);
 
 // Arte vetorial própria: sem rede, textura adicional ou alocação no desenho.
 inline bool musicShortcutArt(gfx::Gfx& g, const std::string& id, float x, float y, float w, float h) {
-  int kind=id=="local:music_recent" ? 0 : id=="local:music_library" ? 1 : id=="local:music_playlist" ? 2 : id=="local:music_songs" ? 3 : id=="local:music_albums" ? 4 : id=="local:music_artists" ? 5 : -1;
+  int kind=id=="local:music_recent" ? 0 : id=="local:music_library" ? 1 : id=="local:music_playlist" ? 2 : id=="local:music_songs" ? 3 : id=="local:music_albums" ? 4 : id=="local:music_artists" ? 5 : id=="local:uploads" ? 6 : -1;
   if (kind<0) return false;
-  const Color bases[]={rgb(0x33212f),rgb(0x25253e),rgb(0x3d2027),rgb(0x2b2a3d),rgb(0x33262c),rgb(0x23312f)};
+  const Color bases[]={rgb(0x33212f),rgb(0x25253e),rgb(0x3d2027),rgb(0x2b2a3d),rgb(0x33262c),rgb(0x23312f),rgb(0x1f2e3b)};
   gfx::hgrad(g,x,y,w,h,bases[kind],ui::SURFACE2,8);
   float s=std::min(w,h),cx=x+w/2,cy=y+h/2;
   Color ink=ui::TEXT,accent=ui::A2;
@@ -34,9 +34,14 @@ inline bool musicShortcutArt(gfx::Gfx& g, const std::string& id, float x, float 
     gfx::rect(g,cx-s*.21f,cy-s*.21f,s*.42f,s*.42f,bases[kind],2);
     gfx::rect(g,cx-s*.15f,cy-s*.15f,s*.3f,s*.3f,accent,s*.15f);
     gfx::rect(g,cx-s*.04f,cy-s*.04f,s*.08f,s*.08f,bases[kind],s*.04f);
-  } else {  // artistas: pessoa
+  } else if(kind==5) {  // artistas: pessoa
     gfx::rect(g,cx-s*.1f,cy-s*.24f,s*.2f,s*.2f,accent,s*.1f);
     gfx::rect(g,cx-s*.2f,cy+s*.02f,s*.4f,s*.22f,ink,s*.1f);
+  } else {  // Seus vídeos (atalho da Biblioteca): tela com play, acima do rótulo que a Biblioteca escreve no pé do cartão
+    s*=.8f; cy=y+h*.33f;  // alto no cartão: o degradê do rótulo escurece o que desce
+    gfx::rect(g,cx-s*.28f,cy-s*.2f,s*.56f,s*.4f,ink,s*.06f);
+    gfx::rect(g,cx-s*.24f,cy-s*.16f,s*.48f,s*.32f,bases[kind],s*.04f);
+    gfx::triangle(g,cx-s*.07f,cy-s*.11f,cx-s*.07f,cy+s*.11f,cx+s*.12f,cy,accent);
   }
   return true;
 }
