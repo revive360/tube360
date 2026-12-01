@@ -8,13 +8,13 @@ The image exports its toolchain/library paths. `tools/ci/build.sh` isolates down
 
 ## Proving a branch without creating a tag
 
-The temporary F55 push triggers (`f55-ci` in devkit, `f55-ci-release` here) allow new workflows to run before they exist on default branches. GitHub manual dispatch requires a workflow to exist on the default branch; the proof does not merge either branch to enable it. A branch release proof uses version `0.3.3-ci.<run-id>`, builds/packages/attests, and retains an Actions artifact for three days. It creates no tag and no release. Download it promptly:
+The temporary F55 push triggers (`f55-ci` in devkit, `f55-ci-release` here) allow new workflows to run before they exist on default branches. GitHub manual dispatch requires a workflow to exist on the default branch; the proof does not merge either branch to enable it. A branch release proof uses version `0.4.1-ci.<run-id>`, builds/packages/attests, and retains an Actions artifact for three days. It creates no tag and no release. Download it promptly:
 
 ```sh
-gh run download <run-id> --repo revive360/tube360 --name tube360-0.3.3-ci.<run-id> --dir evidence
+gh run download <run-id> --repo revive360/tube360 --name tube360-0.4.1-ci.<run-id> --dir evidence
 (cd evidence && sha256sum -c SHA256SUMS)
-gh attestation verify evidence/tube360-v0.3.3-ci.<run-id>-xbox360.zip --repo revive360/tube360
-gh attestation verify evidence/tube360-v0.3.3-ci.<run-id>-xbox360.7z --repo revive360/tube360
+gh attestation verify evidence/tube360-v0.4.1-ci.<run-id>-xbox360.zip --repo revive360/tube360
+gh attestation verify evidence/tube360-v0.4.1-ci.<run-id>-xbox360.7z --repo revive360/tube360
 gh attestation verify evidence/tube360.xex --repo revive360/tube360
 ```
 

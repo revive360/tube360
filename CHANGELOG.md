@@ -2,8 +2,22 @@
 
 ## [0.4.1] — Unreleased
 
+0.4.0 was never released on its own: this entry covers everything since 0.3.3.
+
 ### Added
 
+- YouTube Music, rebuilt (#36, #37, #38, #39): Home with Listen again, quick picks, mixes and mood chips; Explore with new releases, charts and moods & genres; Library with songs, albums and artists; search with YouTube Music's own filters (Songs, Albums, Artists, Videos, Featured playlists) and the top result.
+- Music Now playing like YouTube Music (#16, #17, #18, #19, #20): previous, seek, thumbs up/down, repeat and shuffle, a Song ↔ Video toggle that stays in Music, bigger song cards, and a queue you can scroll and jump through.
+- Shorts player (#23): vertical, up/down to the next Short, with like, dislike, comments and the channel.
+- Watch screen (#24): down opens Up next, From the channel and Related.
+- Phone remote (#46): a page served on the local Wi-Fi pairs with a code shown on the TV, then searches, pauses and sets the volume. No app on the phone.
+- Members-only videos and lives play for members through the TV account (#11).
+- Home: a Live tab with the live streams of your subscriptions (#4); the signed-in Home uses YouTube's own chips and shelves (#35); views, upload date and duration on cards (#5, #8); a members-only line in YouTube's green (#14).
+- Channel header with @handle, subscribers, video count, bio and verified badge; Home, Videos, Shorts, Live and Playlists tabs; Latest / Trending / Oldest (#26, #33).
+- Search: channel results with avatar, plus date and description on video results (#34); Shorts and Channels filters.
+- Verified check next to channel names (#32).
+- Settings split into sections, navigated from the section column (#30); a sound panel with the video volume (#9).
+- History grouped by day (#29).
 - Your videos (#6): a fourth Library shortcut opens the uploads of the signed-in account. Signed rules gain an optional `myVideosId`; rules signed for older apps stay valid.
 - Text size in Settings: Normal, Large and Larger (`text_size=0|1|2`), with a 19 px floor for text on the 720 canvas; the player's resolution badge (15 px) is the only exception. An old `large_text=on` loads as Large, and SD (480) output starts at Large.
 - The power icon asks "Exit Tube360?" (A yes, B no) in English, Portuguese, Spanish and Arabic instead of closing on the first A.
@@ -12,6 +26,9 @@
 
 ### Changed
 
+- Thumbnails come from the HD source instead of 320×180 (#15).
+- 1080p sources scale down to 720p with filter taps that follow the ratio, so the picture is smoother (#45).
+- Menu (Start) pauses playback.
 - One button map on every screen: View opens options (Menu now only pauses where something plays, searches on the keyboard and checks again in the update panel); LB RB are previous/next everywhere, including Music Now playing, where LT RT switch the Up next, Lyrics and Related tabs. Footer prompts follow the map.
 - The player's icon row opens on the first button (play/pause) instead of the sleep timer. The sleep timer panel still says it turns off only the Xbox.
 - Local lists read "Watch later · On this console" and "Continue · On this console" (and the equivalents in pt, es and ar).
@@ -22,12 +39,21 @@
 
 ### Fixed
 
+- Music Home: the card size now fits two card shelves under the mood chips, so Recently played, favourites and Most played show without scrolling; the members line only takes room on a shelf that has a members item.
+- Output 848/852 pixels wide no longer crashes; 640×480 keeps 5:4, and the HDMI-to-VGA crash right after the Vulkan logo is gone (#7).
+- Channel tabs retry when YouTube refuses the first browse request with HTTP 400 (#47).
+- Subscriptions no longer show a big empty band above the channels row (#27); the Library loads faster and its thumbnails arrive sooner (#28).
+- Closing the app no longer races the library writer against a destroyed SDL condition (#42).
 - SD output: Automatic stops at 480p, so 480 consoles no longer decode a 1080p source only to shrink it; the picture stopping while the sound went on came from the quality steps that followed (#79). Shorts keep 480×854.
 - The display retries the swapchain once when the kernel moves the viewport between choosing the output and opening it.
 - Video chroma planes use 4-byte aligned offsets in the staging buffer; an 854×468 source no longer fails on the safe path.
 - Music: the queue moves on when the audio queue stalls after the end or when a track fails; album art and avatars are requested at card size.
 - The Library opened before the account answered now fills in when it does.
 - In Arabic with large text on SD, the Settings arrows no longer cover the value.
+
+### Removed
+
+- The PC server, its services and the Node bridge left the repository, and the player no longer has server paths (#48). v0.3.2 remains the last release with the companion server.
 
 ## [0.3.3] — 2026-11-26
 
