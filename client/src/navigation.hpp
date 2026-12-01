@@ -1,8 +1,15 @@
 #pragma once
 #include "music_shortcut_art.hpp"
 
-// Lado do cartão quadrado das prateleiras da Música: o da proposta (190) em 720p, menor em texto grande e em 4:3.
-inline float musicCardSize() { return ui::narrow ? 112 : ui::large ? 160 : 190; }
+// Lado do cartão quadrado das prateleiras da Música: o maior (190 em 720p, menor em texto grande e em 4:3) com que duas
+// prateleiras de cartões cabem inteiras abaixo dos chips até o pé (646). Com 190 fixo só uma cabia e o resto da tela ficava vazio.
+// As alturas repetem as do início da Música (drawMusicPage): título da prateleira, cartão, título, artista e vão.
+inline float musicCardSize(gfx::Gfx& g) {
+  const float most = ui::narrow ? 112 : ui::large ? 160 : 190, top = (ui::narrow ? 150 : 96) + (ui::large ? 46 : 38) + 30;
+  const float head = std::max(30.f, std::ceil(g.fonts[ui::F_KEY].lineH) + 8);
+  const float text = 4 + g.fonts[ui::F_SMALL].lineH + 2 + g.fonts[ui::F_TINY].lineH + 2 + 14;
+  return std::clamp(std::floor((646 - top) / 2 - head - text), 96.f, most);
+}
 
 struct NavItem {
   std::string type, id, title, channel, image, channelId, section;
@@ -178,7 +185,7 @@ struct Navigation {
             p.shelves.push_back({(int)i, (int)i, (int)i, gfx::ellipsize(g, ui::F_KEY, heading, 1056)});
           }
           p.shelves.back().end = (int)i + 1;
-          const float cardText = musicCardSize() + 18;  // largura do cartão da prateleira (drawMusicPage)
+          const float cardText = musicCardSize(g) + 18;  // largura do cartão da prateleira (drawMusicPage)
           item.titleLines = {gfx::ellipsize(g, ui::F_SMALL, item.title, cardText)};
           item.byline = gfx::ellipsize(g, ui::F_TINY, item.channel, cardText);
           continue;

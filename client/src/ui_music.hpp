@@ -631,10 +631,10 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
   if (home) {
     auto chipShelf = [&](int row) { return !p.items.empty() && p.items[(size_t)p.shelves[(size_t)row].first].pill(); };
     const bool topChips = !p.shelves.empty() && chipShelf(0) && p.items[(size_t)p.shelves[0].first].section == "chips";
-    const float card = musicCardSize(), gapX = 24, titleH = g.fonts[ui::F_SMALL].lineH + 2, bylineH = g.fonts[ui::F_TINY].lineH + 2, pillH = ui::large ? 46 : 38;
+    const float card = musicCardSize(g), gapX = 24, titleH = g.fonts[ui::F_SMALL].lineH + 2, bylineH = g.fonts[ui::F_TINY].lineH + 2, pillH = ui::large ? 46 : 38;
     // head: do título da prateleira ao conteúdo. 30 no Normal; no Maior o título (F_KEY) encostava na moldura do cartão em foco (0 px de vão).
     const float head = std::max(30.f, std::ceil(g.fonts[ui::F_KEY].lineH) + 8);
-    const float cardRow = head + card + 4 + titleH + bylineH + g.fonts[ui::F_TINY].lineH + 14, pillRow = head + pillH + 18, bottom = 646, availW = ui::W - 136 - 48;
+    const float cardRow = head + card + 4 + titleH + bylineH + 14, pillRow = head + pillH + 18, bottom = 646, availW = ui::W - 136 - 48;
     // fileira de pílulas (chips de clima, botões do Explorar): rola para manter a escolhida à vista
     auto drawPills = [&](int row, float y) {
       const auto& shelf = p.shelves[(size_t)row];
@@ -659,7 +659,9 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
     const int base = topChips ? 1 : 0, count = (int)p.shelves.size();
     const float rowPitch = std::max(60.f, 10 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH), wideH = std::max(76.f, 20 + g.fonts[ui::F_SMALL].lineH + 2 * g.fonts[ui::F_TINY].lineH);
     const float rowsRow = head + 2 * rowPitch + 14, wideRow = head + wideH + 18;
-    auto heightOf = [&](int row) { auto st = musicShelfStyle(p, row); return st == SHELF_PILLS ? pillRow : st == SHELF_ROWS ? rowsRow : st == SHELF_WIDE ? wideRow : cardRow; };
+    // A linha de membros só ocupa altura na prateleira que tem item de membros: reservá-la sempre tirava a 2ª prateleira da tela.
+    auto members = [&](int row) { const auto& s = p.shelves[(size_t)row]; for (int i = s.first; i < s.end; i++) if (p.items[(size_t)i].members != yt::Membership::None) return true; return false; };
+    auto heightOf = [&](int row) { auto st = musicShelfStyle(p, row); return st == SHELF_PILLS ? pillRow : st == SHELF_ROWS ? rowsRow : st == SHELF_WIDE ? wideRow : cardRow + (members(row) ? g.fonts[ui::F_TINY].lineH : 0); };
     int firstShelf = std::clamp(p.shelf, base, std::max(base, count - 1));
     float used = count > base ? heightOf(firstShelf) : 0;
     while (firstShelf - 1 >= base && used + heightOf(firstShelf - 1) <= bottom - top0) { --firstShelf; used += heightOf(firstShelf); }
@@ -715,7 +717,7 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
         gfx::textBox(g, ui::F_TINY, item.byline, x, y + head + card + 4 + titleH, card + gapX - 6, ui::MUTED);
         memberLine(g, item.members, d.lang, x, y + head + card + 4 + titleH + bylineH, card);
       }
-      y += cardRow;
+      y += heightOf(row);
     }
   } else navGrid(d, top, m);
   return top;
