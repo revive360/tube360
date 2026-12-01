@@ -13,7 +13,7 @@
 - Phone remote (#46): a page served on the local Wi-Fi pairs with a code shown on the TV, then searches, pauses and sets the volume. No app on the phone.
 - Members-only videos and lives play for members through the TV account (#11).
 - Home: a Live tab with the live streams of your subscriptions (#4); the signed-in Home uses YouTube's own chips and shelves (#35); views, upload date and duration on cards (#5, #8); a members-only line in YouTube's green (#14).
-- Channel header with @handle, subscribers, video count, bio and verified badge; Home, Videos, Shorts, Live and Playlists tabs; Latest / Trending / Oldest (#26, #33).
+- Channel header with `@handle`, subscribers, video count, bio and verified badge; Home, Videos, Shorts, Live and Playlists tabs; Latest / Trending / Oldest (#26, #33).
 - Search: channel results with avatar, plus date and description on video results (#34); Shorts and Channels filters.
 - Verified check next to channel names (#32).
 - Settings split into sections, navigated from the section column (#30); a sound panel with the video volume (#9).

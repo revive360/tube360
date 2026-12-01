@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/revive360/catalog/blob/main/generated/apps/tube360.md"><img src="https://raw.githubusercontent.com/revive360/catalog/main/generated/badges/tube360.svg" alt="Revive360 Official" height="28"></a><br>
-  <a href="https://github.com/revive360/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.3.3"></a>
+  <a href="https://github.com/revive360/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.4.1"></a>
   <img src="docs/img/badges/xbox360.svg" alt="Xbox 360">
   <img src="docs/img/badges/console-first.svg" alt="Console-first H.264">
   <a href="LICENSE"><img src="docs/img/badges/license-pt.svg" alt="MIT"></a>
@@ -21,7 +21,7 @@
 > [!TIP]
 > **O Tube360 é grátis e tem licença MIT.** Se ele ressuscitou o seu console, **deixa uma ⭐ no repositório**. É a única coisa que eu peço, e é assim que outras pessoas acham o projeto.
 
-O **Tube360** é um cliente nativo do YouTube para Xbox 360. Abra o `.xex` pelo Aurora, FSD ou XeXMenu e assista ao YouTube **direto no console, sem PC**. Conta, histórico, inscrições, biblioteca, Música, transmissão pelo celular e som no Google Nest também rodam no Xbox. A v0.3.2 é a última versão com servidor auxiliar.
+O **Tube360** é um cliente nativo do YouTube para Xbox 360. Abra o `.xex` pelo Aurora, FSD ou XeXMenu e assista ao YouTube **direto no console, sem PC**. Conta, histórico, inscrições, biblioteca, Música, player de Shorts, transmissão pelo celular e som no Google Nest também rodam no Xbox, e o celular pode virar controle remoto. A v0.3.2 é a última versão com servidor auxiliar.
 
 Um projeto da [Revive360](https://github.com/revive360): homebrew open source para o Xbox 360.
 
@@ -30,38 +30,32 @@ Sem TV stick, sem smart TV, sem navegador. Só o Xbox 360 que você já tem.
 ---
 
 
-> **Privacidade na 0.3.3:** relatórios automáticos de falhas vêm ligados. Depois de um travamento ou de uma abertura que falhou, na próxima abertura o launcher envia versão, modelo/placa, tela, erro e até 300 linhas de log limpas para `tube360.hypermind.space`. IPs, IDs de vídeo, nomes Cast e tokens são removidos antes do envio. Desligue em **Configurações → Relatórios de erro** ou crie `no-error-reports.txt` junto de `default.xex`. [Dados, retenção e código da limpeza](docs/PRIVACY.md).
+> **Privacidade:** relatórios automáticos de falhas vêm ligados. Depois de um travamento ou de uma abertura que falhou, na próxima abertura o launcher envia versão, modelo/placa, tela, erro e até 300 linhas de log limpas para `tube360.hypermind.space`. IPs, IDs de vídeo, nomes Cast e tokens são removidos antes do envio. Desligue em **Configurações → Relatórios de erro** ou crie `no-error-reports.txt` junto de `default.xex`. [Dados, retenção e código da limpeza](docs/PRIVACY.md).
 
-## Novidades da 0.3.3
+## Novidades da 0.4.1
 
-- **Busca sem buracos**: os resultados enchem a tela como a grade da Início, sem fileira vazia entre as fileiras ([#21](https://github.com/revive360/tube360/issues/21))
-- **Shorts na fileira deles**: cartões verticais menores na busca, na Início, em Inscrições e na biblioteca, e os vídeos comuns continuam sendo o principal. Configurações → Mostrar Shorts: Em fileira ou Esconder ([#22](https://github.com/revive360/tube360/issues/22))
-- **Nest ocupado não trava mais o vídeo**: se a caixa estiver tocando Bluetooth de outro aparelho ou não responder, o vídeo começa na TV em uns 9 segundos com um aviso, e o X tenta o Nest de novo ([#12](https://github.com/revive360/tube360/issues/12))
-- **Mensagem clara em vídeo de membros**: eles ainda não tocam no Xbox, e agora o app diz isso em vez de um erro genérico ([#11](https://github.com/revive360/tube360/issues/11))
-- **Relatórios de erro**: travamentos e aberturas que falham chegam até nós sem você precisar caçar log. Vêm ligados, desligam fácil e não mandam nada pessoal. Veja o aviso de privacidade acima ([#41](https://github.com/revive360/tube360/issues/41))
-- **Só console, de verdade**: a opção de servidor no PC e o timer de desligar o notebook saíram das Configurações. A v0.3.2 é a última com servidor no PC ([#31](https://github.com/revive360/tube360/issues/31))
-- **Compilado pelo CI da Revive360**: esta versão é compilada às claras pelo GitHub Actions da org, com atestação de build assinada que você pode conferir
+A maior atualização até agora: quase todas as telas mudaram.
 
-## Novidades da 0.3.2
+- **YouTube Music reconstruído**: Início com Ouvir de novo, seleções rápidas, mixes e chips de clima; Explorar com lançamentos, paradas e climas e gêneros; Biblioteca com músicas, álbuns e artistas; busca com os filtros do próprio YouTube Music e o resultado principal ([#36](https://github.com/revive360/tube360/issues/36), [#37](https://github.com/revive360/tube360/issues/37), [#38](https://github.com/revive360/tube360/issues/38), [#39](https://github.com/revive360/tube360/issues/39))
+- **Tocando agora como no YouTube Music**: anterior, barra de tempo, curtir e não curtir, repetir e aleatório, um botão Música ↔ Vídeo que fica dentro do Music e uma fila que você rola e pula ([#16](https://github.com/revive360/tube360/issues/16), [#17](https://github.com/revive360/tube360/issues/17), [#18](https://github.com/revive360/tube360/issues/18), [#19](https://github.com/revive360/tube360/issues/19), [#20](https://github.com/revive360/tube360/issues/20))
+- **Player de Shorts**: vertical, cima e baixo passam para o próximo Short, com curtir, não curtir, comentários e o canal ([#23](https://github.com/revive360/tube360/issues/23))
+- **Fileiras na tela do vídeo**: aperte para baixo e veja Próximos, Do canal e Relacionados ([#24](https://github.com/revive360/tube360/issues/24))
+- **Canais**: cabeçalho com `@handle`, inscritos, número de vídeos, descrição e selo de verificado; abas Início, Vídeos, Shorts, Ao vivo e Playlists; Mais recentes, Em alta ou Mais antigos ([#26](https://github.com/revive360/tube360/issues/26), [#33](https://github.com/revive360/tube360/issues/33))
+- **Início**: uma aba Ao vivo com as lives das suas inscrições ([#4](https://github.com/revive360/tube360/issues/4)), os chips e as fileiras do próprio YouTube quando você está logado ([#35](https://github.com/revive360/tube360/issues/35)), visualizações, data e duração nos cartões ([#5](https://github.com/revive360/tube360/issues/5), [#8](https://github.com/revive360/tube360/issues/8)) e uma linha de exclusivo para membros no verde do YouTube ([#14](https://github.com/revive360/tube360/issues/14))
+- **Busca**: canais nos resultados, com avatar, e data e descrição nos vídeos, além dos filtros Shorts e Canais ([#34](https://github.com/revive360/tube360/issues/34))
+- **Celular como controle**: abra uma página no mesmo Wi-Fi, digite o código que aparece na TV e pesquise, pause e ajuste o volume. Sem app no celular ([#46](https://github.com/revive360/tube360/issues/46))
+- **Tamanho do texto**: Normal, Grande e Maior nas Configurações, com um piso maior para o texto na tela de 720
+- **Seus vídeos**: um quarto atalho da Biblioteca abre os envios da conta conectada ([#6](https://github.com/revive360/tube360/issues/6))
+- **Configurações em seções**, com o volume do vídeo num painel de som ([#30](https://github.com/revive360/tube360/issues/30), [#9](https://github.com/revive360/tube360/issues/9))
+- **Confirmação ao sair**: o ícone de desligar pergunta "Sair do Tube360?" antes de fechar
 
-- **1080p30 de verdade**, decodificado pelo próprio 360. Deixe o painel do Xbox em 1080p no HDMI para a imagem nítida. [Resultados e limites no console](docs/CONSOLE-032-FINAL.md)
-- **SponsorBlock**: Desligado, Botão "Pular" (padrão) ou pulo automático. Y pula o trecho marcado ou volta depois do pulo automático. [Funcionamento](bench/sponsorblock/README.md)
-- **O seu YouTube Music**: tocadas recentemente, playlists e músicas curtidas. [Detalhes](docs/MUSIC-ACCOUNT.md)
-- **Sugestões e filtros na busca** com LB: tipo, duração, data de envio e ordem por relevância ou visualizações. [Controles](docs/SEARCH.md)
-- **Assistir mais tarde e continuar de onde parou sem conta**, salvo no console. Nada é enviado. [Armazenamento e limpeza](docs/LOCAL-LIBRARY.md)
-- **Escolha a qualidade você mesmo** com Y durante o vídeo: 480p, 360p, 240p ou 144p, além dos perfis adaptativos
-- **Segure LT/RT** para voltar ou avançar, com prévia de onde vai parar
-- **Árabe**: interface, teclado da busca (RB troca para latim) e títulos em árabe em qualquer idioma. [Suporte ao árabe](docs/ARABIC.md)
-- **Vídeos longos mantêm a qualidade**: arquivos acima de 2 GiB, como vídeos de 3 horas, falhavam ao abrir ou caíam para uma versão mais leve. [Causa e correção](bench/opening/README.md)
-- **O app se atualiza sozinho**: Configurações → Atualizações do app, aperte A. As atualizações são assinadas e voltam sozinhas se algo der errado
-
-**Corrigido a partir dos relatos de vocês:** busca com a conta conectada; qualidade que caía e não voltava; o app fechando ao abrir sem dizer nada (agora mostra o motivo na tela e salva o `startup.log`); erros mais claros quando o relógio do console está errado ou a rede bloqueia a conexão; a mensagem antiga de "servidor" no modo só console.
+**Corrigido a partir dos relatos de vocês:** o travamento em SD/480p que liderava os relatórios automáticos ([#79](https://github.com/revive360/tube360/issues/79)); vídeos e lives exclusivos para membros agora tocam para membros ([#11](https://github.com/revive360/tube360/issues/11)); miniaturas em HD ([#15](https://github.com/revive360/tube360/issues/15)); descida mais suave de 1080p para 720p ([#45](https://github.com/revive360/tube360/issues/45)); erros que dizem o motivo, e o A tenta de novo; Biblioteca mais rápida ([#28](https://github.com/revive360/tube360/issues/28)); um único mapa de botões em todas as telas; o travamento do adaptador HDMI→VGA ([#7](https://github.com/revive360/tube360/issues/7)).
 
 ### Atualizando
 
-Da 0.3.2: Configurações → Atualizações do app, aperte A.
+Da 0.3.2 ou 0.3.3: Configurações → Atualizações do app, aperte A e abra o app de novo. A atualização troca o app; o ZIP/7z completo traz também o novo lançador.
 
-Da 0.3.0 ou 0.3.1: copie a pasta `Tube360` nova inteira por cima da antiga **uma última vez**. A conta e as configurações continuam. Agora o `default.xex` é o lançador e o `tube360.xex` é o app: mantenha os dois lado a lado com as oito fontes, e nunca renomeie um por cima do outro. Daí em diante, as atualizações vêm de Configurações → Atualizações do app.
+Da 0.3.0 ou 0.3.1: copie a pasta `Tube360` nova inteira por cima da antiga **uma vez**. A conta e as configurações continuam. Daí em diante, as atualizações vêm de Configurações → Atualizações do app.
 
 O resto está no [CHANGELOG](CHANGELOG.md).
 
@@ -76,7 +70,7 @@ Tudo foi testado no Xbox 360 E do autor (placa Corona) com BadUpdate. Eu não te
 | Fat (Xenon, Zephyr, Falcon, Jasper) | Jasper confirmado por um usuário (BadUpdate, TV de tubo em 480i). Xenon, Zephyr e Falcon ainda sem confirmação. Usa o modo de vídeo mais seguro |
 | RGH, JTAG, ABadAvatar | RGH confirmado por um usuário num Slim Trinity, ABadAvatar por um usuário num Corona. JTAG ainda não confirmado |
 | TV de tubo em 480i | Confirmado por um usuário num Fat Jasper. Escolha Preencher (cortar) nas Configurações para tirar a moldura preta dos vídeos 4:3 |
-| Adaptador HDMI→VGA em 720p | Trava conhecida logo depois do logo do Vulkan, em correção ([#7](https://github.com/revive360/tube360/issues/7)). Com o painel na resolução do próprio monitor ele abre, em 640x480 |
+| Adaptador HDMI→VGA em 720p | Travamento logo depois do logo do Vulkan corrigido na 0.4.1 ([#7](https://github.com/revive360/tube360/issues/7)), esperando um usuário confirmar em hardware real. Com o painel na resolução do próprio monitor ele abre, em 640x480 |
 
 `video-driver.txt` aceita `auto`, `safe` ou `native` se você quiser forçar um modo. [Detecção de placa e simulação](docs/BOARD-SIMULATION.md)
 
@@ -103,11 +97,13 @@ Tudo foi testado no Xbox 360 E do autor (placa Corona) com BadUpdate. Eu não te
 | 🕒 **Assistir mais tarde sem conta** | Salve vídeos e continue de onde parou, guardado no console. |
 | 💬 **Comentários e não gostei** | Leia e role comentários sem sair do vídeo. Contagem de não gostei estimada pelo Return YouTube Dislike, identificada como estimativa. |
 | ⏩ **0,25×–2× e repetir** | Oito velocidades com preservação do tom da voz; Repetir vídeo no player. Velocidade diferente de 1× usa som na TV; o timer tem prioridade sobre a repetição. |
-| 📺 **TV de tubo e texto grande** | Saída 480 em 4:3, área segura e texto ampliado. Ajustar com faixas ou preencher com recorte; texto grande também em HD. 480i/480p segue o painel do Xbox. |
+| 📺 **TV de tubo e tamanho do texto** | Saída 480 em 4:3, área segura e Tamanho do texto (Normal, Grande, Maior). Ajustar com faixas ou preencher com recorte; o tamanho do texto também vale em HD. 480i/480p segue o painel do Xbox. |
 | 🔐 **Atualização automática assinada** | Regras verificadas por Ed25519 ao abrir e periodicamente na Home, com reserva automática. Quando o YouTube muda algo, um arquivo de regras assinado conserta todos os consoles sem versão nova. |
 | 🌙 **Timer de dormir** | De 15 minutos a 2 horas, ou fim do vídeo, com aviso 60 s antes (A soma 15 min, B cancela) e o volume baixando. Depois o console se desliga sozinho. |
-| 🏷️ **Selo de membros** | Identifica vídeos exclusivos do canal na navegação. Usa a sua conta para tentar reproduzir quando ela tem acesso; o selo não libera conteúdo pago. |
-| 🎵 **Música** | Alternativa pelo cliente de TV quando o Music web recusa a conta; recentes, playlists, curtidas, mixes, busca, rádio, filas só com áudio e letras opcionais. Navegação pública continua disponível. [Detalhes e limites](docs/MUSIC-ACCOUNT.md). |
+| 🏷️ **Selo de membros** | Identifica vídeos exclusivos do canal na navegação. Vídeos e lives exclusivos tocam para membros pela conta da TV; o selo não libera conteúdo pago. |
+| 🎵 **Música** | O YouTube Music reconstruído: Início com climas e mixes, Explorar, Biblioteca, Tocando agora com barra de tempo, curtir, repetir e aleatório, Música ↔ Vídeo e busca com filtros. Alternativa pelo cliente de TV quando o Music web recusa a conta; navegação pública continua disponível. [Detalhes e limites](docs/MUSIC-ACCOUNT.md). |
+| 🎬 **Player de Shorts** | Player vertical com cima e baixo para o próximo Short, curtir, não curtir, comentários e o canal. |
+| 📱 **Celular como controle** | Uma página no seu Wi-Fi local: pareie com o código que aparece na TV e pesquise, pause e ajuste o volume. Sem app no celular. |
 | 🧭 **Canais e biblioteca** | Vídeos, lives e playlists do canal, inscrição, avatares redondos e capas da biblioteca. |
 | 📡 **Rede fraca** | Retoma conexões interrompidas e troca para uma qualidade mais leve quando necessário. |
 | ⚡ **YouTube direto no Xbox** | HTTPS com o YouTube, vídeo H.264 original e áudio AAC decodificados localmente com FFmpeg. Sem conversão no PC no uso normal. |
@@ -116,33 +112,27 @@ Tudo foi testado no Xbox 360 E do autor (placa Corona) com BadUpdate. Eu não te
 
 ## Telas
 
-| Início | Resultados da busca |
+| Início | Tela do vídeo: Próximos, Do canal, Relacionados |
 |---|---|
-| ![Grade inicial](docs/img/home.jpg) | ![Resultados](docs/img/search-results.jpg) |
-| **Player** | **Teclado na tela** |
-| ![Player](docs/img/player.jpg) | ![Teclado](docs/img/search.jpg) |
-| **Configurações** | **Entrar no YouTube pela TV** |
-| ![Configurações](docs/img/settings.jpg) | ![Login com código de TV](docs/img/signin.jpg) |
-| **Timer de dormir** | **Transmitir do celular** |
-| ![Aviso do timer](docs/img/sleep-timer.jpg) | ![Pareamento](docs/img/cast.jpg) |
-| **Gostei ou não gostei do vídeo** | **Próximo vídeo automático** |
-| ![Avaliar este vídeo](docs/img/rate.jpg) | ![Contagem para o próximo vídeo](docs/img/up-next.jpg) |
+| ![Início](docs/img/home.jpg) | ![Tela do vídeo: Próximos, Do canal, Relacionados](docs/img/watch-next.jpg) |
+| **Player** | **Player de Shorts** |
+| ![Player](docs/img/player.jpg) | ![Player de Shorts](docs/img/shorts.jpg) |
+| **Página de canal (NASA)** | **Resultados da busca com um canal** |
+| ![Página de canal (NASA)](docs/img/channel.jpg) | ![Resultados da busca com um canal](docs/img/search-results.jpg) |
+| **Início do Music** | **Explorar no Music** |
+| ![Início do Music](docs/img/music-home.jpg) | ![Explorar no Music](docs/img/music-explore.jpg) |
+| **Tocando agora no Music** | **Busca no Music com o resultado principal** |
+| ![Tocando agora no Music](docs/img/music-now.jpg) | ![Busca no Music com o resultado principal](docs/img/music-search.jpg) |
+| **Biblioteca com Seus vídeos** | **Tamanho do texto: Maior** |
+| ![Biblioteca com Seus vídeos](docs/img/library.jpg) | ![Tamanho do texto: Maior](docs/img/text-size.jpg) |
+| **Configurações em seções** | **"Sair do Tube360?"** |
+| ![Configurações em seções](docs/img/settings.jpg) | !["Sair do Tube360?"](docs/img/exit.jpg) |
 
-| **TV Palmeiras** | **Selo de membros** |
-|---|---|
-| ![Canal da TV Palmeiras](docs/img/channel.jpg) | ![Selo de vídeo para membros](docs/img/members-badge.jpg) |
-| **Som no Google Nest** | **Vídeo exclusivo** |
-| ![Saída de som](docs/img/nest.jpg) | ![Aviso de vídeo exclusivo](docs/img/members-only.jpg) |
+| **Celular como controle: a página no celular ao lado da TV** |
+|---|
+| ![Celular como controle: a página no celular ao lado da TV](docs/img/phone-remote.jpg) |
 
-| **Comentários pelo controle** | **Velocidade de 0,25× a 2×** |
-|---|---|
-| ![Comentários fictícios Demo](docs/img/comments.jpg) | ![Menu de velocidade](docs/img/speed.jpg) |
-| **Interface em espanhol** | **TV 4:3 com ajustar** |
-| ![Configurações em espanhol](docs/img/spanish.jpg) | ![Player em 640×480 com faixas](docs/img/crt.jpg) |
-| **Contagem estimada de não gostei** | **Texto grande em HD** |
-| ![Contagem demonstrativa RYD](docs/img/dislikes.jpg) | ![Texto grande](docs/img/large-text.jpg) |
-
-<sub>Capturas do app de PC atual em modo console, com o mesmo código e renderizador do Xbox. Conteúdo público do Palmeiras; onde necessário, conta fictícia Demo e códigos ilustrativos. O selo e a recusa de membros usam respostas sintéticas e são identificados como Demo; o print do Nest mostra configuração, sem conectar a uma caixa real. Comentários e contagens demonstrativas são fictícios e identificados no [registro das capturas](docs/SCREENSHOTS.md). Nenhuma conta pessoal foi usada. As capturas não medem o desempenho do Xbox.</sub>
+<sub>Capturas do app de PC da 0.4.1 em modo console, com o mesmo código do app, renderizadas no PC (mostram o layout, não a taxa de quadros do Xbox). Uma conta fictícia Demo roda sobre gravações; os canais, vídeos e páginas do Music são dados públicos reais do YouTube, buscados uma vez e guardados em cache. A imagem do celular como controle põe um print real do navegador de um celular ao lado da captura da TV. Nenhuma conta pessoal, token ou celular de alguém foi usado, como descrito no [registro das capturas](docs/SCREENSHOTS.md). As capturas não medem o desempenho do Xbox.</sub>
 
 ---
 
@@ -182,7 +172,7 @@ O **1080p30 nativo** passa a usar os kernels VMX medidos no Xenon, seis workers 
 
 ### 1. Copie a pasta do app
 
-Baixe o ZIP ou .7z em [Releases](https://github.com/revive360/tube360/releases), extraia e copie a pasta `Tube360` inteira para `Hdd1:\Games\Tube360\` ou `Usb0:\Apps\Tube360\`. Mantenha `default.xex` (lançador), `tube360.xex` (app), as quatro fontes `inter-*.ttf` e as quatro `noto-sans-arabic-*.ttf` e as licenças juntos. Os arquivos `.example.txt` ficam inativos até serem renomeados.
+Baixe o ZIP ou .7z em [Releases](https://github.com/revive360/tube360/releases), extraia e copie a pasta `Tube360` inteira para `Hdd1:\Games\Tube360\` ou `Usb0:\Apps\Tube360\`. Mantenha `default.xex` (lançador), `tube360.xex` (app), as quatro fontes `noto-sans-arabic-*.ttf` e as licenças juntos. As fontes `inter-*.ttf` são opcionais: o app leva uma cópia e usa primeiro as que estiverem ao lado. Os arquivos `.example.txt` ficam inativos até serem renomeados.
 
 ### 2. Abra pelo Aurora, FSD ou XeXMenu
 
@@ -225,7 +215,7 @@ Abra **Celular** no Tube360. No app oficial do YouTube, use **Configurações �
 
 **Configurações → Atualizações do app** mostra versão instalada, candidata e tamanho. **A Atualizar** baixa e confere Ed25519/SHA-256; **B** volta ou cancela. A Home também avisa quando há uma versão nova com um aviso que aponta para **Configurações → Sistema** (sem botão próprio); **Menu** verifica de novo dentro do painel. Reabra **default.xex** para instalar; se o início não for confirmado, a próxima abertura restaura o anterior.
 
-**Vindo da v0.3.0/v0.3.1:** feche o app, guarde a pasta antiga como reserva e copie a pasta nova completa uma última vez. Mantenha os dois XEX e as oito fontes juntos; preserve configurações/conta se desejar, mas não traga journals/candidatos de atualização antigos. Depois disso, as atualizações do app chegam pela própria interface. Reserve espaço para o app instalado, o candidato e a reserva. [Detalhes e recuperação](docs/UPDATES.md).
+**Vindo da v0.3.0/v0.3.1:** feche o app, guarde a pasta antiga como reserva e copie a pasta nova completa uma última vez. Mantenha `default.xex`, `tube360.xex` e as quatro fontes `noto-sans-arabic-*.ttf` juntos (as `inter-*.ttf` são opcionais); preserve configurações/conta se desejar, mas não traga journals/candidatos de atualização antigos. Depois disso, as atualizações do app chegam pela própria interface. Reserve espaço para o app instalado, o candidato e a reserva. [Detalhes e recuperação](docs/UPDATES.md).
 
 O árabe está em **Configurações → Idioma** (`lang=ar`). Títulos árabes funcionam em qualquer idioma da interface. Blocos de texto seguem da direita para a esquerda; menus e direções do controle mantêm suas posições. RB alterna o teclado de busca árabe para latim. Copie a pasta completa uma vez na atualização para incluir as fontes Noto; atualizações só do executável não adicionam fontes ausentes. Fontes, licenças, memória e limites atuais: [texto árabe](docs/ARABIC.md).
 
@@ -288,11 +278,11 @@ Sem `XT_ASSETS`, o diretório padrão é `assets/` relativo ao diretório atual.
 ```bash
 export XSDK_DIR=~/src/xsdk V4X_DIR=~/src/vulkan4xenon
 export SDL3_XENON_DIR=~/src/SDL-xenon/build-xsdk XSDK_TOOLCHAIN=~/xsdk-gcc
-TUBE360_VERSION=0.3.2 TUBE360_BUILD_ID=7 TUBE360_F33_BENCH=OFF TUBE360_F40_BENCH=OFF tools/build-xbox.sh
-python3 tools/package-xbox.py --version 0.3.2
+TUBE360_VERSION=0.4.1 TUBE360_BUILD_ID=<acima do build publicado> TUBE360_F33_BENCH=OFF TUBE360_F40_BENCH=OFF tools/build-xbox.sh
+python3 tools/package-xbox.py --version 0.4.1
 ```
 
-O build gera `client/build-x360/tube360.xex`. O empacotador instala o lançador como `Tube360/default.xex` e o app como `Tube360/tube360.xex` em `.work/releases/tube360-v0.3.2-xbox360.zip`, com fontes, exemplos comentados e avisos de licença. Ele usa uma lista explícita de arquivos, nunca uma pasta já usada no console. Não publica. [Dependências de build](docs/BUILD.md) · [Empacotamento e fontes/relink correspondentes](docs/RELEASE.md)
+O build gera `client/build-x360/tube360.xex`. O empacotador instala o lançador como `Tube360/default.xex` e o app como `Tube360/tube360.xex` em `.work/releases/tube360-v0.4.1-xbox360.zip`, com fontes, exemplos comentados e avisos de licença. Ele usa uma lista explícita de arquivos, nunca uma pasta já usada no console. Não publica. [Dependências de build](docs/BUILD.md) · [Empacotamento e fontes/relink correspondentes](docs/RELEASE.md)
 
 ## Estrutura do projeto
 
@@ -317,11 +307,12 @@ tools/           builds e empacotamento
 
 ## Próximos passos
 
-Na fila (0.3.3):
+Na fila:
 
-- [ ] Lives com menos atraso
-- [ ] Descida mais suave de 1080p para 720p
-- [ ] Player de música com barra de tempo e mais controles
+- [ ] TVs 4:3 com a imagem ajustada à tela ([#43](https://github.com/revive360/tube360/issues/43))
+- [ ] Controle de mídia do Xbox 360 ([#13](https://github.com/revive360/tube360/issues/13), precisa de ajuda)
+- [ ] Lives com menos atraso e som no Nest durante a live ([#44](https://github.com/revive360/tube360/issues/44))
+- [ ] Banner do canal que carrega tarde ([#25](https://github.com/revive360/tube360/issues/25))
 - [ ] Testes físicos em consoles Fat, com os logs que vocês mandarem
 - [ ] Árabe revisado por quem fala a língua
 
@@ -329,10 +320,10 @@ Depois:
 
 - [ ] DeArrow (títulos e capas melhores)
 - [ ] O console aparecer sozinho na lista de transmissão do celular
-- [ ] Achar o alto-falante sozinho, e som no Nest durante a live
+- [ ] Achar o alto-falante sozinho
 - [ ] As suas recomendações do YouTube Music com conta Premium
 
-Entregue na 0.3.2: SponsorBlock, filtros e sugestões na busca, Assistir mais tarde e continuar sem conta, árabe, 1080p30 de verdade e atualização de dentro do app. [CHANGELOG.md](CHANGELOG.md) registra cada entrega.
+Entregue na 0.4.1: YouTube Music reconstruído, player de Shorts, fileiras na tela do vídeo, celular como controle, vídeos de membros tocando, tamanho do texto e Seus vídeos. [CHANGELOG.md](CHANGELOG.md) registra cada entrega.
 
 ## IA e verificação
 
