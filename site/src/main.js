@@ -720,7 +720,7 @@
   function selectFeature(button) {
     const data = featureData[button.dataset.feature];
     featureTabs.forEach(tab => { const active = tab === button; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1; });
-    $('#feature-image').src = `/assets/rc4/${locale}/${data.image}.webp`;
+    $('#feature-image').src = `/assets/v041/${locale}/${data.image}.webp`;
     $('#feature-image').alt = data.alt;
     $('#feature-caption').textContent = data.caption;
     $('#feature-panel').setAttribute('aria-labelledby', button.id);
