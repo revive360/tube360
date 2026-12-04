@@ -104,7 +104,7 @@ struct SearchUI {
     }
     void draw(gfx::Gfx& g,const std::string& query,const char* const* keys,i18n::Lang lang,bool music,bool railFocus,double t) {
         auto tr=[&](K key) { return i18n::get(lang,key); };
-        gfx::rect(g,0,0,ui::W,ui::H,ui::alpha(ui::BG,0.55f));
+        // (o véu de 55% sobre o fundo virou opacidade do brilho, em main.cpp: mesma cor, sem camada de tela cheia)
         gfx::textBox(g,ui::F_BIG,tr(K::Search),ui::X0,40,ui::W-200,ui::TEXT);
         if (!music) hint(g,ui::W-250,52,"LB",XG,tr(K::SearchFilters));
         float fx=ui::X0, fy=112, fw=ui::W-200;

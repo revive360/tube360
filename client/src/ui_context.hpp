@@ -209,9 +209,9 @@ struct UiContext {
   void requestVideo(const Video& v, double t = 0) { requestVideoFn(v, t); }
   void requestFeed(Shelf& shelf, int kind, bool fresh = false, int offset = 0, bool front = false) { requestFeedFn(shelf, kind, fresh, offset, front); }
   // ambiente: brilho grande e suave na cor do vídeo em foco, por cima do fundo e do destaque (assim não há emenda)
-  void glow() {
-    gfx::rect(g, -160, -220, 860, 600, ui::alpha(ambient, 0.26f), 300, 360);
-    gfx::rect(g, 820, 380, 560, 420, ui::alpha(ambient, 0.10f), 210, 300);
+  void glow(float k = 1) {
+    gfx::rect(g, -160, -220, 860, 600, ui::alpha(ambient, 0.26f * k), 300, 360);
+    gfx::rect(g, 820, 380, 560, 420, ui::alpha(ambient, 0.10f * k), 210, 300);
   }
 
   // ---- Casca (ui_shell.hpp)

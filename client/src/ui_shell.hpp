@@ -117,11 +117,9 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
   }
 
   if (sleepPanel || sleepWarning || shutdownAt) {
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.65f});
     float x = (ui::W-720)/2, y = sleepPanel && !sleepWarning && !shutdownAt ? 190 : 242, w = 720;
     float h = sleepPanel && !sleepWarning && !shutdownAt ? 252 : 226;
-    gfx::shadow(g, x, y + 12, w, h, 24, 32, 0.6f);
-    gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
+    gfx::panelBackdrop(g, ui::W, ui::H, 0.65f, x, y, w, h, 24, 12, 32, 0.6f, ui::SURFACE);
     std::string title = shutdownAt ? tr(K::SleepShuttingDown) : sleepWarning ? std::string(tr(K::SleepWarning)) +
         std::to_string((int)std::ceil(sleepLeft)) + tr(K::SleepSeconds) : tr(K::SleepTimer);
     gfx::text(g, ui::F_BIG, title, x + 36, y + 28, ui::TEXT);

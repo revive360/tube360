@@ -101,9 +101,7 @@ inline void UiContext::soundPanelInput(SoundPanel& p, uint64_t now) {
 inline void UiContext::soundPanelDraw(const SoundPanel& p, uint64_t now) {
   (void)now;
   const float w = 720, h = 330, x = (ui::W - w) / 2, y = 190;
-  gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.55f});
-  gfx::shadow(g, x, y + 10, w, h, 24, 32, 0.6f);
-  gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
+  gfx::panelBackdrop(g, ui::W, ui::H, 0.55f, x, y, w, h, 24, 10, 32, 0.6f, ui::SURFACE);
   gfx::text(g, ui::F_BIG, tr(K::Sound), x + 36, y + 28, ui::TEXT);
   for (int i = 0; i < 3; ++i) {
     float ry = y + 90 + (float)i * 58;
@@ -479,10 +477,9 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
   const bool shortScene = playing.shortForm && !(ratePanel || sleepPanel || sleepWarning || shutdownAt || nextAt);
   if (shortScene) { shortsDraw(now, t); if (playerUI.panel == PlayerUI::NONE) return; }
   else {
-    gfx::rect(g, 0, 0, ui::W, ui::H, rgb(0x000000), 0);
+    g.clearColor = rgb(0x000000);  // fundo preto do quadro inteiro pela limpeza, sem duas camadas de tela cheia
     float scale=g.scale, scaleX=g.scaleX, insetX=g.insetX, insetY=g.insetY;
     g.scaleX=g.scale=1; g.insetX=g.insetY=0;
-    gfx::rect(g,0,0,g.extent.width,g.extent.height,rgb(0x000000));
     gfx::videoQuad(g,0,0,g.extent.width,g.extent.height,1,settings.videoFill);
     g.scale=scale; g.scaleX=scaleX; g.insetX=insetX; g.insetY=insetY;
   }
@@ -673,8 +670,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
   }
   if (playerUI.panel==PlayerUI::COMMENTS_PANEL) {
     float x=commentPanel.x,y=commentPanel.y,w=commentPanel.w,h=commentPanel.h;
-    gfx::rect(g,0,0,ui::W,ui::H,{0,0,0,.35f});
-    gfx::shadow(g,x,y+10,w,h,24,32,.6f); gfx::rect(g,x,y,w,h,ui::SURFACE,24);
+    gfx::panelBackdrop(g,ui::W,ui::H,.35f,x,y,w,h,24,10,32,.6f,ui::SURFACE);
     gfx::text(g,ui::F_BIG,tr(K::Comments),x+36,y+26,ui::TEXT);
     int count=(int)extras.page.items.size();
     if (extras.loading || !extras.page.error.empty() || (!count && extras.page.continuation.empty())) {
@@ -704,8 +700,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     hint(g,hx,y+h-44,"B",XB,tr(K::Back));
   } else if (playerUI.panel==PlayerUI::SPEED_PANEL) {
     float w=ui::large ? std::min(760.f,ui::W-80) : 580, x=(ui::W-w)/2, y=155, h=370, step=(w-72)/4;
-    gfx::rect(g,0,0,ui::W,ui::H,{0,0,0,.55f}); gfx::shadow(g,x,y+10,w,h,24,32,.6f);
-    gfx::rect(g,x,y,w,h,ui::SURFACE,24); gfx::text(g,ui::F_BIG,tr(K::PlaybackSpeed),x+36,y+26,ui::TEXT);
+    gfx::panelBackdrop(g,ui::W,ui::H,.55f,x,y,w,h,24,10,32,.6f,ui::SURFACE); gfx::text(g,ui::F_BIG,tr(K::PlaybackSpeed),x+36,y+26,ui::TEXT);
     for (int i=0;i<8;++i) {
       float bx=x+36+(i%4)*step,by=y+105+(i/4)*66; bool focus=playerUI.panelSel==i;
       gfx::rect(g,bx,by,step-10,54,focus ? ui::TEXT : ui::SURFACE2,10);
@@ -719,9 +714,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
   } else if (playerUI.panel != PlayerUI::NONE) {
     bool list=playerUI.panel==PlayerUI::TRACKS || playerUI.panel==PlayerUI::QUALITY;
     float w = 720, h = playerUI.panel==PlayerUI::QUALITY?490:list?430:330, x = (ui::W - w) / 2, y = playerUI.panel==PlayerUI::QUALITY?100:list?140:190;
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.55f});
-    gfx::shadow(g, x, y + 10, w, h, 24, 32, 0.6f);
-    gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
+    gfx::panelBackdrop(g, ui::W, ui::H, 0.55f, x, y, w, h, 24, 10, 32, 0.6f, ui::SURFACE);
     bool ccPanel = playerUI.panel == PlayerUI::CAPTIONS;
     gfx::text(g, ui::F_BIG, tr(ccPanel ? K::Captions : playerUI.panel == PlayerUI::QUALITY ? K::PlayerQuality : playerUI.panel==PlayerUI::TRACKS ? K::AudioTrack : K::Sound), x + 36, y + 28, ui::TEXT);
     if (playerUI.panel==PlayerUI::QUALITY && pl.actualHeight>0) {
@@ -782,10 +775,8 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     hint(g, hx, y + 206, "B", XB, tr(K::Close));
   }
   if (nextAt) {
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.6f});
     float w = 800, h = 300, x = (ui::W - w) / 2, y = (ui::H - h) / 2;
-    gfx::shadow(g, x, y + 12, w, h, 24, 32, 0.6f);
-    gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
+    gfx::panelBackdrop(g, ui::W, ui::H, 0.6f, x, y, w, h, 24, 12, 32, 0.6f, ui::SURFACE);
     double left = nextAt > now ? (nextAt - now) / 1000.0 : 0;
     gfx::text(g, ui::F_SMALL, tr(K::UpNextIn) + std::to_string((int)std::ceil(left)) + " s", x + 32, y + 26, ui::MUTED);
     gfx::rect(g, x + 32, y + 52, w - 64, 4, {1, 1, 1, 0.12f}, 2);
