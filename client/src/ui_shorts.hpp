@@ -88,10 +88,9 @@ inline void UiContext::shortsInput(uint64_t now) {
 }
 
 inline void UiContext::shortsDraw(uint64_t now, double t) {
-  gfx::rect(g, 0, 0, ui::W, ui::H, rgb(0x000000), 0);
+  g.clearColor = rgb(0x000000);  // fundo preto pela limpeza do render pass
   float scale = g.scale, scaleX = g.scaleX, insetX = g.insetX, insetY = g.insetY;
   g.scaleX = g.scale = 1; g.insetX = g.insetY = 0;
-  gfx::rect(g, 0, 0, g.extent.width, g.extent.height, rgb(0x000000));
   gfx::videoQuad(g, 0, 0, g.extent.width, g.extent.height, 1, false);
   g.scale = scale; g.scaleX = scaleX; g.insetX = insetX; g.insetY = insetY;
 

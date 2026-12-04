@@ -72,6 +72,8 @@ struct Video {
 
 struct Gfx {
   float scale = 1, scaleX = 1, insetX = 0, insetY = 0;
+  // Cor com que o render pass limpa o quadro. Um fundo liso de tela cheia vira a limpeza, que não custa preenchimento.
+  Color clearColor{0.055f, 0.055f, 0.063f, 1};
   VkInstance inst; VkPhysicalDevice phys; VkDevice dev; VkQueue queue; uint32_t family = 0;
   VkSurfaceKHR surface; VkSwapchainKHR swap = VK_NULL_HANDLE; VkFormat format; VkExtent2D extent;
   std::vector<VkImage> images; std::vector<VkImageView> views; std::vector<VkFramebuffer> fbs;
@@ -487,6 +489,37 @@ inline void rect(Gfx& g, float x, float y, float w, float h, Color c, float radi
 inline void shadow(Gfx& g, float x, float y, float w, float h, float radius, float blur, float alpha) {
   rect(g, x, y, w, h, {0, 0, 0, alpha}, radius, blur);
 }
+// Quad de forma com um furo retangular (hx0,hy0)-(hx1,hy1): desenha até 4 faixas do mesmo quad, com UV recortado, e não
+// pinta o furo. Serve para camadas que ficariam debaixo de um painel opaco: o resultado na tela é o mesmo, sem pagar
+// o preenchimento da área escondida (a Xenos é limitada por pixel; a 1080p cada pixel de tela cheia pesa 2,25x).
+inline void quadHollow(Gfx& g, const float params[4], float x, float y, float w, float h, Color c,
+                       float hx0, float hy0, float hx1, float hy1) {
+  if (w <= 0 || h <= 0) return;
+  hx0 = std::max(hx0, x); hy0 = std::max(hy0, y); hx1 = std::min(hx1, x + w); hy1 = std::min(hy1, y + h);
+  auto part = [&](float ax, float ay, float bx, float by) {
+    if (bx - ax <= 0 || by - ay <= 0) return;
+    quad(g, SHAPE, g.white.set, params, ax, ay, bx - ax, by - ay, c, (ax - x) / w, (ay - y) / h, (bx - x) / w, (by - y) / h);
+  };
+  if (hx1 - hx0 <= 0 || hy1 - hy0 <= 0) { part(x, y, x + w, y + h); return; }
+  part(x, y, x + w, hy0); part(x, hy1, x + w, y + h); part(x, hy0, hx0, hy1); part(hx1, hy0, x + w, hy1);
+}
+// rect() com furo: mesmo quad e mesmos parâmetros de rect(), só sem a área do furo.
+inline void rectHollow(Gfx& g, float x, float y, float w, float h, Color c, float radius, float feather,
+                       float hx0, float hy0, float hx1, float hy1) {
+  float m = std::max(feather, 1.f) - 1;
+  float p[4] = {w + 2 * m, h + 2 * m, std::min(radius, std::min(w, h) * 0.5f), feather};
+  quadHollow(g, p, x - m, y - m, w + 2 * m, h + 2 * m, c, hx0, hy0, hx1, hy1);
+}
+// Fundo de um painel modal: escurece a tela (screenW x screenH), desenha a sombra e o painel. Com painel opaco, o
+// escurecido e a sombra pulam o miolo do painel (o retângulo recuado pelo raio), que o painel cobre de qualquer jeito.
+inline void panelBackdrop(Gfx& g, float screenW, float screenH, float dim, float x, float y, float w, float h, float radius,
+                          float shadowDy, float blur, float shadowA, Color panel) {
+  bool opaque = panel.a >= .999f;
+  float hx0 = opaque ? x + radius : 0, hy0 = opaque ? y + radius : 0, hx1 = opaque ? x + w - radius : 0, hy1 = opaque ? y + h - radius : 0;
+  if (dim > 0) { float p[4] = {1e6f, 1e6f, 0, 1}; quadHollow(g, p, 0, 0, screenW, screenH, {0, 0, 0, dim}, hx0, hy0, hx1, hy1); }
+  if (shadowA > 0) rectHollow(g, x, y + shadowDy, w, h, {0, 0, 0, shadowA}, radius, blur, hx0, hy0, hx1, hy1);
+  rect(g, x, y, w, h, panel, radius);
+}
 inline void image(Gfx& g, const Tex& t, float x, float y, float w, float h, float radius = 0, Color tint = {1, 1, 1, 1}, float cropX = 1) {
   float p[4] = {w, h, radius, cropX};
   quad(g, IMAGE, t.set, p, x, y, w, h, tint);
@@ -893,7 +926,7 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
   }
   if (measure) vkCmdWriteTimestamp(c,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,g.videoQueries,query+1);
   if (!g.verts.empty()) std::memcpy(g.vbuf[g.fi].map, g.verts.data(), g.verts.size() * sizeof(Vtx));
-  VkClearValue clear{}; clear.color = {{0.055f, 0.055f, 0.063f, 1}};
+  VkClearValue clear{}; clear.color = {{g.clearColor.r, g.clearColor.g, g.clearColor.b, 1}};
   VkRenderPassBeginInfo rb{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO}; rb.renderPass = g.pass; rb.framebuffer = g.fbs[g.img]; rb.renderArea = {{0, 0}, g.extent}; rb.clearValueCount = 1; rb.pClearValues = &clear;
   vkCmdBeginRenderPass(c, &rb, VK_SUBPASS_CONTENTS_INLINE);
   VkRect2D sc{{0, 0}, g.extent}; vkCmdSetScissor(c, 0, 1, &sc);

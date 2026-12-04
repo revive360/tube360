@@ -1760,7 +1760,7 @@ int run(int argc, char** argv) {
     thumbs.configure(g, thumbsWorker, ui::columns(settings.cols), screen == PLAYER && nav.musicNow,
                      screen == NAV && !nav.pages.empty() && !nav.page().banner.empty());
     gfx::begin(g);
-    gfx::rect(g, 0, 0, ui::W, ui::H, ui::BG);
+    g.clearColor = ui::BG;  // o fundo da tela é a limpeza do render pass, não um retângulo de tela cheia
     if (screen == PLAYER) {
       if (player::Frame* f = pl.take()) {
         if (f->surface) gfx::videoUse(g,videoTex,f->surface,f->pts);
@@ -1776,7 +1776,9 @@ int run(int argc, char** argv) {
     // ---------------------------------------------------------------- desenho
     double t = now / 1000.0;
     // ambiente: brilho grande e suave na cor do vídeo em foco, por cima do fundo e do destaque (assim não há emenda)
-    if (screen == SEARCH) screens.glow();
+    // Busca: o véu de 55% da cor do fundo (search_ui.hpp) só atenuava este brilho sobre o fundo liso; o brilho com 45%
+    // da opacidade dá a mesma cor sem uma camada de tela cheia.
+    if (screen == SEARCH) screens.glow(0.45f);
 
     if (screen == HOME) {
       screens.homeDraw(cur,t,sleepLeft);
