@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.1] — Unreleased
+## [0.4.1] — 2026-12-05
 
 0.4.0 was never released on its own: this entry covers everything since 0.3.3.
 
