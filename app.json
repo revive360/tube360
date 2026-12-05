@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 107,
-  "version": "0.3.3",
-  "url": "https://github.com/revive360/tube360/releases/download/v0.3.3/tube360.xex",
-  "size": 11603968,
-  "sha256": "b390a439002a0ba3f1935efe1f977373b205ca76129c1a706e04a0fa04694213",
+  "build": 108,
+  "version": "0.4.1",
+  "url": "https://github.com/revive360/tube360/releases/download/v0.4.1/tube360.xex",
+  "size": 13271040,
+  "sha256": "ef299e22bfb64a5fdaa595496a57633908d74e722033b21b95c12090390e73da",
   "notes": {
-    "en": "Search fixes, Shorts row, Nest no longer hangs, members message, error reports.",
-    "pt": "Busca corrigida, Shorts em fileira, Nest não trava mais, aviso de membros, relatórios de erro."
+    "en": "New Home, Shorts player, channel pages, YouTube Music rebuilt, phone remote, text size, SD crash fixed.",
+    "pt": "Início novo, player de Shorts, páginas de canal, YouTube Music refeito, celular como controle, tamanho do texto, travamento do SD corrigido."
   }
 }
