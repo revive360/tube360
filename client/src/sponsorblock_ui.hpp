@@ -57,7 +57,7 @@ struct UI {
         bool undo=mode==AUTO && state.canUndo(now), skip=mode==BUTTON && bool(state.active(pos,duration));
         if (!undo && !skip) return;
         prepare(g,lang);
-        float d=ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+10) : 24;
+        float d=glyphD(g);
         float h=std::max(d,g.fonts[ui::F_SMALL].lineH)+24;
         float w=48+d+8+(undo ? skippedWidth+undoWidth+28 : skipWidth), x=ui::W-40-w, y=44;
         gfx::rect(g,x,y,w,h,{0,0,0,.86f},14);

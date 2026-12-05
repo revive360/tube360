@@ -96,8 +96,8 @@ Inclua `libtube360-text.a` no kit de relink e a licença FriBidi no pacote.
 A tradução usa árabe padrão moderno; falta revisão por falante nativo. Menor certeza terminológica:
 Charts (الأكثر رواجًا), Mixes (مزيج), PlayerTimeline (شريط التقدم), VideoFitLetterbox (ملاءمة / أشرطة),
 SpeakerSync (مزامنة السماعة) e a escolha regional de “cast” (البث). As traduções técnicas devem ser revisadas
-no contexto da tela. Dados e mensagens arbitrárias devolvidas pelo servidor opcional não são traduzidos aqui;
-seu backend ainda pode escolher metadados em inglês por não reconhecer `ar`.
+no contexto da tela. Dados e mensagens arbitrárias devolvidos pelo YouTube não são traduzidos aqui;
+o YouTube ainda pode escolher metadados em inglês por não reconhecer `ar`.
 
 ## Provas e console
 
@@ -127,8 +127,7 @@ No Xbox, use uma pasta de teste gravável com o pacote completo e confira:
 6. Em uma cópia descartável, omitir uma Noto, abrir árabe e conferir aviso legível com os nomes; restaurar o
    arquivo e reabrir. A F32 pode adicionar um diagnóstico de início: integrar os nomes de todas as fontes.
 
-Log esperado: `layout: ...`, uma linha `Arabic fonts: ...` por carga de resolução, sem repetição por quadro;
-`servidor ... desligado: só console` quando não houver reserva. Não há validação em console real nesta frente.
+Log esperado: `layout: ...`, uma linha `Arabic fonts: ...` por carga de resolução, sem repetição por quadro. Não há validação em console real nesta frente.
 
 
 ## Integração 0.3.2: revisão linguística pendente

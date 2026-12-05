@@ -22,7 +22,7 @@ def release_metadata(ref, run_id):
         if not re.fullmatch('v' + VERSION, tag):
             raise ValueError('Release tag must be v<semver>')
         return {'version': tag[1:], 'tag': tag, 'draft': 'true'}
-    return {'version': '0.3.3-ci.' + run_id, 'tag': '', 'draft': 'false'}
+    return {'version': '0.4.1-ci.' + run_id, 'tag': '', 'draft': 'false'}
 
 if __name__ == '__main__':
     values = {'image': image_reference((ROOT / '.github/devkit-image.txt').read_text())}

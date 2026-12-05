@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <string>
 
 struct PlayerUI {
   enum Panel { NONE, CAPTIONS, QUALITY, SOUND, TRACKS, COMMENTS_PANEL, SPEED_PANEL } panel = NONE;
@@ -7,12 +8,14 @@ struct PlayerUI {
   bool tracks = false;
   uint64_t until = 0;
   bool options = false;
-  int selected = TIMER, panelSel = 0, sleepRow = 0;
+  int selected = TRANSPORT, panelSel = 0, sleepRow = 0;
   static constexpr uint64_t timeout = 5000;
 
   bool visible(uint64_t now) const { return options || panel != NONE || now < until; }
   void touch(uint64_t now) { until = now + timeout; }
   void reset(uint64_t now) { options = false; panel = NONE; sleepRow = 0; if (!tracks && selected==TRACK) selected=VIDEO; touch(now); }
+  // A linha de ícones sempre abre no primeiro botão da esquerda (o de pausar), em vez de no último que o usuário usou.
+  void openOptions(uint64_t now) { options = true; selected = TRANSPORT; touch(now); }
   // Retorna o salto somente quando a trilha já tinha o foco antes do toque.
   int direction(uint64_t now, int horizontal, int vertical, int optionCount = EDGE) {
     if (!visible(now)) { options = false; touch(now); return 0; }
@@ -23,7 +26,7 @@ struct PlayerUI {
       if (vertical < 0) options = false;
       return 0;
     }
-    if (vertical > 0) options = true;
+    if (vertical > 0) { options = true; selected = TRANSPORT; }
     return horizontal;
   }
   // false: a barra já estava escondida, então B pode sair do vídeo.
@@ -34,3 +37,19 @@ struct PlayerUI {
     return false;
   }
 };
+
+// "A seguir" e relacionados: fileira que abre com ↓ na linha de ícones, sem parar o vídeo. volumeUntil: mostra o volume do app.
+struct PlayerShelf {
+  bool open = false;
+  std::string drawnKey;  // última lista desenhada na fileira (log)
+  int sel = 0, tab = 0;  // tab: 0 A seguir, 1 Do canal, 2 Relacionados
+  std::string video;  // vídeo ao qual a fileira pertence; ao trocar, fecha
+  uint64_t volumeUntil = 0;
+  int volumeShown = 100;
+  bool volumeSpeaker = false;  // o indicador mostra a caixa (Nest), não o volume da TV
+  uint64_t shortOpenedAt = 0;  // Shorts: quando o atual foi aberto (fim antes de 1 s espera, para não virar laço)
+  int shortsFocus = 0;  // Shorts: 0 vídeo, 1 curtir, 2 não gostei, 3 comentários, 4 canal
+};
+
+// Painel de som (TV / caixa / volume), compartilhado entre o player e o Tocando agora da Música.
+struct SoundPanel { bool open = false; int sel = 0; };

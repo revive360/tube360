@@ -5,8 +5,14 @@ set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "")
 if(XSDK OR TUBE360_TLS_XBOX_CONFIG)
   add_subdirectory("${root}/tools/mbedtls-x360" tls)
 else()
-  set(MBEDTLS_USER_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/tls-threading.h")
+  # CACHE FORCE: o mbedtls declara a opção no cache e uma variável comum seria descartada em silêncio (build sem locks).
+  set(MBEDTLS_USER_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/tls-threading.h" CACHE FILEPATH "" FORCE)
   add_subdirectory("${MBEDTLS_SOURCE}" tls)
+  # Os workers HTTPS dividem a entropia do curl; sem os locks o handshake concorrente corrompe o SHA-512 compartilhado.
+  get_target_property(tls_defs mbedcrypto INTERFACE_COMPILE_DEFINITIONS)
+  if(NOT tls_defs MATCHES "tls-threading\\.h")
+    message(FATAL_ERROR "mbedTLS was not configured with tls-threading.h (MBEDTLS_THREADING_C): defs=${tls_defs}")
+  endif()
 endif()
 set(MBEDTLS_INCLUDE_DIR "${MBEDTLS_SOURCE}/include" CACHE PATH "")
 set(MBEDTLS_LIBRARY mbedtls CACHE STRING "")
@@ -22,6 +28,22 @@ configure_file("${root}/bench/standalone/roots.hpp.in" roots.hpp @ONLY)
 add_library(tube360-yt STATIC "${root}/client/src/yt/https.cpp" "${root}/client/src/yt/client.cpp"
   "${root}/client/src/yt/console_account.cpp" "${root}/client/src/yt/account_transport.cpp" "${root}/client/src/yt/cast.cpp"
   "${root}/client/src/yt/sponsorblock.cpp")
+# Desafio `n` dos links de membros: QuickJS-ng sem modificação, mais o redutor e o serviço (nsig_service.cpp).
+set(qjs "${root}/client/third_party/quickjs-ng")
+# OBJECT: os objetos entram no libtube360-yt.a, que o kit de relink do console já liga (sem biblioteca nova para o relink.sh).
+add_library(quickjs-ng OBJECT "${qjs}/quickjs.c" "${qjs}/libregexp.c" "${qjs}/libunicode.c" "${qjs}/dtoa.c")
+target_compile_definitions(quickjs-ng PRIVATE _GNU_SOURCE QUICKJS_NG_BUILD)
+target_include_directories(quickjs-ng PUBLIC "${qjs}")
+target_compile_options(quickjs-ng PRIVATE -O2 -w)
+set_target_properties(quickjs-ng PROPERTIES C_STANDARD 11)
+if(XSDK)
+  # Sem Atomics.wait/SharedArrayBuffer: o newlib do xsdk não traz pthread_condattr_setclock e o player não usa threads de JS.
+  target_compile_definitions(quickjs-ng PRIVATE __STDC_NO_ATOMICS__=1)
+endif()
+target_sources(tube360-yt PRIVATE "${root}/client/src/yt/nsig.cpp" "${root}/client/src/yt/nsig_service.cpp" $<TARGET_OBJECTS:quickjs-ng>)
+if(NOT XSDK)
+  target_link_libraries(tube360-yt PUBLIC m)
+endif()
 target_compile_features(tube360-yt PUBLIC cxx_std_17)
 target_include_directories(tube360-yt PUBLIC "${root}/client/src" PRIVATE "${root}/client/third_party" "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_definitions(tube360-yt PRIVATE PICOJSON_USE_LOCALE=0)

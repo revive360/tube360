@@ -30,20 +30,17 @@ inline const char* arabic(Key key) {
     case Key::UpdateAvailable: return "تحديث · ";
     case Key::Updates: return "تحديثات التطبيق";
     case Key::UpdateInstalled: return "المثبت · ";
-    case Key::UpdateCurrent: return "لا يوجد تحديث موقّع أحدث. اضغط X للفحص.";
+    case Key::UpdateCurrent: return "لا يوجد تحديث موقّع أحدث. اضغط Menu للفحص.";
     case Key::UpdateChecking: return "جارٍ فحص التحديثات الموقّعة…";
-    case Key::UpdateCheckFailed: return "تعذّر فحص التحديثات. اضغط X للمحاولة.";
+    case Key::UpdateCheckFailed: return "تعذّر فحص التحديثات. اضغط Menu للمحاولة.";
     case Key::UpdateDownload: return "تحديث";
     case Key::UpdateDownloading: return "جارٍ التنزيل والتحقق…";
     case Key::UpdateNextStart: return "سيُثبّت التحديث عند فتح Tube360 مجددًا.";
     case Key::UpdateReady: return "التحديث جاهز · أعد فتح Tube360";
     case Key::UpdateFailed: return "تعذّر التحقق أو الحفظ. حاول مجددًا.";
     case Key::UpdateSetup: return "ثبّت حزمة التطبيق كاملة لتفعيل التحديثات.";
-    case Key::ServerOriginal: return "الخادم · أصلي";
-    case Key::ServerConverted: return "الخادم · محوّل";
     case Key::ConsoleVideoError: return "تعذّر فتح بث YouTube على هذا الجهاز.";
     case Key::Console: return "الجهاز";
-    case Key::ServerMode: return "الخادم";
     case Key::Automatic: return "تلقائي";
     case Key::Video720Fast: return "720p · 60 fps";
     case Key::Video1080Detail: return "1080p · 30 fps";
@@ -91,12 +88,10 @@ inline const char* arabic(Key key) {
     case Key::Refresh: return "تحديث";
     case Key::Refreshing: return "جارٍ البحث عن فيديوهات جديدة…";
     case Key::LoadingVideos: return "جارٍ تحميل الفيديوهات…";
-    case Key::ServerUnavailable: return "تعذّر الاتصال بالخادم";
-    case Key::NoResponse: return "لا استجابة من الخادم";
+    case Key::NoResponse: return "لا استجابة من YouTube";
     case Key::BadResponse: return "تعذّر تحميل القائمة";
-    case Key::RetryServer: return "شغّل الخادم واضغط X للمحاولة.";
     case Key::Empty: return "لا توجد نتائج.";
-    case Key::PageError: return "تعذّر تحميل المزيد. اضغط X للتحديث.";
+    case Key::PageError: return "تعذّر تحميل المزيد. اضغط {btn} للتحديث.";
     case Key::Live: return "مباشر";
     case Key::PhonePrefix: return "الهاتف: ";
     case Key::AccountPrefix: return "الحساب: ";
@@ -124,11 +119,9 @@ inline const char* arabic(Key key) {
     case Key::TenSeconds: return "10 ثوانٍ";
     case Key::OneMinute: return "دقيقة";
     case Key::SpeakerFallback: return "لم تستجب السماعة: الصوت على التلفاز (X للمحاولة)";
-    case Key::RequestingVideo: return "جارٍ طلب الفيديو من الخادم…";
     case Key::Loading: return "جارٍ التحميل…";
     case Key::VideoFailed: return "تعذّر تشغيل الفيديو";
-    case Key::VideoOpenError: return "تعذّر على الخادم فتح الفيديو";
-    case Key::VideoClosed: return "أغلق الخادم اتصال الفيديو";
+    case Key::VideoOpenError: return "تعذّر فتح هذا الفيديو.";
     case Key::Rate: return "تقييم";
     case Key::Comments: return "التعليقات";
     case Key::CommentsEmpty: return "التعليقات غير متاحة لهذا الفيديو.";
@@ -171,7 +164,6 @@ inline const char* arabic(Key key) {
     case Key::CastLoading: return "جارٍ جلب رمز التلفاز…";
     case Key::CastRemember: return "يتغير الرمز كل 5 دقائق. اربط الهاتف مرة ليتذكر التلفاز.";
     case Key::NoPhone: return "لا يوجد هاتف متصل بعد.";
-    case Key::ServerOffline: return "الخادم غير متصل حاليًا.";
     case Key::SearchSpeakers: return "البحث عن سماعات";
     case Key::SpeakerSearchHelp: return "اختر سماعة على شبكتك المحلية.";
     case Key::SpeakerSearching: return "جارٍ البحث في الشبكة…";
@@ -190,7 +182,6 @@ inline const char* arabic(Key key) {
     case Key::Sound: return "الصوت";
     case Key::SpeakerSync: return "مزامنة السماعة";
     case Key::SleepTimer: return "مؤقت الإيقاف";
-    case Key::SleepTogether: return "إيقاف أيضًا";
     case Key::SleepOff: return "معطّل";
     case Key::SleepEnd: return "عند نهاية الفيديو";
     case Key::SleepXbox: return "Xbox فقط";
@@ -242,7 +233,7 @@ inline const char* arabic(Key key) {
     case Key::Pending: return "بانتظار الدخول";
     case Key::SavedAutomatically: return "تُحفظ التغييرات تلقائيًا.";
     case Key::SaveFailed: return "تعذّر حفظ الإعدادات على هذا الجهاز";
-    case Key::NoSpeaker: return "لا توجد سماعة مُعدّة على الخادم";
+    case Key::NoSpeaker: return "لا توجد سماعة مُعدّة";
     case Key::SpeakerChecking: return "جارٍ البحث عن سماعة…";
     case Key::SyncHelp: return "الضبط بخطوات 40 مللي ثانية. القيم الموجبة تقدّم الصورة.";
     case Key::ChooseRow: return "اختيار";
@@ -274,6 +265,8 @@ inline const char* arabic(Key key) {
     case Key::QuickPicks: return "اختيارات سريعة";
     case Key::Charts: return "الأكثر رواجًا";
     case Key::Mixes: return "مزيج";
+    case Key::YourVideos: return "مقاطع الفيديو الخاصة بك";
+    case Key::NoUploads: return "لا توجد مقاطع محمّلة بعد. تظهر هنا مقاطع الفيديو التي تحمّلها إلى قناتك، بما فيها الخاصة وغير المدرجة.";
     case Key::Songs: return "الأغاني";
     case Key::Albums: return "الألبومات";
     case Key::Artists: return "الفنانون";
@@ -285,7 +278,6 @@ inline const char* arabic(Key key) {
     case Key::NextTrack: return "المقطع التالي";
     case Key::Lyrics: return "الكلمات";
     case Key::NoLyrics: return "الكلمات غير متاحة لهذا المقطع.";
-    case Key::ShowVideo: return "عرض الفيديو";
     case Key::CardMenu: return "خيارات الفيديو";
     case Key::AddedLater: return "حُفظ للمشاهدة لاحقًا";
     case Key::AccountRequired: return "سجّل الدخول من الإعدادات للحفظ والاشتراك.";
@@ -360,8 +352,8 @@ inline const char* arabic(Key key) {
     case Key::MusicLiked: return "الموسيقى المعجب بها";
     case Key::MusicAccountUnavailable: return "موسيقى الحساب غير متاحة. حاول لاحقًا.";
     case Key::OnConsole: return "على هذا الجهاز";
-    case Key::LocalLater: return "المشاهدة لاحقًا · الجهاز";
-    case Key::LocalHistory: return "متابعة · الجهاز";
+    case Key::LocalLater: return "المشاهدة لاحقًا · على هذا الجهاز";
+    case Key::LocalHistory: return "متابعة · على هذا الجهاز";
     case Key::LocalOnly: return "محفوظ هنا. لا يُرسل إلى حسابك.";
     case Key::RemoveLocalLater: return "إزالة من القائمة المحلية";
     case Key::ClearLocalHistory: return "مسح السجل المحلي";
@@ -387,6 +379,105 @@ inline const char* arabic(Key key) {
     case Key::SettingErrorReports: return "تقارير الأخطاء";
     case Key::SettingOn: return "تشغيل";
     case Key::SettingOff: return "إيقاف";
+    case Key::MembersOnly: return "للأعضاء فقط";
+
+    case Key::ChannelHome: return "الرئيسية";
+    case Key::SortRecent: return "الأحدث";
+    case Key::SortPopular: return "رائج";
+    case Key::SortOldest: return "الأقدم";
+    case Key::SearchTypeChannels: return "القنوات";
+
+    case Key::PlayerShelfNext: return "التالي";
+    case Key::PlayerShelfChannel: return "من القناة";
+    case Key::PlayerShelfRelated: return "مقترحات";
+    case Key::PlayerShelfBack: return "العودة إلى الفيديو";
+    case Key::PlayerNoNext: return "لا يوجد فيديو تالٍ";
+    case Key::PlayerNoPrev: return "لا يوجد فيديو سابق";
+    case Key::PlayerLaterAdded: return "تم الحفظ في المشاهدة لاحقاً";
+    case Key::PlayerLaterRemoved: return "تمت الإزالة من المشاهدة لاحقاً";
+    case Key::ShortsStep: return "السابق / التالي";
+
+    case Key::CtlPlayPause: return "تشغيل / إيقاف مؤقت";
+    case Key::CtlAddQueue: return "أضف إلى القائمة";
+    case Key::CtlSongVideo: return "أغنية / فيديو";
+    case Key::CtlSwitchTab: return "تبديل التبويب";
+    case Key::CtlPrevNext: return "السابق / التالي";
+    case Key::CtlPage: return "قفز صفحة";
+    case Key::CtlSeek: return "تقديم (اضغط مطولاً)";
+    case Key::CtlSection: return "القسم";
+    case Key::SecAccount: return "الحساب";
+    case Key::SecVideo: return "الفيديو";
+    case Key::SecSound: return "الصوت";
+    case Key::SecScreen: return "الشاشة واللغة";
+    case Key::SecTimer: return "المؤقت";
+    case Key::SecPrivacy: return "الخصوصية";
+    case Key::SecSystem: return "النظام";
+    case Key::CtlVolume: return "مستوى الصوت";
+    case Key::SettingLiveLowLatency: return "بث مباشر بأقل تأخير";
+    case Key::LiveLowLatencyHelp: return "يبدأ قرب البث المباشر ويلحق بسرعة 1.05x؛ على التلفاز فقط.";
+    case Key::PageMenu: return "خيارات الصفحة";
+    case Key::CtlCheckAgain: return "افحص مجددًا";
+    case Key::UpdateToastHead: return "تحديث ";
+    case Key::UpdateToastTail: return " متاح · الإعدادات > النظام";
+    case Key::SettingVolume: return "مستوى صوت التلفاز";
+
+    case Key::MusicSeekBar: return "تقديم أو ترجيع";
+    case Key::MusicExplore: return "استكشاف";
+    case Key::MusicTopResult: return "أفضل نتيجة";
+    case Key::MusicFeatured: return "قوائم تشغيل مميزة";
+    case Key::MusicRelated: return "ذات صلة";
+    case Key::MusicRelatedEmpty: return "لا يوجد شيء ذو صلة بهذا المقطع.";
+    case Key::MusicAutoplay: return "التشغيل التلقائي";
+    case Key::MusicAutoplayOn: return "التشغيل التلقائي مفعل";
+    case Key::MusicAutoplayOff: return "التشغيل التلقائي متوقف";
+    case Key::MusicLyricsFailed: return "تعذر تحميل الكلمات.";
+    case Key::MusicAddedQueue: return "تمت الإضافة إلى القائمة";
+    case Key::MusicMixOf: return "مزيج من";
+    case Key::MusicLibrarySignIn: return "سجّل الدخول بحسابك لرؤية مكتبتك.";
+    case Key::MusicSongTab: return "الأغنية";
+    case Key::MusicVideoTab: return "الفيديو";
+    case Key::MusicMoveTrack: return "نقل المقطع";
+    case Key::MusicMovingTrack: return "النقل: أعلى وأسفل لوضعه، A لإفلاته";
+    case Key::MusicShuffleOn: return "التشغيل العشوائي مفعل";
+    case Key::MusicShuffleOff: return "التشغيل العشوائي متوقف";
+    case Key::MusicRepeatOff: return "التكرار متوقف";
+    case Key::MusicRepeatAll: return "تكرار القائمة";
+    case Key::MusicRepeatOne: return "تكرار هذا المقطع";
+    case Key::MusicQueueEmpty: return "القائمة فارغة.";
+    case Key::MusicQueueServer: return "القفز وإعادة الترتيب غير متاحان في هذه القائمة.";
+    case Key::MusicVideoLoading: return "جارٍ تحميل الفيديو…";
+
+    case Key::SettingPhoneRemote: return "الهاتف كريموت";
+    case Key::PhoneRemoteHelp: return "تحكم بالتطبيق من متصفح الهاتف على نفس شبكة الواي فاي. اضغط A لعرض العنوان والرمز.";
+    case Key::RemoteTitle: return "الهاتف كريموت";
+    case Key::RemoteSteps: return "على هاتفك المتصل بنفس شبكة الواي فاي، افتح هذا العنوان في المتصفح واكتب الرمز.";
+    case Key::RemoteCode: return "رمز الاقتران";
+    case Key::RemoteSafe: return "يمكن فقط للأجهزة في شبكة منزلك الاتصال. يتغير الرمز بعد كل اقتران.";
+    case Key::RemoteNoNetwork: return "لا توجد شبكة. وصّل الجهاز بالواي فاي أو بالكابل.";
+    case Key::RemoteWrongCode: return "أخطأ أحدهم في الرمز. اقرأ الرمز الجديد أعلاه.";
+    case Key::RemoteTooMany: return "محاولات خاطئة كثيرة. افتحها مجددًا لإنشاء رمز آخر.";
+    case Key::RemoteConnected: return "تم اتصال الهاتف";
+
+    case Key::LiveWaiting: return "البث المباشر لم يبدأ بعد أو متوقف";
+    case Key::LiveOnTv: return "البث المباشر يعمل على التلفاز: السماعة لا تستقبل البث المباشر";
+
+    case Key::HomeLiveNone: return "لا أحد ممن تتابعهم يبث مباشرة الآن.";
+    case Key::HomeLiveSignIn: return "سجّل الدخول من الإعدادات لترى من تتابعهم يبثون مباشرة.";
+
+    case Key::TextSize: return "حجم النص";
+    case Key::TextSizeNormal: return "عادي";
+    case Key::TextSizeLarge: return "كبير";
+    case Key::TextSizeLarger: return "أكبر";
+    case Key::TextSizeHelp: return "نص أكبر وأعمدة أقل. شاشات SD تستخدم حجم كبير على الأقل.";
+
+    case Key::QuitTitle: return "الخروج من Tube360؟";
+    case Key::AnswerYes: return "نعم";
+    case Key::AnswerNo: return "لا";
+    case Key::TryAgain: return "إعادة المحاولة";
+    case Key::NoLocalHistory: return "ستظهر هنا الفيديوهات التي تشاهدها على هذا الجهاز.";
+    case Key::NoLocalLater: return "ستظهر هنا الفيديوهات التي تحفظها للمشاهدة لاحقًا على هذا الجهاز.";
+    case Key::ListLoadFailed: return "تعذّر التحميل. اضغط A للمحاولة.";
+
     default: return nullptr;  // Strings novas usam inglês até receberem tradução.
   }
 }

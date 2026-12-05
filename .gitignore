@@ -2,18 +2,12 @@
 client/build*/
 site/dist/
 client/x360/shaders_bundle.*
-bench/console-decode/build/
-bench/console-decode/media/
 *.xex
 __pycache__/
 .venv/
 # personal / machine-specific (never published)
-.work/
+.work
 design/
-server/config.json
-server/.yt-dlp-cache/
-cast/node_modules/
-cast/.node-persist/
 **/server.txt
 **/net_log.txt
 **/audio.txt
@@ -39,3 +33,6 @@ cast/.node-persist/
 
 **/local-library.json
 **/local-library.json.tmp
+
+# vídeo de lançamento do site: vai só para a VPS, não para o repositório
+site/src/assets/demo.mp4

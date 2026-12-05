@@ -77,8 +77,8 @@ cases = [
     ('recent', 'pt', True, 'music_recent', '', {}, 'tv'),
     ('library', 'pt', True, 'music_library', '', {}, 'tv'),
     ('liked', 'pt', True, 'music_playlist', '', {'XT_NAV_ID': 'VLLM'}, 'tv'),
-    ('shelf-audio', 'pt', True, 'music', '', {'XT_KEYS': 'DAA', 'XT_KEYS_MS': '650', 'XT_SHOT_MS': '2900'}, 'tv'),
-    ('shortcut-back', 'pt', True, 'music', '', {'XT_KEYS': 'AB', 'XT_KEYS_MS': '650'}, 'tv'),
+    ('shelf-audio', 'pt', True, 'music', '', {'XT_KEYS': '..DA', 'XT_KEYS_MS': '650', 'XT_SHOT_MS': '5500'}, 'tv'),
+    ('shortcut-back', 'pt', True, 'music', 'library', {'XT_KEYS': 'AB', 'XT_KEYS_MS': '650'}, 'tv'),  # aba Biblioteca: A abre o 1º atalho, B volta
 ]
 wanted = set(sys.argv[2:])
 for name, lang, signed, kind, query, config, expected_source in cases:
@@ -106,7 +106,7 @@ for name, lang, signed, kind, query, config, expected_source in cases:
     assets = proof/('assets-'+name)
     shutil.copytree(replay/'assets', assets, dirs_exist_ok=True)
     for font in (root/'client/assets').glob('noto-sans-arabic-*.ttf'):shutil.copy(font,assets)
-    (assets/'settings.txt').write_text('lang='+lang+'\ncols=4\nquality=720\nsound=tv\nserver=off\n'+config.get('settings',''))
+    (assets/'settings.txt').write_text('lang='+lang+'\ncols=4\nquality=720\nsound=tv\n'+config.get('settings',''))
     token = assets/'yt-console-account.json'
     token.unlink(missing_ok=True)
     if signed:
@@ -120,7 +120,7 @@ for name, lang, signed, kind, query, config, expected_source in cases:
     env = {k:v for k,v in os.environ.items() if not k.startswith('XT_')}
     env.update(HOME=str(home_dir), XDG_CACHE_HOME=str(home_dir/'.cache'), SDL_VIDEO_DRIVER='offscreen',
         SDL_AUDIO_DRIVER='dummy', LP_NUM_THREADS='2', XT_CAST_DISABLE='1', XT_ASSETS=str(assets),
-        XT_SERVER='127.0.0.1:8136', XT_CATALOG_REPLAY=str(replay), XT_ACCOUNT_FIXTURES=str(accounts),
+        XT_CATALOG_REPLAY=str(replay), XT_ACCOUNT_FIXTURES=str(accounts),
         XT_CATALOG_AUDIT=str(audit), XT_MUSIC='1', XT_NAV=kind, XT_NAV_QUERY=query,
         XT_SHOT=str(proof/(name+'.ppm')), XT_SHOT_MS='2400', XT_SHOT_FRAME='2147483647')
     env.update({k:v for k,v in config.items() if k.startswith('XT_')})
@@ -129,8 +129,12 @@ for name, lang, signed, kind, query, config, expected_source in cases:
     log = (proof/(name+'.log')).read_text()
     assert 'music='+expected_source in log, (name, log)
     assert 'navegação '+kind+':' in log, (name, log)
+    if name=='shortcut-back':
+        assert 'navegação music_recent:' in log, log  # o atalho "Ouvidas recentemente" abriu de fato
+        assert log.rstrip().count('captura navegação: music ') == 1 and 'pilha=1' in log, log  # e o B voltou à aba Biblioteca
     if name=='shelf-audio':
         assert 'musica: primeiro audio' in log and 'primeiro quadro:' not in log, log
+        assert 'catalogo console: /api/nav/play' in log and 'navegação radio:' not in log, log  # música avulsa toca direto, sem a página da rádio
         audio_requests = audit.read_text()
         assert 'googlevideo.com/audio-F12audio001.m4a' in audio_requests and 'googlevideo.com/dubbed-' not in audio_requests, audio_requests
     if signed:

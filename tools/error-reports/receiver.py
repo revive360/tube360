@@ -94,6 +94,8 @@ def classify(data):
             return 'startup', 'startup.' + checkpoint[1] if checkpoint[1] not in ('gpu.fence', 'frame.fence', 'frame.complete') else 'startup.handoff'
         point = 'startup.fonts' if re.search(r'font', error) else 'startup.storage' if re.search(r'storage|writ|folder|disco', error) else 'startup.video' if re.search(r'gpu|video|display', error) else 'startup.handoff' if re.search(r'launch|handoff', error) else 'startup.fail'
         return 'startup', point
+    if re.search(r'unclean session[^\n]*; guide open at end', error):
+        return 'crash', 'session.guide-open'
     if re.search(r'unclean session|session: unclean|\bhang\b|travamento|watchdog expired', error + '\n' + log):
         checkpoint = re.search(r'last checkpoint:\s*([a-z0-9_.-]+)', safe_error)
         return 'crash', checkpoint[1] if checkpoint and checkpoint[1] not in ('gpu.fence', 'frame.fence', 'frame.complete') else 'session.unclean'

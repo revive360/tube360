@@ -99,7 +99,8 @@ struct Host:updates::LauncherHost {
         if(gpu){auto status=xsdk_gpu_close();gpu=false;log("tela gpu fechada status="+std::to_string(uint32_t(status)));boot_event(NT_SUCCESS(status)?"end":"error","launcher.release-gpu","status=%08x",unsigned(status));return NT_SUCCESS(status);}
         return true;
     }
-    updates::string preflight(const updates::string& dir) override {return startup::missingFonts(dir);}
+    // As fontes não são mais pré-requisito do launcher: o tube360.xex carrega uma cópia de reserva e confere as suas próprias (main.cpp, fonts.preflight).
+    updates::string preflight(const updates::string&) override {return {};}
     bool randomBytes(unsigned char* bytes,size_t size) override {XeCryptRandom(bytes,uint32_t(size));return true;}
     yt::Response postReport(const yt::Request& request) override {
         // getaddrinfo do xsdk pode bloquear 30 s; o prazo do curl sozinho não limita DNS.

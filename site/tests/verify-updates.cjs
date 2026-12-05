@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {chromium}=require('./browser-env.cjs');
 const source=fs.readFileSync('CHANGELOG.md','utf8').split('\n');
-const expected=[...source.join('\n').matchAll(/^## \[(\d+\.\d+\.\d+)\](?:\s*[—-]\s*(\d{4}-\d{2}-\d{2}))?\s*$/gm)].slice(0,3).map(m=>({version:m[1],date:m[2]||null}));
+const expected=[...source.join('\n').matchAll(/^## \[(\d+\.\d+\.\d+)\](?:\s*[—-]\s*(\d{4}-\d{2}-\d{2}|Unreleased))?\s*$/gm)].slice(0,3).map(m=>({version:m[1],date:m[2]&&m[2]!=='Unreleased'?m[2]:null}));
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE});const results=[];
 try{
  for(const lang of ['en','pt-BR'])for(const [width,height]of [[1366,650],[1920,1080],[390,844]]){
@@ -15,7 +15,7 @@ try{
   await page.locator('#latest-news a').click();assert.equal(new URL(page.url()).hash,'#releases');assert.ok(await page.locator('#releases-title').isVisible());
   const playback=await page.locator('.console-node p').textContent();assert.ok(playback.includes('H.264')&&!playback.includes('{'));
   for(const [i,name]of ['library','search','phone','music'].entries()){
-   const tab=page.locator('.feature-option').nth(i);await tab.click();assert.equal(await tab.getAttribute('aria-selected'),'true');assert.equal(await page.locator('#feature-image').getAttribute('src'),`/assets/rc4/${lang}/${name}.webp`);await page.waitForFunction(()=>document.querySelector('#feature-image').complete&&document.querySelector('#feature-image').naturalWidth===1280);
+   const tab=page.locator('.feature-option').nth(i);await tab.click();assert.equal(await tab.getAttribute('aria-selected'),'true');assert.equal(await page.locator('#feature-image').getAttribute('src'),`/assets/v041/${lang}/${name}.webp`);await page.waitForFunction(()=>document.querySelector('#feature-image').complete&&document.querySelector('#feature-image').naturalWidth===1280);
   }
   await page.locator('.feature-option').first().focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('.feature-option').nth(1).getAttribute('aria-selected'),'true');
   await page.locator('#credits .footer-links a').first().focus();await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle),'none');

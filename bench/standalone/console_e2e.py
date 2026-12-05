@@ -48,7 +48,7 @@ def run(name, seconds=2, token=None, expired=False, speaker=None, scenario=None,
     assets.mkdir(exist_ok=True)
     for font in (root / 'client/assets').glob('inter-*.ttf'):
         shutil.copyfile(font, assets / font.name)
-    (assets / 'settings.txt').write_text('lang=pt\nquality=720\ncols=4\nserver=off\nsound=' + ('nest' if speaker else 'tv') + '\n')
+    (assets / 'settings.txt').write_text('lang=pt\nquality=720\ncols=4\nsound=' + ('nest' if speaker else 'tv') + '\n')
     account = assets / 'yt-console-account.json'
     account.unlink(missing_ok=True)
     if token:
@@ -64,7 +64,7 @@ def run(name, seconds=2, token=None, expired=False, speaker=None, scenario=None,
     music_audit.unlink(missing_ok=True)
     env = {key: value for key, value in os.environ.items() if not key.startswith('XT_')}
     env.update(XT_CAST_DISABLE='1', SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', LP_NUM_THREADS='2',
-        XT_ASSETS=str(assets), XT_SERVER='127.0.0.1:8118', XT_ACCOUNT_FIXTURES=str(accounts),
+        XT_ASSETS=str(assets), XT_ACCOUNT_FIXTURES=str(accounts),
         XT_ACCOUNT_AUDIT=str(audit), XT_CATALOG_REPLAY=str(replay), XT_CATALOG_AUDIT=str(music_audit),
         XT_SHOT=str(proof / f'{name}.ppm'), XT_SHOT_FRAME='2147483647', XT_SHOT_MS=str(int(seconds*1000)),
         XT_KEYS_MS='400')
@@ -93,10 +93,10 @@ def run(name, seconds=2, token=None, expired=False, speaker=None, scenario=None,
 
 
 try:
-    run('account-code', .9, XT_SCREEN='settings', XT_KEYS='A')
+    run('account-code', .9, XT_SCREEN='settings', XT_KEYS='AA')  # as Configurações abrem na coluna de seções (F64d): o 1º A entra na seção, o 2º abre a linha da conta
     # OAuth aguarda 5 s e a UI consulta o estado a cada 3 s; deixe passar os dois ciclos.
     # Depois de entrar, volta ao menu e abre a Música com o token recém-obtido.
-    log, account, music = run('account-login-music', 12.8, expected='fixture-access', XT_SCREEN='settings', XT_KEYS='A.........................BUUA')
+    log, account, music = run('account-login-music', 12.8, expected='fixture-access', XT_SCREEN='settings', XT_KEYS='AA........................BBUUA')  # o 1º B volta à coluna de seções, o 2º sai das Configurações
     assert '/o/oauth2/token' in account and 'authorized_fixture' in music and 'navegação music:' in log
     log, account, _ = run('account-home', 5, token=True)
     assert '/account/accounts_list' in account and '/youtubei/v1/browse' in account
@@ -105,7 +105,7 @@ try:
     log, account, music = run('account-refresh-music', 4, token=True, expired=True, XT_NAV='music', XT_MUSIC='1')
     assert '/o/oauth2/token' in account and 'authorized_fixture' in music and 'navegação music:' in log
     # Sai em Configurações, volta ao menu e abre Music como visitante.
-    log, account, music = run('account-logout-music', 3.5, token=True, expected='', XT_SCREEN='settings', XT_KEYS='AABUUA')
+    log, account, music = run('account-logout-music', 3.5, token=True, expected='', XT_SCREEN='settings', XT_KEYS='AAABBUUA')
     assert '/o/oauth2/revoke' in account
     assert 'authorized_fixture' in music and 'rejected_fixture' not in music and 'navegação music:' in log
     assert not (proof / 'account-logout-music/yt-console-account.json').exists()
@@ -135,7 +135,7 @@ try:
     assert 'som: Cast confirmou silêncio' in log and 'som: TV' in log and 'primeiro quadro' not in log
     receiver = Receiver(cert, key)
     log, _, _ = run('music-nest-video-roundtrip', 5.2, speaker=receiver,
-        XT_NAV='radio', XT_NAV_ID='F12audio001', XT_MUSIC='1', XT_KEYS='UARRRA..BB')
+        XT_NAV='radio', XT_NAV_ID='F12audio001', XT_MUSIC='1', XT_KEYS='UAUUA..AB')
     assert log.count('musica: primeiro audio') == 2 and 'primeiro quadro' in log
     assert len(receiver.commands('LOAD')) == 1 and len(receiver.commands('SEEK')) == 2
 finally:

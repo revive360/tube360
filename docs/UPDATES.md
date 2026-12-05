@@ -35,8 +35,10 @@ Guardar backup privado dessa chave: a pública já embutida só confia nela. Nun
 padrão. Para assinar regras já revisadas, aumente `version` e rode, como mantenedor:
 
 ```bash
-python3 tools/sign-updates.py --key /caminho/privado/update-ed25519.pem sign rules.json
+python3 tools/sign-updates.py --key /caminho/privado/update-ed25519.pem sign rules.json --min-app 0.4.0
 ```
+
+O `--min-app` é a versão mais antiga do app que ainda deve aceitar as regras. Um app recusa regras com chave que ele não conhece (e fica na regra anterior até atualizar), então a ferramenta se recusa a assinar se o arquivo trouxer chave mais nova que essa versão (`NEW_RULE_KEYS` em `tools/sign-updates.py`, espelho de `addedStrings`/`addedLimits` em `client/src/update/rules.cpp`). O `client/src/update/rules-default.json` é o padrão da versão atual, não um modelo para assinar como está.
 
 `keygen --header` só serve para iniciar outro projeto com outra identidade de
 confiança; não regenere a chave do Tube360. A bancada usa sua própria chave e
@@ -102,7 +104,7 @@ pt/en. A assinatura Ed25519 autentica também o hash do payload.
 **Configurações → Atualizações do app → A** mostra versão instalada/ID, versão
 oferecida, tamanho em MiB e notas. **A Atualizar** baixa e verifica; **B** cancela
 ou volta, inclusive durante uma requisição. **X** verifica novamente quando não
-há download ativo. A Home mostra um aviso discreto; **LB** também abre essa tela.
+há download ativo. A Home mostra um aviso discreto que só informa e aponta para Configurações > Sistema; **Menu** verifica de novo dentro do painel.
 O desenho não espera por rede, disco nem hash: o worker publica apenas o estado.
 Um candidato já preparado permanece pronto após reiniciar o app.
 

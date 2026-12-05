@@ -5,14 +5,26 @@ namespace display {
 struct Layout {
   float width = 1280, scale = 1, scaleX = 1, insetX = 0, insetY = 0;
   bool sd = false, narrow = false, large = false;
+  int textSize = 0;       // tamanho de texto em uso: 0 Normal, 1 Grande, 2 Maior (a TV SD nunca fica em Normal)
+  float fontScale = 1;    // multiplicador das fontes de texto (as de marca e título grande ficam fora)
   int columns(int preferred) const { return narrow ? 2 : large ? std::min(3, preferred) : preferred; }
 };
-inline Layout layout(unsigned width, unsigned height, bool largeText = false,float outputAspect = 0) {
+// Normal 1x; Grande e Maior crescem sobre o piso de 19 px. Na TV SD o canvas vai a 0,6x (480p): o mínimo é Grande e o Maior sobe um passo.
+inline float fontScale(int textSize, bool sd) {
+  static constexpr float wide[] = {1.f, 1.25f, 1.5f}, narrow[] = {1.5f, 1.5f, 1.75f};
+  textSize = std::clamp(textSize, 0, 2);
+  return sd ? narrow[textSize] : wide[textSize];
+}
+// `textSize` aceita bool (false/true = Normal/Grande) como antes.
+inline Layout layout(unsigned width, unsigned height, int textSize = 0,float outputAspect = 0) {
   Layout out;
   if (!width || !height) return out;
   // PAL/NTSC podem usar pixels não quadrados; o painel informa o aspecto físico.
   out.width = outputAspect>0 ? outputAspect*720 : float(width)*720/height;
-  out.sd = height <= 576; out.narrow = out.width < 1100; out.large = largeText || out.sd;
+  out.sd = height <= 576; out.narrow = out.width < 1100;
+  out.textSize = std::clamp(textSize, 0, 2);
+  if (out.sd) out.textSize = std::max(out.textSize, 1);
+  out.large = out.textSize > 0; out.fontScale = fontScale(out.textSize, out.sd);
   out.scale = height / 720.f;
   out.scaleX = width/out.width;
   // 5% em cada borda protege texto e foco do overscan; vídeo continua usando a tela inteira.
@@ -33,12 +45,20 @@ inline CommentsPanel commentsPanel(float width, float authorLine, float metaLine
   p.lines = std::max(1,std::min(10,int((p.h-70-p.bodyY)/p.lineH)));
   return p;
 }
-inline VideoRect videoRect(float w, float h, float sourceW, float sourceH, bool fill) {
+// Afastamento, em texels da fonte, das quatro leituras bilineares da luma ao reduzir `ratio` (fonte/saída) vezes.
+// 1:1 fica em bilinear puro; em 1,5 (1080p→720p) são 0,45 (eram 0,375 fixos); acima disso cresce 0,3 por vez, até 0,9.
+inline float downscaleTap(float ratio) {
+  return ratio <= 1.5f ? std::max(0.f, .9f * (ratio - 1)) : std::min(.9f, .3f * ratio);
+}
+// `pixelAspect` é largura/altura física de cada pixel do framebuffer (1 = quadrado): o vídeo conserva a proporção na tela, não no framebuffer.
+inline VideoRect videoRect(float w, float h, float sourceW, float sourceH, bool fill, float pixelAspect = 1) {
   if (sourceW <= 0 || sourceH <= 0) return {0, 0, w, h};
-  float scale = std::min(w / sourceW, h / sourceH);
-  if (!fill) return {(w-sourceW*scale)/2, (h-sourceH*scale)/2, sourceW*scale, sourceH*scale};
-  scale = std::max(w / sourceW, h / sourceH);
-  float u = w / (sourceW*scale), v = h / (sourceH*scale);
+  if (!(pixelAspect > 0)) pixelAspect = 1;
+  float boxW = w * pixelAspect;
+  float scale = std::min(boxW / sourceW, h / sourceH);
+  if (!fill) return {(boxW-sourceW*scale)/2/pixelAspect, (h-sourceH*scale)/2, sourceW*scale/pixelAspect, sourceH*scale};
+  scale = std::max(boxW / sourceW, h / sourceH);
+  float u = boxW / (sourceW*scale), v = h / (sourceH*scale);
   return {0, 0, w, h, (1-u)/2, (1-v)/2, (1+u)/2, (1+v)/2};
 }
 }

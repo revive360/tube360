@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mesmo main/player do produto, transportes públicos locais e server=off."""
+"""Mesmo main/player do produto, transportes públicos locais, sem servidor."""
 import json
 import os
 from pathlib import Path
@@ -22,7 +22,7 @@ def run(name, keys='', seconds=6, lang='pt', at=0, speaker=False, height=720, la
     assets.mkdir(exist_ok=True)
     for font in (ROOT/'client/assets').glob('inter-*.ttf'):
         shutil.copyfile(font, assets/font.name)
-    (assets/'settings.txt').write_text(f'lang={lang}\ncols=4\nquality=720\nsound={"nest" if speaker else "tv"}\nserver=off\nvideo_mode=720p60\noutput_height={height}\nlarge_text={"on" if large else "off"}\n')
+    (assets/'settings.txt').write_text(f'lang={lang}\ncols=4\nquality=720\nsound={"nest" if speaker else "tv"}\nvideo_mode=720p60\noutput_height={height}\nlarge_text={"on" if large else "off"}\n')
     (assets/'autoplay.txt').write_text(f'4p_9OPKgcDE {at}\n')
     env = {k: v for k, v in os.environ.items() if not k.startswith('XT_')}
     env.update(HOME=str(assets), XDG_CACHE_HOME=str(assets/'.cache'), SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', LP_NUM_THREADS='2',
@@ -56,7 +56,6 @@ def run(name, keys='', seconds=6, lang='pt', at=0, speaker=False, height=720, la
     cpu=after.ru_utime+after.ru_stime-before.ru_utime-before.ru_stime
     text=(WORK/(name+'.log')).read_text()
     assert 'primeiro quadro' in text, text[-2500:]
-    assert '(desligado: só console)' in text, 'server must be off'
     assert 'unexpected fixture URL' not in text, text[-2500:]
     if shutdown:
         assert 'repetição: 1' in text and 'timer: prazo do console venceu' in text and 'build PC fecha o app' in text, text[-2500:]
@@ -90,32 +89,32 @@ if __name__=='__main__':
     import sys
     wanted=set(sys.argv[1:])
     cases={
-      'comments-pt': dict(keys='....DRRRA', seconds=5),
-      'comments-en': dict(keys='....DRRRA', seconds=5,lang='en'),
-      'comments-es': dict(keys='....DRRRA', seconds=5,lang='es'),
-      'comments-sd': dict(keys='....DRRRA', seconds=5,lang='es',height=480),
-      'comments-sd-long': dict(keys='....DRRRADDDD',seconds=6,lang='es',height=480),
-      'comments-sd-error': dict(keys='....DRRRA',seconds=5,lang='es',height=480,XT_EXTRAS_COMMENTS_ERROR='1'),
-      'comments-large': dict(keys='....DRRRA',seconds=5,lang='es',large=True),
-      'speed-es': dict(keys='....DRRRRA',seconds=5,lang='es'),
-      'speed-sd': dict(keys='........DRRRRA',seconds=7,lang='es',height=480,speaker=True),
-      'speed-large': dict(keys='....DRRRRA',seconds=5,lang='es',large=True),
-      'comments-long': dict(keys='....DRRRADDDD',seconds=6),
-      'comments-back': dict(keys='....DRRRAB',seconds=6),
-      'comments-scroll': dict(keys='....DRRRADDDDDDDDDDDDDDDDDDDDDDDDDDD',seconds=12),
-      'comments-page2': dict(keys='....DRRRAD'+('D'*44)+'DA',seconds=18),
-      'comments-error': dict(keys='....DRRRA',seconds=5,XT_EXTRAS_COMMENTS_ERROR='1'),
-      'dislikes': dict(keys='....DRR',seconds=4),
-      'dislikes-offline': dict(keys='....DRR',seconds=4,XT_EXTRAS_VOTES_ERROR='1'),
-      'speed-panel': dict(keys='....DRRRRA',seconds=5),
-      'speed-150': dict(keys='....DRRRRARRA',seconds=12),
-      'speed-paused': dict(keys='....ADRRRRARRA',seconds=8),
-      'loop': dict(keys='....DRRRRRA',seconds=9,at=19),
-      'loop-timer': dict(keys='....DRRRRRA',seconds=12,at=19,shutdown=True,XT_SLEEP_PATH='/api/sleep/set?end=1&what=xbox'),
+      'comments-pt': dict(keys='....DRRRRRRRA', seconds=5),
+      'comments-en': dict(keys='....DRRRRRRRA', seconds=5,lang='en'),
+      'comments-es': dict(keys='....DRRRRRRRA', seconds=5,lang='es'),
+      'comments-sd': dict(keys='....DRRRRRRRA', seconds=5,lang='es',height=480),
+      'comments-sd-long': dict(keys='....DRRRRRRRADDDD',seconds=6,lang='es',height=480),
+      'comments-sd-error': dict(keys='....DRRRRRRRA',seconds=5,lang='es',height=480,XT_EXTRAS_COMMENTS_ERROR='1'),
+      'comments-large': dict(keys='....DRRRRRRRA',seconds=5,lang='es',large=True),
+      'speed-es': dict(keys='....DRRRRRRRRA',seconds=5,lang='es'),
+      'speed-sd': dict(keys='........DRRRRRRRRA',seconds=7,lang='es',height=480,speaker=True),
+      'speed-large': dict(keys='....DRRRRRRRRA',seconds=5,lang='es',large=True),
+      'comments-long': dict(keys='....DRRRRRRRADDDD',seconds=6),
+      'comments-back': dict(keys='....DRRRRRRRAB',seconds=6),
+      'comments-scroll': dict(keys='....DRRRRRRRADDDDDDDDDDDDDDDDDDDDDDDDDDD',seconds=12),
+      'comments-page2': dict(keys='....DRRRRRRRAD'+('D'*44)+'DA',seconds=18),
+      'comments-error': dict(keys='....DRRRRRRRA',seconds=5,XT_EXTRAS_COMMENTS_ERROR='1'),
+      'dislikes': dict(keys='....DRRRRRR',seconds=4),
+      'dislikes-offline': dict(keys='....DRRRRRR',seconds=4,XT_EXTRAS_VOTES_ERROR='1'),
+      'speed-panel': dict(keys='....DRRRRRRRRA',seconds=5),
+      'speed-150': dict(keys='....DRRRRRRRRARRA',seconds=12),
+      'speed-paused': dict(keys='....ADRRRRRRRRARRA',seconds=8),
+      'loop': dict(keys='....DRRRRRRRRRA',seconds=9,at=19),
+      'loop-timer': dict(keys='....DRRRRRRRRRA',seconds=12,at=19,shutdown=True,XT_SLEEP_PATH='/api/sleep/set?end=1&what=xbox'),
       'base-100': dict(seconds=12),
-      'live-disabled': dict(keys='....DRRRRA',seconds=6,XT_QUALITY_FIXTURES=str(ROOT/'.work/extras-live')),
-      'nest-speed': dict(keys='........DRRRRARRA',seconds=9,speaker=True),
-      'nest-roundtrip': dict(keys='........DRRRRARRA....ALLA',seconds=12,speaker=True),
+      'live-disabled': dict(keys='....DRRRRRRRRA',seconds=6,XT_QUALITY_FIXTURES=str(ROOT/'.work/extras-live')),
+      'nest-speed': dict(keys='........DRRRRRRRRARRA',seconds=9,speaker=True),
+      'nest-roundtrip': dict(keys='........DRRRRRRRRARRA....ALLA',seconds=12,speaker=True),
     }
     for name,options in cases.items():
         if not wanted or name in wanted:

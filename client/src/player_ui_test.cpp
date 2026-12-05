@@ -5,6 +5,7 @@
 #include <cassert>
 #include <filesystem>
 #include <iostream>
+#include <unistd.h>
 
 int main() {
   PlayerUI ui;
@@ -19,8 +20,19 @@ int main() {
   ui.until = 0;
   assert(ui.direction(7000, 0, 1) == 0 && !ui.options);
   assert(ui.direction(7100, 0, 1) == 0 && ui.options);
+  // Decisão de 2026-11-29: o primeiro ↓ foca o primeiro botão da esquerda (pausar), nunca o Timer de dormir, nem o último usado
+  assert(PlayerUI{}.selected == PlayerUI::TRANSPORT && PlayerUI::TRANSPORT < PlayerUI::TIMER);
+  assert(ui.selected == PlayerUI::TRANSPORT);
   int old = ui.selected;
   assert(ui.direction(7200, 1, 0) == 0 && ui.selected != old);
+  assert(ui.selected == PlayerUI::CC);
+  ui.selected = PlayerUI::TIMER; ui.options = false; ui.touch(7300);
+  assert(ui.direction(7300, 0, 1) == 0 && ui.options && ui.selected == PlayerUI::TRANSPORT);  // ↓ com a barra visível: primeiro botão, mesmo depois de ter usado o Timer
+  ui.selected = PlayerUI::VIDEO; ui.options = false; ui.openOptions(7400);                    // View (e o próximo vídeo) abrem do mesmo jeito
+  assert(ui.options && ui.selected == PlayerUI::TRANSPORT && ui.visible(7400));
+  ui.selected = PlayerUI::COMMENTS; ui.panel = PlayerUI::COMMENTS_PANEL;                      // fechar um painel volta ao ícone que o abriu, não ao primeiro
+  assert(ui.back(7500) && ui.options && ui.selected == PlayerUI::COMMENTS);
+  ui.selected = old; ui.options = true;
   for (int count : {PlayerUI::EDGE, PlayerUI::COUNT}) {
     ui.tracks = true;
     ui.selected = PlayerUI::TRANSPORT;
@@ -45,7 +57,8 @@ int main() {
   std::cout << "focus: reveal, seek, row, held visibility, four Back levels, Down OK\n";
 
   cc::Data data;
-  assert(data.parse("ok\ten\tmanual\t0\t\nmeta\tTitle\tChannel\t2026-11-23\tUCdemo\ntrack\ten\tEnglish\tmanual\ncue\t1\t2\tFirst\ncue\t3\t5\tSecond\n"));
+  data.title = "Title"; data.tracks.push_back({"en", "English", false});
+  data.cues.push_back({1, 2, "First"}); data.cues.push_back({3, 5, "Second"});
   assert(data.at(0.99) == -1 && data.at(1) == 0 && data.at(1.99) == 0);
   assert(data.at(2) == -1 && data.at(3) == 1 && data.at(5) == -1);
   assert(data.at(1.2) == 0);  // busca de volta
@@ -55,13 +68,13 @@ int main() {
 
   auto root = std::filesystem::temp_directory_path() / ("tube360-f4-" + std::to_string(getpid()));
   std::filesystem::create_directory(root);
-  Settings settings; settings.captions = true; settings.captionLang = "pt-BR"; settings.sleepNotebook = true;
+  Settings settings; settings.captions = true; settings.captionLang = "pt-BR";
   assert(settings.save(root.string() + "/"));
   Settings loaded; loaded.load(root.string() + "/");
-  assert(loaded.captions && loaded.captionLang == "pt-BR" && loaded.sleepNotebook);
-  loaded.captions = false; loaded.sleepNotebook = false; assert(loaded.save(root.string() + "/"));
+  assert(loaded.captions && loaded.captionLang == "pt-BR");
+  loaded.captions = false; assert(loaded.save(root.string() + "/"));
   settings.load(root.string() + "/");
-  assert(!settings.captions && !settings.sleepNotebook);
+  assert(!settings.captions);
   settings.videoMode=playback::FAST; settings.outputHeight=1080; settings.originalAudio=false;
   assert(settings.save(root.string()+"/")); loaded.load(root.string()+"/");
   assert(loaded.videoMode==playback::FAST && loaded.outputHeight==1080 && !loaded.originalAudio);

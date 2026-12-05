@@ -26,27 +26,24 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   return date;
 }
 
-// Texto do app. Títulos, nomes e metadados do servidor continuam sendo dados.
+// Texto do app. Títulos, nomes e metadados vindos do YouTube continuam sendo dados.
 #define TUBE360_TEXT(X) \
   X(None, "", "", "") \
   X(LauncherOpening, "Tube360 – opening…", "Tube360 – abrindo…", "Tube360 – abriendo…") \
   X(UpdateAvailable, "Update · ", "Atualização · ", "Actualización · ") \
   X(Updates, "App updates", "Atualizações do app", "Actualizaciones de la app") \
   X(UpdateInstalled, "Installed · ", "Instalada · ", "Instalada · ") \
-  X(UpdateCurrent, "No newer signed version found. X checks again.", "Nenhuma versão assinada mais recente encontrada. X verifica de novo.", "No se encontró una versión firmada más reciente. X vuelve a comprobar.") \
+  X(UpdateCurrent, "No newer signed version found. Menu checks again.", "Nenhuma versão assinada mais recente encontrada. Menu verifica de novo.", "No se encontró una versión firmada más reciente. Menu vuelve a comprobar.") \
   X(UpdateChecking, "Checking for signed updates…", "Verificando atualizações assinadas…", "Buscando actualizaciones firmadas…") \
-  X(UpdateCheckFailed, "Could not verify updates. X tries again.", "Não foi possível verificar atualizações. X tenta de novo.", "No se pudieron verificar las actualizaciones. X reintenta.") \
+  X(UpdateCheckFailed, "Could not verify updates. Menu tries again.", "Não foi possível verificar atualizações. Menu tenta de novo.", "No se pudieron verificar las actualizaciones. Menu reintenta.") \
   X(UpdateDownload, "Update", "Atualizar", "Actualizar") \
   X(UpdateDownloading, "Downloading and checking…", "Baixando e conferindo…", "Descargando y verificando…") \
   X(UpdateNextStart, "The update will be installed the next time you open Tube360.", "A atualização será instalada na próxima abertura do Tube360.", "La actualización se instalará la próxima vez que abras Tube360.") \
   X(UpdateReady, "Update ready · reopen Tube360", "Atualização pronta · reabra o Tube360", "Actualización lista · vuelve a abrir Tube360") \
   X(UpdateFailed, "Could not verify or save the update. Try again.", "Não foi possível conferir ou salvar. Tente novamente.", "No se pudo verificar o guardar la actualización. Inténtalo de nuevo.") \
   X(UpdateSetup, "Install the complete app package once to enable automatic updates.", "Instale o pacote completo uma vez para ativar as atualizações.", "Instala el paquete completo una vez para activar las actualizaciones.") \
-  X(ServerOriginal, "Server · original", "Servidor · original", "Servidor · original") \
-  X(ServerConverted, "Server · converted", "Servidor · convertido", "Servidor · convertido") \
   X(ConsoleVideoError, "Could not open the YouTube stream on this console.", "O console não conseguiu abrir o fluxo do YouTube.", "No se pudo abrir el video de YouTube en esta consola.") \
   X(Console, "Console", "Console", "Consola") \
-  X(ServerMode, "Server", "Servidor", "Servidor") \
   X(Automatic, "Automatic", "Automático", "Automático") \
   X(Video720Fast, "720p · 60 fps", "720p · 60 fps", "720p · 60 fps") \
   X(Video1080Detail, "1080p · 30 fps", "1080p · 30 fps", "1080p · 30 fps") \
@@ -105,8 +102,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(Refresh, "Refresh", "Atualizar", "Actualizar") \
   X(Refreshing, "Finding new videos…", "Buscando vídeos novos…", "Buscando videos nuevos…") \
   X(LoadingVideos, "Loading videos…", "Carregando vídeos…", "Cargando videos…") \
-  X(ServerUnavailable, "Could not reach the server", "Não deu para falar com o servidor", "No se pudo conectar con el servidor") \
-  X(NoResponse, "No response from the server", "Sem resposta do servidor", "El servidor no responde") \
+  X(NoResponse, "No response from YouTube", "Sem resposta do YouTube", "YouTube no responde") \
   X(ClockWrong, "Set the console date and time", "Acerte a data e a hora do console", "Ajusta la fecha y la hora de la consola") \
   X(ConsoleClock, "Console clock: ", "Relógio do console: ", "Reloj de la consola: ") \
   X(TLSFailed, "Secure connection failed. Check for app updates.", "Falha na conexão segura. Confira as atualizações do app.", "Falló la conexión segura. Busca actualizaciones de la app.") \
@@ -126,9 +122,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(StartupExit, "Exit", "Sair", "Salir") \
   X(SeekTarget, "Seek to ", "Ir para ", "Ir a ") \
   X(BadResponse, "Could not load this list", "Não deu para carregar esta lista", "No se pudo cargar esta lista") \
-  X(RetryServer, "Start the server and press X to try again.", "Ligue o servidor e aperte X para tentar de novo.", "Inicia el servidor y presiona X para volver a intentarlo.") \
   X(Empty, "Nothing found.", "Nada encontrado.", "No se encontraron resultados.") \
-  X(PageError, "Could not load more videos. Press X to refresh.", "Não deu para carregar mais vídeos. Aperte X para atualizar.", "No se pudieron cargar más videos. Presiona X para actualizar.") \
+  X(PageError, "Could not load more videos. Press {btn} to refresh.", "Não deu para carregar mais vídeos. Aperte {btn} para atualizar.", "No se pudieron cargar más videos. Presiona {btn} para actualizar.") \
   X(Live, "LIVE", "AO VIVO", "EN VIVO") \
   X(PhonePrefix, "Phone: ", "Celular: ", "Teléfono: ") \
   X(AccountPrefix, "Account: ", "Conta: ", "Cuenta: ") \
@@ -164,11 +159,9 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(TenSeconds, "10 s", "10 s", "10 s") \
   X(OneMinute, "1 min", "1 min", "1 min") \
   X(SpeakerFallback, "Speaker did not respond: using TV sound (X to retry)", "A caixa não respondeu: som na TV (X tenta de novo)", "El altavoz no responde: sonido en la TV (X para reintentar)") \
-  X(RequestingVideo, "Requesting video from the server…", "Pedindo o vídeo ao servidor…", "Solicitando el video al servidor…") \
   X(Loading, "Loading…", "Carregando…", "Cargando…") \
   X(VideoFailed, "Could not play this video", "Não deu para tocar este vídeo", "No se pudo reproducir este video") \
-  X(VideoOpenError, "The server could not open this video", "O servidor não conseguiu abrir este vídeo", "El servidor no pudo abrir este video") \
-  X(VideoClosed, "The server closed the video connection", "O servidor fechou a conexão do vídeo", "El servidor cerró la conexión del video") \
+  X(VideoOpenError, "Couldn't open this video.", "Não deu para abrir este vídeo.", "No se pudo abrir este video.") \
   X(Rate, "Rate", "Avaliar", "Calificar") \
   X(Comments, "Comments", "Comentários", "Comentarios") \
   X(CommentsEmpty, "Comments are unavailable for this video.", "Comentários indisponíveis para este vídeo.", "Los comentarios no están disponibles para este video.") \
@@ -211,7 +204,6 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(CastLoading, "Getting the TV code…", "Buscando o código…", "Obteniendo el código de TV…") \
   X(CastRemember, "The code changes every 5 minutes. Pair once and your phone remembers this TV.", "O código muda a cada 5 minutos. Pareie uma vez e o celular lembra desta TV.", "El código cambia cada 5 minutos. Vincula tu teléfono una vez para recordar esta TV.") \
   X(NoPhone, "No phone connected yet.", "Nenhum celular conectado ainda.", "Todavía no hay un teléfono conectado.") \
-  X(ServerOffline, "The server is offline right now.", "Sem conexão com o servidor agora.", "El servidor está desconectado.") \
   X(SearchSpeakers, "Find speakers", "Procurar alto-falantes", "Buscar altavoces") \
   X(SpeakerSearchHelp, "Choose a speaker on your local network.", "Escolha um alto-falante na sua rede local.", "Elige un altavoz en tu red local.") \
   X(SpeakerSearching, "Searching your network...", "Procurando na sua rede...", "Buscando en tu red...") \
@@ -230,7 +222,6 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(Sound, "Sound", "Som", "Sonido") \
   X(SpeakerSync, "Speaker sync", "Sincronia da caixa", "Sincronización del altavoz") \
   X(SleepTimer, "Sleep timer", "Timer de desligar", "Temporizador de apagado") \
-  X(SleepTogether, "Also turn off", "Desligar junto", "Apagar también") \
   X(SleepOff, "Off", "Desligado", "Desactivado") \
   X(SleepEnd, "At end of video", "No fim do vídeo", "Al terminar el video") \
   X(SleepXbox, "Xbox only", "Só o Xbox", "Solo Xbox") \
@@ -284,7 +275,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(Pending, "Waiting for sign-in", "Aguardando login", "Esperando el inicio de sesión") \
   X(SavedAutomatically, "Changes are saved automatically.", "As mudanças são salvas automaticamente.", "Los cambios se guardan automáticamente.") \
   X(SaveFailed, "Could not save settings on this device", "Não deu para salvar as configurações neste dispositivo", "No se pudo guardar la configuración en este dispositivo") \
-  X(NoSpeaker, "No speaker configured on the server", "Nenhuma caixa configurada no servidor", "No hay un altavoz configurado en el servidor") \
+  X(NoSpeaker, "No speaker configured", "Nenhuma caixa configurada", "No hay un altavoz configurado") \
   X(SpeakerChecking, "Checking for a speaker…", "Procurando uma caixa…", "Buscando un altavoz…") \
   X(SyncHelp, "Adjust in steps of 40 ms. Positive values advance the picture.", "Ajuste em passos de 40 ms. Valores positivos adiantam a imagem.", "Ajusta en pasos de 40 ms. Los valores positivos adelantan la imagen.") \
   X(ChooseRow, "Select", "Escolher", "Seleccionar") \
@@ -316,6 +307,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(QuickPicks, "Quick picks", "Escolhas rápidas", "Selecciones rápidas") \
   X(Charts, "Charts", "Paradas", "Listas de éxitos") \
   X(Mixes, "Mixes", "Mixes", "Mixes") \
+  X(YourVideos, "Your videos", "Seus vídeos", "Tus videos") \
+  X(NoUploads, "No uploads yet. Videos you upload to your own channel, private and unlisted included, appear here.", "Nenhum envio ainda. Os vídeos que você envia ao seu canal, inclusive os privados e não listados, aparecem aqui.", "Aún no hay subidas. Los videos que subes a tu propio canal, incluidos los privados y no listados, aparecen aquí.") \
   X(Songs, "Songs", "Músicas", "Canciones") \
   X(Albums, "Albums", "Álbuns", "Álbumes") \
   X(Artists, "Artists", "Artistas", "Artistas") \
@@ -327,7 +320,6 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(NextTrack, "Next track", "Próxima faixa", "Siguiente pista") \
   X(Lyrics, "Lyrics", "Letra", "Letra") \
   X(NoLyrics, "Lyrics are not available for this track.", "Letra indisponível para esta faixa.", "La letra de esta canción no está disponible.") \
-  X(ShowVideo, "Show video", "Mostrar vídeo", "Mostrar video") \
   X(CardMenu, "Video options", "Opções do vídeo", "Opciones del video") \
   X(AddedLater, "Saved to Watch later", "Salvo em Assistir mais tarde", "Guardado en Ver más tarde") \
   X(AccountRequired, "Sign in to YouTube in Settings to save and subscribe.", "Conecte sua conta em Configurações para salvar e se inscrever.", "Inicia sesión en Configuración para guardar y suscribirte.") \
@@ -380,8 +372,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SearchClear, "Clear filters", "Limpar filtros", "Borrar filtros") \
   X(SearchAny, "Any", "Qualquer", "Cualquiera") \
   X(OnConsole, "On this console", "Neste console", "En esta consola") \
-  X(LocalLater, "Watch later · console", "Assistir mais tarde · console", "Ver más tarde · consola") \
-  X(LocalHistory, "Continue · console", "Continuar · console", "Continuar · consola") \
+  X(LocalLater, "Watch later · On this console", "Assistir mais tarde · Neste console", "Ver más tarde · En esta consola") \
+  X(LocalHistory, "Continue · On this console", "Continuar · Neste console", "Continuar · En esta consola") \
   X(LocalOnly, "Saved here. Never sent to your account.", "Salvo aqui. Nunca enviado à sua conta.", "Guardado aquí. Nunca se envía a tu cuenta.") \
   X(RemoveLocalLater, "Remove from local list", "Remover da lista local", "Quitar de la lista local") \
   X(ClearLocalHistory, "Clear local history", "Apagar histórico local", "Borrar historial local") \
@@ -406,7 +398,116 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SettingShortsHide, "Hide", "Esconder", "Ocultar") \
   X(SettingErrorReports, "Error reports", "Relatórios de erro", "Informes de errores") \
   X(SettingOn, "On", "Ligado", "Activado") \
-  X(SettingOff, "Off", "Desligado", "Desactivado")
+  X(SettingOff, "Off", "Desligado", "Desactivado") \
+  /* ---- F61 Início e coleção */ \
+  X(MembersOnly, "Members only", "Só para membros", "Solo para miembros") \
+  /* */ \
+  /* ---- F62 Busca e canal */ \
+  X(ChannelHome, "Home", "Início", "Inicio") \
+  X(SortRecent, "Latest", "Mais recentes", "Más recientes") \
+  X(SortPopular, "Trending", "Em alta", "En tendencia") \
+  X(SortOldest, "Oldest", "Mais antigos", "Más antiguos") \
+  X(SearchTypeChannels, "Channels", "Canais", "Canales") \
+  /* */ \
+  /* ---- F63 Player e Shorts */ \
+  X(PlayerShelfNext, "Up next", "A seguir", "A continuación") \
+  X(PlayerShelfChannel, "From the channel", "Do canal", "Del canal") \
+  X(PlayerShelfRelated, "Related", "Relacionados", "Relacionados") \
+  X(PlayerShelfBack, "Back to video", "Voltar ao vídeo", "Volver al vídeo") \
+  X(PlayerNoNext, "No next video", "Não há próximo vídeo", "No hay siguiente vídeo") \
+  X(PlayerNoPrev, "No previous video", "Não há vídeo anterior", "No hay vídeo anterior") \
+  X(PlayerLaterAdded, "Saved to Watch later", "Salvo em Assistir mais tarde", "Guardado en Ver más tarde") \
+  X(PlayerLaterRemoved, "Removed from Watch later", "Removido de Assistir mais tarde", "Quitado de Ver más tarde") \
+  X(ShortsStep, "Previous / next", "Anterior / próximo", "Anterior / siguiente") \
+  /* */ \
+  /* ---- F64 Configurações e controle */ \
+  X(CtlPlayPause, "Play / pause", "Tocar / pausar", "Reproducir / pausar") \
+  X(CtlAddQueue, "Add to queue", "Adicionar à fila", "Añadir a la cola") \
+  X(CtlSongVideo, "Song / Video", "Música / Vídeo", "Canción / Video") \
+  X(CtlSwitchTab, "Switch tab", "Trocar de aba", "Cambiar pestaña") \
+  X(CtlPrevNext, "Previous / next", "Anterior / próximo", "Anterior / siguiente") \
+  X(CtlPage, "Jump a page", "Pular uma página", "Saltar una página") \
+  X(CtlSeek, "Seek (hold)", "Avançar (segurar)", "Avanzar (mantener)") \
+  X(CtlSection, "Section", "Seção", "Sección") \
+  X(SecAccount, "Account", "Conta", "Cuenta") \
+  X(SecVideo, "Video", "Vídeo", "Video") \
+  X(SecSound, "Sound", "Som", "Sonido") \
+  X(SecScreen, "Screen and language", "Tela e idioma", "Pantalla e idioma") \
+  X(SecTimer, "Timer", "Timer", "Temporizador") \
+  X(SecPrivacy, "Privacy", "Privacidade", "Privacidad") \
+  X(SecSystem, "System", "Sistema", "Sistema") \
+  X(CtlVolume, "Volume", "Volume", "Volumen") \
+  X(SettingLiveLowLatency, "Live: lowest delay", "Live com atraso mínimo", "Directo con el menor retraso") \
+  X(LiveLowLatencyHelp, "Starts near live and catches up at 1.05x; TV only.", "Começa perto do ao vivo e alcança a 1,05x; só na TV.", "Empieza cerca del directo y alcanza a 1,05x; solo en la TV.") \
+  X(PageMenu, "Page options", "Opções da página", "Opciones de la página") \
+  X(CtlCheckAgain, "Check again", "Verificar de novo", "Comprobar de nuevo") \
+  X(UpdateToastHead, "Update ", "Atualização ", "Actualización ") \
+  X(UpdateToastTail, " available · Settings > System", " disponível · Configurações > Sistema", " disponible · Configuración > Sistema") \
+  X(SettingVolume, "TV volume", "Volume na TV", "Volumen en la TV") \
+  /* */ \
+  /* ---- F65 Música */ \
+  X(MusicSeekBar, "Seek", "Avançar ou voltar", "Adelantar o retroceder") \
+  X(MusicExplore, "Explore", "Explorar", "Explorar") \
+  X(MusicTopResult, "Top result", "Melhor resultado", "Mejor resultado") \
+  X(MusicFeatured, "Featured playlists", "Playlists em destaque", "Listas destacadas") \
+  X(MusicRelated, "Related", "Relacionados", "Relacionados") \
+  X(MusicRelatedEmpty, "Nothing related to this track.", "Nada relacionado a esta faixa.", "Nada relacionado con esta pista.") \
+  X(MusicAutoplay, "Autoplay", "Reprodução automática", "Reproducción automática") \
+  X(MusicAutoplayOn, "Autoplay on", "Reprodução automática ligada", "Reproducción automática activada") \
+  X(MusicAutoplayOff, "Autoplay off", "Reprodução automática desligada", "Reproducción automática desactivada") \
+  X(MusicLyricsFailed, "Could not load the lyrics.", "Não foi possível carregar a letra.", "No se pudo cargar la letra.") \
+  X(MusicAddedQueue, "Added to the queue", "Adicionado à fila", "Añadido a la cola") \
+  X(MusicMixOf, "Mix of", "Mix de", "Mix de") \
+  X(MusicLibrarySignIn, "Sign in with your account to see your Library.", "Entre com a sua conta para ver a sua Biblioteca.", "Inicia sesión con tu cuenta para ver tu Biblioteca.") \
+  X(MusicSongTab, "Song", "Música", "Canción") \
+  X(MusicVideoTab, "Video", "Vídeo", "Video") \
+  X(MusicMoveTrack, "Move track", "Mover faixa", "Mover pista") \
+  X(MusicMovingTrack, "Moving: up and down place it, A drops it", "Movendo: cima e baixo posicionam, A solta", "Moviendo: arriba y abajo la colocan, A la suelta") \
+  X(MusicShuffleOn, "Shuffle on", "Aleatório ligado", "Aleatorio activado") \
+  X(MusicShuffleOff, "Shuffle off", "Aleatório desligado", "Aleatorio desactivado") \
+  X(MusicRepeatOff, "Repeat off", "Repetir desligado", "Repetir desactivado") \
+  X(MusicRepeatAll, "Repeat the queue", "Repetir a fila", "Repetir la cola") \
+  X(MusicRepeatOne, "Repeat this track", "Repetir esta faixa", "Repetir esta pista") \
+  X(MusicQueueEmpty, "The queue is empty.", "A fila está vazia.", "La cola está vacía.") \
+  X(MusicQueueServer, "Jump and reorder are not available for this queue.", "Pular e reordenar não estão disponíveis nesta fila.", "Saltar y reordenar no están disponibles en esta cola.") \
+  X(MusicVideoLoading, "Loading the video…", "Carregando o vídeo…", "Cargando el vídeo…") \
+  /* */ \
+  /* ---- F66 controle pelo celular */ \
+  X(SettingPhoneRemote, "Phone as remote", "Celular como controle", "Móvil como control") \
+  X(PhoneRemoteHelp, "Control the app from a phone browser on the same Wi-Fi. Press A to see the address and the code.", "Controle o app pelo navegador do celular no mesmo Wi-Fi. Aperte A para ver o endereço e o código.", "Controla la app desde el navegador del móvil en el mismo Wi-Fi. Pulsa A para ver la dirección y el código.") \
+  X(RemoteTitle, "Phone as remote", "Celular como controle", "Móvil como control") \
+  X(RemoteSteps, "On your phone, connected to the same Wi-Fi, open this address in the browser and type the code.", "No celular, ligado no mesmo Wi-Fi, abra este endereço no navegador e digite o código.", "En el móvil, conectado al mismo Wi-Fi, abre esta dirección en el navegador y escribe el código.") \
+  X(RemoteCode, "Pairing code", "Código de pareamento", "Código de emparejamiento") \
+  X(RemoteSafe, "Only devices on your home network can connect. The code changes after each pairing.", "Só aparelhos da sua rede de casa conseguem conectar. O código muda a cada pareamento.", "Solo los dispositivos de tu red doméstica pueden conectarse. El código cambia en cada emparejamiento.") \
+  X(RemoteNoNetwork, "No network. Connect the console to the Wi-Fi or cable.", "Sem rede. Conecte o console ao Wi-Fi ou ao cabo.", "Sin red. Conecta la consola al Wi-Fi o al cable.") \
+  X(RemoteWrongCode, "Someone typed the wrong code. Read the new code above.", "Alguém errou o código. Leia o código novo acima.", "Alguien se equivocó con el código. Lee el código nuevo de arriba.") \
+  X(RemoteTooMany, "Too many wrong codes. Open it again to generate another code.", "Muitas tentativas erradas. Abra de novo para gerar outro código.", "Demasiados intentos incorrectos. Ábrelo de nuevo para generar otro código.") \
+  X(RemoteConnected, "Phone connected", "Celular conectado", "Móvil conectado") \
+  /* */ \
+  /* ---- F67 membros tocando */ \
+  X(LiveWaiting, "The live has not started yet or is paused", "A live ainda não começou ou está parada", "El directo aún no empezó o está detenido") \
+  X(LiveOnTv, "Live plays on the TV: the speaker does not receive live streams", "Live toca na TV: a caixa ainda não recebe transmissão ao vivo", "El directo suena en la TV: el altavoz aún no recibe transmisiones en vivo") \
+  /* */ \
+  /* ---- F71 Rodada 3 */ \
+  X(HomeLiveNone, "No one you follow is live right now.", "Ninguém que você segue está ao vivo agora.", "Nadie a quien sigues está en directo ahora.") \
+  X(HomeLiveSignIn, "Sign in to YouTube in Settings to see who you follow is live.", "Conecte sua conta em Configurações para ver quem você segue ao vivo.", "Inicia sesión en Configuración para ver quién de tus canales está en directo.") \
+  /* */ \
+  /* ---- Leva 2 (F85): tamanho do texto */ \
+  X(TextSize, "Text size", "Tamanho do texto", "Tamaño del texto") \
+  X(TextSizeNormal, "Normal", "Normal", "Normal") \
+  X(TextSizeLarge, "Large", "Grande", "Grande") \
+  X(TextSizeLarger, "Larger", "Maior", "Más grande") \
+  X(TextSizeHelp, "Bigger text and fewer columns. SD TVs always use at least Large.", "Textos maiores e menos colunas. TVs SD usam no mínimo Grande.", "Texto más grande y menos columnas. Las TV SD usan como mínimo Grande.") \
+  /* */ \
+  /* ---- Leva 2 (F86): telas e textos */ \
+  X(QuitTitle, "Exit Tube360?", "Sair do Tube360?", "¿Salir de Tube360?") \
+  X(AnswerYes, "Yes", "Sim", "Sí") \
+  X(AnswerNo, "No", "Não", "No") \
+  X(TryAgain, "Try again", "Tentar de novo", "Reintentar") \
+  X(NoLocalHistory, "Videos you watch on this console appear here.", "Os vídeos que você assistir neste console aparecem aqui.", "Los videos que veas en esta consola aparecen aquí.") \
+  X(NoLocalLater, "Videos you save for later on this console appear here.", "Os vídeos que você salvar para ver depois neste console aparecem aqui.", "Los videos que guardes para ver más tarde en esta consola aparecen aquí.") \
+  X(ListLoadFailed, "Could not load. Press A to retry.", "Não foi possível carregar. A para tentar de novo.", "No se pudo cargar. Pulsa A para reintentar.") \
+  /* ---- fim da lista */
 
 enum class Key {
 #define TEXT_KEY(k, en, pt, es) k,
@@ -435,20 +536,25 @@ inline std::string localCount(Lang lang, size_t count, bool history) {
 }
 inline Key quality(int q) { return q == 360 ? Key::Q360 : q == 480 ? Key::Q480 : Key::Q720; }
 
-// player.hpp mantém os diagnósticos internos; só a apresentação é traduzida.
+// player.hpp mantém os diagnósticos internos como CÓDIGOS (sem idioma); só a apresentação é traduzida.
+// Códigos: members, members_unsupported, private, age, gone, offline, clock, live_waiting, manual_quality_*, console; "Nest" no texto = alto-falante.
 inline Key playerError(const std::string& error) {
   if (error == "members_unsupported") return Key::MembersXboxUnavailable;
+  if (error == "live_waiting") return Key::LiveWaiting;
   if (error == "manual_quality_unavailable") return Key::ManualQualityMissing;
   if (error == "manual_quality_failed") return Key::ManualQualityFailed;
   if (error == "console") return Key::ConsoleVideoError;
-  if (error == "Sem conexão com o servidor do notebook") return Key::NoResponse;
-  if (error == "O servidor não conseguiu abrir este vídeo") return Key::VideoOpenError;
-  if (error == "O vídeo não chegou (o servidor fechou a conexão)") return Key::VideoClosed;
-  if (error == "Vídeo só para membros do canal") return Key::VideoMembers;
-  if (error == "Vídeo privado") return Key::VideoPrivate;
-  if (error == "Vídeo com restrição de idade") return Key::VideoAge;
-  if (error == "Vídeo indisponível no YouTube") return Key::VideoGone;
+  if (error == "members") return Key::VideoMembers;
+  if (error == "private") return Key::VideoPrivate;
+  if (error == "age") return Key::VideoAge;
+  if (error == "gone") return Key::VideoGone;
+  if (error == "offline") return Key::NetworkFailed;
+  if (error == "clock") return Key::ClockWrong;
   if (error.find("Nest") != std::string::npos) return Key::SpeakerError;
   return Key::VideoOpenError;
+}
+// Tentar de novo adianta quando a falha pode passar (rede, relógio, live que ainda não começou); vídeo de membros, privado, com idade ou removido não.
+inline bool playerRetryable(const std::string& error) {
+  return error != "members" && error != "members_unsupported" && error != "private" && error != "age" && error != "gone";
 }
 }  // namespace i18n

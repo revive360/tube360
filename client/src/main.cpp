@@ -1,4 +1,4 @@
-// Tube360: YouTube nativo no Xbox 360 (BadUpdate), servido pelo notebook (server/, docs/PROTOCOL.md).
+// Tube360: YouTube nativo no Xbox 360 (BadUpdate); protocolos em docs/PROTOCOL.md.
 // Um código só: no Fedora (janela do SDL, teclado ou controle) e no 360 (vulkan4xenon + SDL-xenon).
 // Interface de TV: menu lateral, categorias, grade e configurações, com a cor do vídeo em foco no ambiente.
 #include <SDL3/SDL.h>
@@ -20,11 +20,9 @@
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
 #include "stb_image.h"
-#define PL_MPEG_IMPLEMENTATION
-#include "pl_mpeg.h"
-#undef PL_MPEG_IMPLEMENTATION
 
 #include "gfx.hpp"
+#include "thumb_scale.hpp"
 #include "startup.hpp"
 #include "boot_log.h"
 #include "connection_error.hpp"
@@ -34,6 +32,7 @@
 #include "player.hpp"
 #include "music_player.hpp"
 #include "player_ui.hpp"
+#include "player_watch.hpp"
 #include "player_extras.hpp"
 #include "sponsorblock_worker.hpp"
 #include "player_text.hpp"
@@ -44,6 +43,7 @@
 #include "local_library.hpp"
 #include "yt/console_account.hpp"
 #include "sleep.hpp"
+#include "guide_watch.hpp"
 #include "icons.hpp"
 #include "cast/receiver.hpp"
 #ifdef TUBE360_F33_BENCH
@@ -55,6 +55,9 @@
 
 #ifdef __XSDK__
 #include "xsdk/net.h"
+#include "xsdk/kernel.h"
+#include "xsdk/xam.h"
+extern "C" int tube360_display_kernel;
 extern "C" void install_player_fault_handler();
 // XAM começa com recepção de 16 KB por socket; 63 KB segura o fluxo de vídeo com folga (xsdk/net.h).
 extern "C" const XsdkNetworkLimits xsdk_network_limits = {32, 8, 63, 16};
@@ -64,41 +67,59 @@ using gfx::Color;
 using gfx::rgb;
 using K = i18n::Key;
 
-// ---------------------------------------------------------------- tema
-namespace ui {
-const Color BG = rgb(0x0b0b0e), SURFACE = rgb(0x18181d), SURFACE2 = rgb(0x24242b), TEXT = rgb(0xf5f5f7),
-            MUTED = rgb(0xa1a1aa), FAINT = rgb(0x6b6b74), A1 = rgb(0xff0f3c), A2 = rgb(0xff5a52), INK = rgb(0x0b0b0e);
-enum { F_BODY, F_SMALL, F_CARD, F_H2, F_LOGO, F_BIG, F_KEY, F_TINY, F_HERO, F_CHAN, F_LOGOL, F_CODE, F_VIDEO_TITLE, F_META, F_DETAIL, F_CLOCK, F_BADGE };
-inline float W = 1280;
-constexpr float H = 720, RAIL = 96, X0 = 136;
-inline bool large = false, narrow = false;
-inline int columns(int preferred) { return narrow ? 2 : large ? std::min(3,preferred) : preferred; }
-inline Color alpha(Color c, float a) { return {c.r, c.g, c.b, c.a * a}; }
-inline Color mix(Color a, Color b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t}; }
-}  // namespace ui
+#include "ui_theme.hpp"
 
 struct ItemGrid {
-  struct GridRow { std::vector<int> items; bool shorts = false; };
+  struct GridRow { std::vector<int> items; bool shorts = false; std::string heading; bool carousel = false; int column = 0; };  // column: posição própria de cada prateleira rolável  // heading: título do grupo (Histórico por dia), só na 1ª fileira do grupo
   std::vector<GridRow> rows;
   std::vector<int> itemRows;
   int gridSize = -1, gridCols = 0, gridColumn = 0, shortColumn = 0;
-  bool gridHide = false;
-  template<class Item> void build(const std::vector<Item>& items, int& sel, int cols, bool hide) {
-    if (gridSize != (int)items.size() || gridCols != cols || gridHide != hide) {
-      gridSize = (int)items.size(); gridCols = cols; gridHide = hide;
+  bool gridHide = false, gridOnlyShorts = false; int gridGrouped = 0;
+  // grouped: 0 sem grupos; 1 grupos que quebram em fileiras (Histórico por dia); 2 uma fileira rolável por prateleira (Início da conta).
+  template<class Item> void build(const std::vector<Item>& items, int& sel, int cols, bool hide, int grouped = 0, bool onlyShorts = false) {
+    std::map<std::string,int> kept;
+    if (gridSize != (int)items.size() || gridCols != cols || gridHide != hide || gridGrouped != grouped || gridOnlyShorts != onlyShorts) {
+      gridSize = (int)items.size(); gridCols = cols; gridHide = hide; gridGrouped = grouped; gridOnlyShorts = onlyShorts;
+      for (const auto& r : rows) if (r.carousel) kept[r.heading] = r.column;  // a posição de cada prateleira sobrevive à continuação
       rows.clear(); itemRows.assign(items.size(), -1);
       int shortRow = -1;
+      std::string lastSection;
+      // A fileira de Shorts nasce onde o 1º Short aparece no feed, mas só depois de a fileira de vídeos de cima fechar: com um Short
+      // no 4º item a 1ª fileira ficava com 3 de 4 cartões. Os Shorts esperam aqui até a fileira encher (ou o grupo, ou a lista, acabar).
+      std::vector<int> waiting;
+      auto placeShorts = [&]() {
+        if (waiting.empty()) return;
+        shortRow = (int)rows.size(); rows.push_back({{},true});
+        for (int s : waiting) { rows[shortRow].items.push_back(s); itemRows[s] = shortRow; }
+        waiting.clear();
+      };
       for (int i = 0; i < gridSize; ++i) {
         if (items[i].shortForm) {
           if (hide) continue;
-          if (shortRow < 0) { shortRow = (int)rows.size(); rows.push_back({{},true}); }
-          rows[shortRow].items.push_back(i); itemRows[i] = shortRow;
+          if (shortRow >= 0) { rows[shortRow].items.push_back(i); itemRows[i] = shortRow; }
+          else if (!waiting.empty() || (!rows.empty() && !rows.back().shorts && !rows.back().carousel && (int)rows.back().items.size() < cols)) waiting.push_back(i);
+          else { waiting.push_back(i); placeShorts(); }
         } else {
-          if (rows.empty() || rows.back().shorts || (int)rows.back().items.size() == cols) rows.push_back({});
+          if (onlyShorts) continue;  // chip "Shorts" da busca: só os Shorts
+          bool newGroup = false;
+          if constexpr (requires { items[i].section; }) {
+            newGroup = grouped && !items[i].section.empty() && items[i].section != lastSection;
+            lastSection = items[i].section;  // só vídeos comuns: um Short no meio não esconde o título do dia
+          }
+          if (newGroup) placeShorts();
+          bool full = !rows.empty() && (int)rows.back().items.size() == cols;
+          if (!rows.empty() && rows.back().carousel && !rows.back().shorts && !newGroup) full = false;
+          if (rows.empty() || rows.back().shorts || full || newGroup) {
+            rows.push_back({});
+            if constexpr (requires { items[i].section; }) if (grouped && (newGroup || rows.size() == 1)) { rows.back().heading = items[i].section; rows.back().carousel = grouped == 2 && !items[i].section.empty(); }
+          }
           rows.back().items.push_back(i); itemRows[i] = (int)rows.size()-1;
+          if (!waiting.empty() && (int)rows.back().items.size() == cols) placeShorts();
         }
       }
+      placeShorts();
     }
+    for (auto& r : rows) if (r.carousel) { auto k = kept.find(r.heading); if (k != kept.end()) r.column = k->second; }
     if (rows.empty()) { sel = 0; return; }
     if (sel < 0 || sel >= gridSize || itemRows[sel] < 0) {
       int next = std::clamp(sel, 0, std::max(0, gridSize-1));
@@ -120,39 +141,23 @@ struct ItemGrid {
       col = std::clamp(col+horizontal,0,(int)rows[row].items.size()-1);
       sel = rows[row].items[col];
       if (rows[row].shorts) shortColumn = col; else gridColumn = col;
+      if (rows[row].carousel) rows[row].column = col;
     }
     if (vertical) {
       if (!rows[row].shorts) gridColumn = col;
+      if (rows[row].carousel) rows[row].column = col;
       int next = row+vertical;
       if (next < 0 || next >= (int)rows.size()) return false;
-      int column = rows[next].shorts ? shortColumn : gridColumn;
+      int column = rows[next].shorts ? shortColumn : rows[next].carousel ? rows[next].column : gridColumn;
       sel = rows[next].items[std::clamp(column,0,(int)rows[next].items.size()-1)];
     }
     return true;
   }
 };
 
-struct Video { std::string id, channel, views, title; int dur = -1; double pos = 0; yt::Membership members = yt::Membership::None; bool shortForm = false; };
+struct Video { std::string id, channel, views, title, date, section; int dur = -1; double pos = 0; yt::Membership members = yt::Membership::None; bool shortForm = false, live = false; };
 struct Feed { std::string title; std::vector<Video> items; bool loading = false; K error = K::None; std::string errorDetail; bool more = true, loadingMore = false, direct = false; ItemGrid layout; };
 struct Shelf { std::string title, query; Feed feed; int sel = 0; std::string kind = "search"; uint64_t stamp = 0; };
-
-static std::string fmtTime(double s) {
-  if (s < 0) s = 0;
-  int t = (int)s, h = t / 3600, m = (t / 60) % 60, sec = t % 60;
-  char b[32];
-  if (h) std::snprintf(b, sizeof(b), "%d:%02d:%02d", h, m, sec); else std::snprintf(b, sizeof(b), "%d:%02d", m, sec);
-  return b;
-}
-
-static void memberBadge(gfx::Gfx& g, yt::Membership members, i18n::Lang lang, float x, float y) {
-  if (members == yt::Membership::None) return;
-  bool access = members == yt::Membership::Accessible;
-  const char* label = i18n::get(lang, access ? K::Member : K::Members);
-  float w = gfx::textWidth(g, ui::F_TINY, label) + 12;
-  float h=ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+8) : 20;
-  gfx::rect(g, x, y, w, h, access ? rgb(0x20563f) : Color{0,0,0,0.86f}, 5);
-  gfx::text(g, ui::F_TINY, label, x + w / 2, y + (ui::large ? (h-g.fonts[ui::F_TINY].size)/2 : 3), access ? rgb(0xb5f3cd) : ui::TEXT, 1);
-}
 
 // ---------------------------------------------------------------- trabalho em segundo plano
 // kind: 0 home, 1 busca do usuário, 2 miniatura, 3 categoria, 5 controle/conta.
@@ -170,15 +175,19 @@ static void parseFeed(const std::vector<uint8_t>& raw, Feed& feed) {
     auto f = net::split(lines[i], '\t');
     if (f.size() < 5 || f[0].empty()) continue;
     Video v; v.id = f[0]; v.dur = std::atoi(f[1].c_str()); v.channel = f[2]; v.views = f[3]; v.title = f[4];
+    v.live = v.dur == 0; if (v.dur <= 0) v.dur = v.live ? 0 : -1;  // fio: 0 = ao vivo, -1 = desconhecida, > 0 = segundos
     if (f.size() > 5) { double pos = std::atof(f[5].c_str()); if (std::isfinite(pos)) v.pos = std::max(0.0, pos); }
     if (f.size() > 6) v.members = yt::membershipWire(f[6]);
     if (f.size() > 7) v.shortForm = f[7] == "short";
+    if (f.size() > 8) v.section = f[8];
+    if (f.size() > 9) v.date = f[9];
     feed.items.push_back(v);
   }
 }
 
 struct Worker {
-  net::Server srv; std::shared_ptr<yt::ConsoleAccount> consoleAccount; SDL_Mutex* mu = SDL_CreateMutex(); SDL_Condition* cv = SDL_CreateCondition();
+  SDL_Mutex* decodeMu = SDL_CreateMutex();  // uma decodificação grande por vez: as 3 threads de miniatura dividem o mesmo núcleo, e assim o pico de memória é de uma imagem HD só
+  std::shared_ptr<yt::ConsoleAccount> consoleAccount; SDL_Mutex* mu = SDL_CreateMutex(); SDL_Condition* cv = SDL_CreateCondition();
   std::deque<Job> jobs; std::deque<Result> results; bool quit = false, finishJobs = false; int hw = 5;
   std::string musicToken;
   std::atomic_uint64_t musicRevision{0};
@@ -210,7 +219,6 @@ struct Worker {
       std::string access = musicToken;
       SDL_UnlockMutex(mu);
       Result r; r.kind = j.kind; r.key = j.a; r.stamp = j.stamp; r.offset = j.offset;
-      net::Response resp;
       if (j.kind == 6 && yt::catalog::supported(j.a)) {
         if (j.catalogBackend != musicRevision.load() || (consoleAccount && j.backend != consoleAccount->revision())) continue;
         r.catalogRoute = true; r.catalogBackend = j.catalogBackend;
@@ -224,8 +232,9 @@ struct Worker {
           r.catalog=true;
         }
         bool accountFallback = !r.catalog && consoleAccount && consoleAccount->active() && yt::ConsoleAccount::supports(j.a);
-        if (!r.catalog && !net::serverEnabled && !accountFallback) { r.feed.error = K::NoResponse; r.feed.title.clear(); }
-        if (r.catalog || (!net::serverEnabled && !accountFallback)) {
+        // "signed_out" (Biblioteca sem conta) chega ao cliente como pedido de login, não como falta de resposta
+        if (!r.catalog && !accountFallback && r.feed.title != "error\tsigned_out\n") { r.feed.error = K::NoResponse; r.feed.title.clear(); }
+        if (r.catalog || !accountFallback) {
           LOG("catalogo console: %s, %u bytes, music=%s%s%s",j.a.substr(0,j.a.find('?')).c_str(),(unsigned)r.feed.title.size(),catalog.musicSource.c_str(),
               catalog.authError.empty() ? "" : ", conta recusada: ",catalog.authError.c_str());
           SDL_LockMutex(mu); results.push_back(std::move(r)); SDL_UnlockMutex(mu); continue;
@@ -249,12 +258,15 @@ struct Worker {
             std::vector<uint8_t> raw(reply.body.begin(), reply.body.end()); parseFeed(raw, r.feed);
           } else r.feed.title = std::move(reply.body);
         } else if (j.kind == 6) {
+          // O kind 6 leva as listas (/api/nav, canal) E as ações da conta (Assistir mais tarde, inscrever, fila): só a lista "não carregou".
+          const std::string route = j.a.substr(0, j.a.find('?'));
+          const bool list = route == "/api/nav" || route == "/api/nav/channel";
           r.feed.title = std::string("erro\t") + i18n::get(j.lang,
-              reply.error == "signed_out" ? K::AccountRequired : K::ActionFailed) + "\n";
+              reply.error == "signed_out" ? K::AccountRequired : list ? K::ListLoadFailed : K::ActionFailed) + "\n";
         } else r.feed.error = K::BadResponse;
         if (j.kind == 7 && !reply.ok()) LOG("histórico nativo: %s", reply.error.c_str());
       };
-      if (accountRoute && (!net::serverEnabled || consoleAccount->active()) && !(j.native && feedJob && j.feedKind == "home")) {
+      if (accountRoute && !(j.native && feedJob && j.feedKind == "home")) {
         nativeAccount();
         if (j.kind == 7) continue;
         SDL_LockMutex(mu); results.push_back(std::move(r)); SDL_UnlockMutex(mu);
@@ -271,10 +283,12 @@ struct Worker {
           r.feed.direct = true;
           for (auto& card : page.cards) {
             Video v; v.id = std::move(card.id); v.title = std::move(card.title); v.members = card.members; v.shortForm = card.shortForm;
+            v.channel = std::move(card.channel); v.views = std::move(card.views); v.date = std::move(card.date); v.dur = card.duration;
+            v.live = v.dur == 0;  // Card: 0 = ao vivo (liveMark no collect), -1 = desconhecida
             r.feed.items.push_back(std::move(v));
           }
           r.feed.title = j.kind == 6 ? j.query : j.a;
-        } else if (!net::serverEnabled) {
+        } else {
           r.feed.error = connection::message(page.failure);
           if(page.failure==yt::Failure::TLS_DATE)r.feed.errorDetail=std::string(i18n::get(j.lang,K::ConsoleClock))+connection::clock();
           LOG("catalogo: falha %s%s%s",yt::failureName(page.failure),r.feed.errorDetail.empty()?"":" ",r.feed.errorDetail.c_str());
@@ -284,124 +298,113 @@ struct Worker {
         SDL_LockMutex(mu); results.push_back(std::move(r)); SDL_UnlockMutex(mu);
         continue;
       }
-      if (j.kind == 6) {
-        if (!net::get(srv, j.a, resp, 30000, 512 * 1024)) r.feed.error = K::NoResponse;
-        r.feed.title.assign(resp.body.begin(), resp.body.end());
-      } else if (j.kind == 5) {
-        if (!net::get(srv, j.a, resp, 8000, 4096)) r.feed.error = K::NoResponse;
-        r.feed.title.assign(resp.body.begin(), resp.body.end());
-      } else if (j.kind == 0 || j.kind == 1 || j.kind == 3) {
-        std::string path = "/api/feed?kind=" + j.feedKind + "&n=24&lang=" + i18n::code(j.lang);
-        if (j.feedKind == "search") path += "&q=" + net::urlEncode(j.a);
-        if (j.fresh) path += "&fresh=1";
-        if (j.offset) path += "&offset=" + std::to_string(j.offset);
-        if (!net::get(srv, path, resp, 30000)) r.feed.error = K::NoResponse;
-        else parseFeed(resp.body, r.feed);
+      // Só miniatura chega aqui com rota própria; os outros pedidos sem conta, catálogo nem busca nativa não têm de onde responder.
+      if (j.kind != 2) {
+        r.feed.error = K::NoResponse;
       } else {
-        std::string size = "?w=" + std::to_string(j.w) + "&h=" + std::to_string(j.h);
+        std::vector<uint8_t> image;
         bool native = false;
         if (consoleAccount && j.a.rfind("~yt", 0) == 0) {
           auto url = consoleAccount->pictureUrl(j.a);
           auto img = url.empty() ? yt::Response{} : https->request(url);
           native = img.status == 200 && img.error.empty();
-          if (native) resp.body.assign(img.body.begin(), img.body.end());
+          if (native) image.assign(img.body.begin(), img.body.end());
         }
         bool markedBanner = !j.a.empty() && j.a.front() == '!';
         bool banner = markedBanner || (j.w == 1184 && j.h == 160);
         std::string address = markedBanner ? j.a.substr(1) : j.a;
         bool artwork = !yt::catalog::imageUrl(address).empty(), jpegTried=false;
-        if (artwork) {
+        // #15: fonte da miniatura. Cartão de até 640 px: sddefault.jpg (640x480, a faixa preta é cortada na decodificação); só acima
+        // de 640 px o hq720.jpg (1280x720). Sem elas, a URL do feed e por último o JPEG de 320x180. Cada miniatura loga a fonte.
+        const bool wide = j.w > 640;
+        const char* source = "feed";
+        if (artwork && !banner) {
+          auto hd = wide ? yt::catalog::hdThumbnail(address) : yt::catalog::sdThumbnail(address);
+          if (!hd.empty()) {
+            auto img = https->request(hd);
+            if (img.status == 200 && img.error.empty()) { native = true; source = wide ? "hq720" : "sd"; image.assign(img.body.begin(), img.body.end()); }
+          }
+        }
+        if (artwork && !banner && !native) {
+          auto art = yt::catalog::sizedArt(address, std::max(j.w, j.h));
+          if (!art.empty()) {
+            auto img = https->request(art);
+            if (img.status == 200 && img.error.empty()) { native = true; source = "art"; image.assign(img.body.begin(), img.body.end()); }
+          }
+        }
+        if (artwork && !native) {
           auto img = https->request(yt::catalog::imageUrl(address));
           native = img.status == 200 && img.error.empty();
-          if (native) resp.body.assign(img.body.begin(),img.body.end());
+          if (native) image.assign(img.body.begin(),img.body.end());
           else {
             auto fallback=yt::catalog::jpegThumbnail(address);
             if(!fallback.empty() && fallback!=yt::catalog::imageUrl(address)){
               jpegTried=true;auto jpg=https->request(fallback);native=jpg.status==200 && jpg.error.empty();
-              if(native)resp.body.assign(jpg.body.begin(),jpg.body.end());
+              if(native){source="fallback";image.assign(jpg.body.begin(),jpg.body.end());}
             }
           }
         }
-        if (!native && (j.native || !net::serverEnabled || (consoleAccount && consoleAccount->active())) && j.a.size() == 11 && j.a.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == std::string::npos) {
-          auto img = https->request("https://i.ytimg.com/vi/" + j.a + "/mqdefault.jpg");
+        if (!native && j.a.size() == 11 && j.a.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == std::string::npos) {
+          // #15 (por id): sddefault.jpg até 640 px de largura, hq720.jpg acima disso; sem elas a de 320x180 de sempre.
+          // A decodificação grande é serializada (decodeMu) e o slot da GPU segue com o tamanho do cartão.
+          yt::Response img;
+          img = https->request("https://i.ytimg.com/vi/" + j.a + (wide ? "/hq720.jpg" : "/sddefault.jpg")); source = wide ? "hq720" : "sd";
+          if (!(img.status == 200 && img.error.empty())) { img = https->request("https://i.ytimg.com/vi/" + j.a + "/mqdefault.jpg"); source = "fallback"; }
           native = img.status == 200 && img.error.empty();
-          if (native) resp.body.assign(img.body.begin(), img.body.end());
+          if (native) image.assign(img.body.begin(), img.body.end());
         }
-        if (native || (!artwork && net::get(srv, "/api/thumb/" + (j.a[0] == '~' ? "nav/" + j.a.substr(1) : j.a) + size, resp, 10000))) {
+        if (native) {
           int w, h, n;
           // Não decodifica dimensões arbitrárias recebidas pela rede.
-          if (!stbi_info_from_memory(resp.body.data(), (int)resp.body.size(), &w, &h, &n) || (artwork || (native && j.a.rfind("~yt",0) == 0) ? (w < 1 || h < 1 || w > 2048 || h > 2048 || int64_t(w)*h > 2097152) : native ? (w != 320 || h != 180) : (w != j.w || h != j.h))) { w = h = 0; }
+          if (!stbi_info_from_memory(image.data(), (int)image.size(), &w, &h, &n) || (artwork || (native && j.a.rfind("~yt",0) == 0) ? (w < 1 || h < 1 || w > 2048 || h > 2048 || int64_t(w)*h > 2097152) : native ? !((w == 320 && h == 180) || (w == 640 && h == 480) || (w == 1280 && h == 720)) : (w != j.w || h != j.h))) { w = h = 0; }
           if (!w && artwork && !jpegTried) {
             auto fallback=yt::catalog::jpegThumbnail(address);
             if(!fallback.empty() && fallback!=address){
               auto jpg=https->request(fallback);
               if(jpg.status==200 && jpg.error.empty()){
-                resp.body.assign(jpg.body.begin(),jpg.body.end());
-                if(!stbi_info_from_memory(resp.body.data(),int(resp.body.size()),&w,&h,&n) || w<1 || h<1 || w>2048 || h>2048 || int64_t(w)*h>2097152)w=h=0;
+                image.assign(jpg.body.begin(),jpg.body.end());
+                if(!stbi_info_from_memory(image.data(),int(image.size()),&w,&h,&n) || w<1 || h<1 || w>2048 || h>2048 || int64_t(w)*h>2097152)w=h=0;
                 LOG("miniatura: JPEG fallback ok=%d",w>0);
+                source = "fallback";
               }
             }
           }
-          unsigned char* px = w ? stbi_load_from_memory(resp.body.data(), (int)resp.body.size(), &w, &h, &n, 4) : nullptr;
+          const bool bigImage = int64_t(w) * h > 400000;
+          if (bigImage) SDL_LockMutex(decodeMu);
+          const uint32_t decodeStart = SDL_GetTicks();
+          unsigned char* px = w ? stbi_load_from_memory(image.data(), (int)image.size(), &w, &h, &n, 4) : nullptr;
+          const uint32_t decodeMs = SDL_GetTicks() - decodeStart;
+          const int decodedW = w, decodedH = h;
+          int cropY = 0, cropH = h;  // sddefault (640x480): corta 60 px de cima e de baixo, ficando 640x360 (16:9 vem com faixa preta; vertical vem com fundo desfocado)
+          if (px && !std::strcmp(source, "sd") && w == 640 && h == 480) { cropY = 60; cropH = 360; }
           if (px) {
             r.w = j.w; r.h = j.h;
             if (artwork || (native && j.a.rfind("~yt",0) == 0)) {
               r.rgba.assign((size_t)j.w*j.h*4,0);
-              double scale = std::min(double(j.w)/w,double(j.h)/h);
-              int dw = std::max(1,int(w*scale)), dh = std::max(1,int(h*scale));
+              double scale = std::min(double(j.w)/w,double(j.h)/cropH);
+              int dw = std::max(1,int(w*scale)), dh = std::max(1,int(cropH*scale));
               if (banner) { dw = j.w; dh = j.h; }
               int dx = (j.w-dw)/2, dy = (j.h-dh)/2;
-              for (int y = 0; y < dh; ++y) for (int x = 0; x < dw; ++x)
-                std::memcpy(r.rgba.data()+4*((y+dy)*j.w+x+dx),px+4*((y*h/dh)*w+x*w/dw),4);
+              if (w > dw || cropH > dh) boxScale(px, w, h, 0, cropY, w, cropH, r.rgba.data() + 4 * ((size_t)dy * j.w + dx), 4 * j.w, dw, dh);
+              else for (int y = 0; y < dh; ++y) for (int x = 0; x < dw; ++x)
+                std::memcpy(r.rgba.data()+4*((y+dy)*j.w+x+dx),px+4*(((cropY+y*cropH/dh))*w+x*w/dw),4);
             } else if (w == j.w && h == j.h) r.rgba.assign(px, px + (size_t)w*h*4);
             else {
               r.rgba.resize((size_t)j.w*j.h*4);
-              for (int y=0; y<j.h; ++y) for (int x=0; x<j.w; ++x)
-                std::memcpy(r.rgba.data() + 4*(y*j.w+x), px + 4*((y*h/j.h)*w + x*w/j.w), 4);
+              if (w > j.w || cropH > j.h) boxScale(px, w, h, 0, cropY, w, cropH, r.rgba.data(), 4 * j.w, j.w, j.h);
+              else for (int y=0; y<j.h; ++y) for (int x=0; x<j.w; ++x)
+                std::memcpy(r.rgba.data() + 4*(y*j.w+x), px + 4*(((cropY+y*cropH/j.h))*w + x*w/j.w), 4);
             }
             stbi_image_free(px);
+            LOG("miniatura: fonte=%s %dx%d%s -> %dx%d decod=%ums", source, decodedW, decodedH, cropH != decodedH ? " (corte 640x360)" : "", j.w, j.h, (unsigned)decodeMs);
           }
+          if (bigImage) SDL_UnlockMutex(decodeMu);
         }
-      }
-      bool safeFallback = feedJob || accountPath == "/api/account" || accountPath == "/api/account/login" ||
-          accountPath.rfind("/api/nav?", 0) == 0 || accountPath.rfind("/api/nav/channel?", 0) == 0 || accountPath.ends_with("/next");
-      if (accountRoute && safeFallback && r.feed.error == K::NoResponse) {
-        consoleAccount->select(true);
-        r.feed = {}; nativeAccount();
       }
       SDL_LockMutex(mu); results.push_back(std::move(r)); SDL_UnlockMutex(mu);
     }
   }
   bool pop(Result& r) { SDL_LockMutex(mu); bool ok = !results.empty(); if (ok) { r = std::move(results.front()); results.pop_front(); } SDL_UnlockMutex(mu); return ok; }
-};
-
-// ---------------------------------------------------------------- controle pelo celular (poll a cada ~500 ms)
-struct Remote {
-  net::Server srv; SDL_Mutex* mu = SDL_CreateMutex(); std::deque<std::vector<std::string>> cmds; std::atomic_bool quit{false};
-  std::string playing, ended; double pos = 0, dur = 0; bool paused = false; bool online = false;
-  static int main(void* p) { ((Remote*)p)->loop(); return 0; }
-  void loop() {
-    player::moveToHardwareThread(5);
-    while (!quit) {
-      if (!net::serverEnabled) { SDL_Delay(100); continue; }
-      SDL_LockMutex(mu);
-      char q[256];
-      std::snprintf(q, sizeof(q), "/api/remote/poll?playing=%s&pos=%.1f&dur=%.1f&paused=%d&ended=%s", playing.c_str(), pos, dur, paused ? 1 : 0, ended.c_str());
-      ended.clear();
-      SDL_UnlockMutex(mu);
-      net::Response r;
-      bool ok = net::get(srv, q, r, 3000, 4096);
-      SDL_LockMutex(mu);
-      ok = ok && net::serverEnabled; online = ok;
-      if (ok) {
-        std::string line(r.body.begin(), r.body.end());
-        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
-        if (!line.empty() && line != "none") cmds.push_back(net::split(line, '\t'));
-      }
-      SDL_UnlockMutex(mu);
-      SDL_Delay(ok ? 450 : 2000);
-    }
-  }
 };
 
 // ---------------------------------------------------------------- miniaturas na GPU (vagas reaproveitadas) e cor média
@@ -519,168 +522,25 @@ struct Input {
   void clear() { for (auto& f : fired) f = false; }
 };
 
-// ---------------------------------------------------------------- peças de desenho
-static const Color XA = rgb(0x7ed957), XB = rgb(0xff5a52), XX = rgb(0x4ea8ff), XY = rgb(0xffd23f), XG = rgb(0xd4d4d8);
-
-// Botões do controle no estilo do Xbox One/Series (pedido do Pedro: nada do padrão colorido do 360): botão escuro com
-// aro fino e a letra colorida; View e Menu como ícones; LB/RB, setas e afins numa pílula escura com texto branco.
-static float buttonGlyph(gfx::Gfx& g, float x, float y, const char* label, Color c) {
-  const Color body = rgb(0x18181b), ring = ui::alpha(rgb(0xffffff), 0.22f);
-  float d=ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+10) : 24, k=d/24;
-  float textY=y+(ui::large ? (d-g.fonts[ui::F_TINY].size)/2 : 5);
-  std::string l = label;
-  const K buttons[] = {K::BtnA, K::BtnB, K::BtnX, K::BtnY, K::BtnView, K::BtnMenu, K::BtnShoulders, K::BtnTriggers, K::BtnHorizontal, K::BtnVertical};
-  for (K key : buttons) if (l == i18n::get(i18n::Lang::EN, key)) { label = i18n::get(i18n::Lang::EN, key); break; }
-  if (l == i18n::get(i18n::Lang::EN, K::BtnHorizontal)) {
-    gfx::rect(g, x, y, 40*k, d, ring, d/2);
-    gfx::rect(g, x + 1.2f*k, y + 1.2f*k, 37.6f*k, 21.6f*k, body, 10.8f*k);
-    gfx::triangle(g, x + 9*k, y + 12*k, x + 15*k, y + 7*k, x + 15*k, y + 17*k, XG);
-    gfx::triangle(g, x + 31*k, y + 12*k, x + 25*k, y + 7*k, x + 25*k, y + 17*k, XG);
-    return 40*k;
-  }
-  if (l == "A" || l == "B" || l == "X" || l == "Y") {
-    gfx::rect(g, x, y, d, d, ring, d/2);
-    gfx::rect(g, x + 1.2f*k, y + 1.2f*k, 21.6f*k, 21.6f*k, body, 10.8f*k);
-    gfx::text(g, ui::F_TINY, label, x + d/2, textY, c, 1);
-    return d;
-  }
-  if (l == "View" || l == "Menu") {
-    gfx::rect(g, x, y, d, d, ring, d/2);
-    gfx::rect(g, x + 1.2f*k, y + 1.2f*k, 21.6f*k, 21.6f*k, body, 10.8f*k);
-    Color w = rgb(0xf4f4f5);
-    if (l == "Menu") for (int i = 0; i < 3; i++) gfx::rect(g, x + 7*k, y + (7.5f+i*4)*k, 10*k, 1.6f*k, w, 0.8f*k);
-    else { gfx::rect(g, x + 6*k, y + 6*k, 8*k, 7*k, w, 1.2f*k); gfx::rect(g, x + 7.3f*k, y + 7.3f*k, 5.4f*k, 4.4f*k, body, 0.5f*k);
-           gfx::rect(g, x + 10*k, y + 10*k, 8*k, 7*k, w, 1.2f*k); gfx::rect(g, x + 11.3f*k, y + 11.3f*k, 5.4f*k, 4.4f*k, body, 0.5f*k); }
-    return d;
-  }
-  float w = gfx::textWidth(g, ui::F_TINY, label) + 18;
-  gfx::rect(g, x, y, w, d, ring, d/2);
-  gfx::rect(g, x + 1.2f, y + 1.2f, w - 2.4f, d - 2.4f, body, d/2 - 1.2f);
-  gfx::text(g, ui::F_TINY, label, x + w / 2, textY, rgb(0xf4f4f5), 1);
-  return w;
-}
-static float hint(gfx::Gfx& g, float x, float y, const char* btn, Color bc, const char* label) {
-  float w = buttonGlyph(g, x, y, btn, bc);
-  return x + w + 8 + gfx::text(g, ui::F_SMALL, label, x + w + 8, y + 2, ui::MUTED) + 26;
-}
-
-// Marca: o logo "Órbita" (anel fino em degradê em volta do play) com o nome ao lado; o "360" no fim sai em peso leve.
-// Padrão: "Tube360" com play em círculo. marca.txt ao lado do .xex troca: 1ª linha o nome, 2ª linha "retangulo" para o
-// play num retângulo arredondado.
-static bool brandRect = false;
-static std::string brandName = "Tube360";
-static float wordmark(gfx::Gfx& g, float x, float y, float a, Color bg) {
-  const float d = 40;
-  gfx::rectGrad(g, x, y, d, d, ui::alpha(rgb(0xffffff), 0.9f * a), ui::alpha(rgb(0xffffff), 0.12f * a), ui::alpha(rgb(0xff0033), 0.95f * a),
-                ui::alpha(rgb(0xffffff), 0.12f * a), d / 2);
-  gfx::rect(g, x + 1.5f, y + 1.5f, d - 3, d - 3, bg, d / 2 - 1.5f);
-  if (brandRect) {
-    float pw = 25, ph = 17.5f, px = x + (d - pw) / 2, py = y + (d - ph) / 2;
-    gfx::rect(g, px, py, pw, ph, ui::alpha(rgb(0xff0033), a), 5);
-    gfx::triangle(g, px + pw * 0.40f, py + ph * 0.28f, px + pw * 0.40f, py + ph * 0.72f, px + pw * 0.67f, py + ph * 0.5f, ui::alpha(rgb(0xffffff), a));
-  } else {
-    float c = 22, cx = x + (d - c) / 2, cy = y + (d - c) / 2;
-    gfx::rectGrad(g, cx, cy, c, c, ui::alpha(ui::A2, a), ui::alpha(ui::A1, a), ui::alpha(ui::A1, a), ui::alpha(ui::A1, a), c / 2);
-    gfx::triangle(g, cx + c * 0.38f, cy + c * 0.27f, cx + c * 0.38f, cy + c * 0.73f, cx + c * 0.75f, cy + c * 0.5f, ui::alpha(rgb(0xffffff), a));
-  }
-  float tx = x + d + 14;
-  std::string main = brandName, tail;
-  if (main.size() > 3 && main.compare(main.size() - 3, 3, "360") == 0) { tail = "360"; main.resize(main.size() - 3); }
-  bool gap = !main.empty() && main.back() == ' ';
-  while (!main.empty() && main.back() == ' ') main.pop_back();
-  float w = gfx::text(g, ui::F_LOGO, main, tx, y + 4, ui::alpha(ui::TEXT, a));
-  float w2 = tail.empty() ? 0 : gfx::text(g, ui::F_LOGOL, tail, tx + w + (gap ? 12 : 4), y + 4, ui::alpha(ui::TEXT, 0.85f * a), 0, gap ? 3 : 1);
-  return d + 14 + w + 12 + w2;
-}
-
-// Ícones do Phosphor (icons.hpp): atlas branco com o alfa do SVG, tingido na hora. big = 48 px, senão 24 px; desenhados
-// no tamanho exato do atlas e em pixel inteiro, para não borrar.
-static gfx::Tex iconTex;
-static void loadIcons(gfx::Gfx& g) {
-  std::vector<unsigned char> rgba((size_t)icons::W * icons::H * 4, 255);
-  for (int i = 0; i < icons::W * icons::H; i++) rgba[(size_t)i * 4 + 3] = icons::ALPHA[i];
-  iconTex = gfx::makeImage(g, icons::W, icons::H, VK_FORMAT_R8G8B8A8_UNORM, true);
-  gfx::upload(g, iconTex, rgba.data(), rgba.size());
-}
-static void glyph(gfx::Gfx& g, int which, bool big, float x, float y, Color c) {
-  int row=(g.scale > 1 ? 2 : 0) + (big ? 0 : 1), top=0;
-  for (int i=0;i<row;++i) top+=icons::SIZES[i];
-  const float s = (float)icons::SIZES[row], u = (float)(which * icons::CELL), v = (float)top;
-  gfx::imagePart(g, iconTex, std::round(x), std::round(y), s / std::max(1.f,g.scale), s / std::max(1.f,g.scale), u / icons::W, v / icons::H, (u + s) / icons::W, (v + s) / icons::H, c);
-}
-
-// O UV usa a linha do peso escolhido; o tamanho do quad é o da rasterização.
-static void playerIcon(gfx::Gfx& g, icons::PlayerIcon iconId, float cx, bool focused, bool marked = false) {
-  int level = g.scale > 1 ? 1 : 0;
-  const auto& sprite = icons::PLAYER[level][iconId];
-  float size = sprite.size / std::max(1.f,g.scale), y = focused || marked ? icons::FILL_Y[level] : icons::REGULAR_Y[level];
-  if (focused) gfx::rect(g, cx - 22, 644, 44, 44, rgb(0xf4f4f5), 22);
-  gfx::imagePart(g, iconTex, cx - size / 2, 666 - size / 2, size, size,
-      float(sprite.x) / icons::W, y / icons::H, float(sprite.x + sprite.size) / icons::W, (y + sprite.size) / icons::H,
-      focused ? ui::INK : rgb(0xf4f4f5));
-}
-
-static void playerTip(gfx::Gfx& g, float cx, const PlayerText& label, const PlayerText& value, bool transport) {
-  float w = std::max(label.width, value.width) + 24, h = transport ? (ui::large ? 38 : 26) : value.text.empty() ? (ui::large ? 44 : 31) : (ui::large ? 76 : 48);
-  float x = std::clamp(cx - w / 2, 32.f, ui::W - 32 - w), y = (transport ? 636 : 632) - h;
-  gfx::rect(g, x, y, w, h, ui::alpha(rgb(0x18181b), 0.94f), 10);
-  gfx::text(g, ui::F_CARD, label.text, x + w / 2, y + (transport ? 4 : 7), ui::TEXT, 1);
-  if (!value.text.empty()) gfx::text(g, ui::F_DETAIL, value.text, x + w / 2, y + (ui::large ? 42 : 26), ui::MUTED, 1);
-}
-
-// Ícones desenhados com formas (24 px), centrados em (cx, cy).
-static void icon(gfx::Gfx& g, int which, float cx, float cy, Color c, Color bg) {
-  if (which == 0) {  // início: casa
-    gfx::triangle(g, cx - 12, cy - 1, cx, cy - 12, cx + 12, cy - 1, c);
-    gfx::rect(g, cx - 8, cy - 2, 16, 13, c, 2);
-    gfx::rect(g, cx - 3, cy + 3, 6, 8, bg, 1);
-  } else if (which == 1) {  // buscar: lupa
-    gfx::rect(g, cx - 11, cy - 11, 17, 17, c, 8.5f);
-    gfx::rect(g, cx - 8, cy - 8, 11, 11, bg, 5.5f);
-    gfx::triangle(g, cx + 2, cy + 5, cx + 5, cy + 2, cx + 12, cy + 9, c);
-    gfx::triangle(g, cx + 2, cy + 5, cx + 12, cy + 9, cx + 9, cy + 12, c);
-  } else if (which == 2) {  // celular
-    gfx::rect(g, cx - 8, cy - 12, 16, 24, c, 4);
-    gfx::rect(g, cx - 5.5f, cy - 9, 11, 16, bg, 2);
-    gfx::rect(g, cx - 2, cy + 8, 4, 2, bg, 1);
-  } else if (which == 3) {  // engrenagem: aro e oito dentes
-    for (int i = 0; i < 8; i++) {
-      float a = i * 6.2831853f / 8;
-      gfx::rect(g, cx + std::cos(a) * 10 - 3, cy + std::sin(a) * 10 - 3, 6, 6, c, 1.5f);
-    }
-    gfx::rect(g, cx - 10, cy - 10, 20, 20, c, 10);
-    gfx::rect(g, cx - 4, cy - 4, 8, 8, bg, 4);
-  } else if (which == 5) {
-    gfx::rect(g, cx + 4, cy - 12, 3, 20, c, 1); gfx::rect(g, cx - 4, cy - 12, 11, 4, c, 1);
-    gfx::rect(g, cx - 8, cy + 2, 14, 9, c, 4.5f);
-  } else if (which == 6) {
-    for (int i = 0; i < 3; i++) gfx::rect(g, cx - 12 + i * 8, cy - 11, 5, 22, c, 1);
-  } else if (which == 7) {
-    gfx::rect(g, cx - 11, cy - 7, 22, 17, c, 3); gfx::rect(g, cx - 7, cy - 12, 14, 2, c, 1);
-    gfx::triangle(g, cx - 3, cy - 3, cx - 3, cy + 6, cx + 5, cy + 1.5f, bg);
-  } else {  // sair: liga/desliga
-    gfx::rect(g, cx - 11, cy - 10, 22, 22, c, 11);
-    gfx::rect(g, cx - 8, cy - 7, 16, 16, bg, 8);
-    gfx::rect(g, cx - 4.5f, cy - 13, 9, 9, bg, 0);
-    gfx::rect(g, cx - 1.5f, cy - 13, 3, 11, c, 1.5f);
-  }
-}
-
-static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
-  for (int i = 0; i < 12; i++) {
-    float a = (float)(i / 12.0 * 6.2831853 + t * 4.5);
-    float k = (float)i / 11.f;
-    Color c = ui::mix(ui::A1, ui::A2, k); c.a = 0.15f + 0.85f * k;
-    gfx::rect(g, cx + std::cos(a) * r - 4, cy + std::sin(a) * r - 4, 8, 8, c, 4);
-  }
-}
-
 #include "music_navigation.hpp"
+#include "ui_cards.hpp"
 #include "local_library_ui.hpp"
 #include "update/ui.hpp"
 #include "nest_picker.hpp"
 #include "sponsorblock_ui.hpp"
 #include "search_ui.hpp"
+#include "ui_context.hpp"
+#include "ui_home.hpp"
+#include "ui_settings.hpp"
+#include "ui_shell.hpp"
+#include "ui_search.hpp"
+#include "ui_collection.hpp"
+#include "ui_channel.hpp"
+#include "ui_player.hpp"
+#include "ui_shorts.hpp"
+#include "ui_remote_panel.hpp"
+#include "remote_page.hpp"
+#include "ui_music.hpp"
 #ifndef __XSDK__
 #include "../../bench/search/frame_probe.hpp"
 #endif
@@ -732,18 +592,6 @@ int run(int argc, char** argv) {
 #if defined(TUBE360_F40_BENCH) || defined(TUBE360_F33_BENCH)
   if (FILE* f = std::fopen((assets + "mudo.txt").c_str(), "r")) { player::benchMute = true; std::fclose(f); LOG("bancada: mudo.txt, volume zero"); }
 #endif
-  net::Server srv;
-  if (FILE* f = std::fopen((assets + "server.txt").c_str(), "r")) {
-    char ip[64] = {0}; int port = 0;
-    if (std::fscanf(f, "%63s %d", ip, &port) == 2) { srv.ip = ip; srv.port = port; }
-    std::fclose(f);
-  }
-  if (const char* e = std::getenv("XT_SERVER")) { char ip[64] = {0}; int port = 0; if (std::sscanf(e, "%63[^:]:%d", ip, &port) == 2) { srv.ip = ip; srv.port = port; } }
-  // Sem server.txt (nem XT_SERVER) o app é só do console: nenhum pedido ao PC, nem para o Nest ou o timer.
-  net::serverEnabled = net::effectiveServer(srv,settings.server);
-  const std::string serverAddress=srv.ip+":"+std::to_string(srv.port);
-  LOG("servidor %s:%d%s", srv.ip.c_str(), srv.port, net::serverEnabled ? "" : " (desligado: só console)");
-
   static gfx::Gfx g{};
   gfx::emergencyGraphics=&g;startup::releaseGraphics=gfx::closeForEmergency;
   gfx::failureScreen=[](const char* reason){startup::fail(K::StartupVideo,reason);};
@@ -760,30 +608,32 @@ int run(int argc, char** argv) {
   if(startupTest && !std::strcmp(startupTest,"timeout"))return startup::fail(K::StartupLaunch,tr(K::StartupTimeout));
 #endif
   boot_event("end","gpu.init","swapchain=%ux%u",g.extent.width,g.extent.height);
-  const std::vector<gfx::FontSpec> fontSpecs={{"inter-400.ttf", 19}, {"inter-400.ttf", 16}, {"inter-600.ttf", 17}, {"inter-600.ttf", 23},
-                                  {"inter-700.ttf", 27}, {"inter-700.ttf", 34}, {"inter-600.ttf", 22}, {"inter-700.ttf", 13},
-                                  {"inter-700.ttf", 42}, {"inter-600.ttf", 18}, {"inter-300.ttf", 27}, {"inter-700.ttf", 58},
-                                  {"inter-600.ttf", 24.2f}, {"inter-400.ttf", 17}, {"inter-400.ttf", 15.1f},
-                                  {"inter-400.ttf", 18.2f}, {"inter-700.ttf", 11}};
+  // Piso de 19 px no canvas de 720 (decisão de 2026-11-29): nada de texto de leitura abaixo disso. Só o selo de resolução do player
+  // (F_BADGE) é menor, porque o valor aparece por extenso na dica do ícone em foco.
+  const std::vector<gfx::FontSpec> fontSpecs={{"inter-400.ttf", 19}, {"inter-400.ttf", 19}, {"inter-600.ttf", 20}, {"inter-600.ttf", 23},
+                                  {"inter-700.ttf", 27}, {"inter-700.ttf", 34}, {"inter-600.ttf", 22}, {"inter-600.ttf", 19},
+                                  {"inter-700.ttf", 42}, {"inter-600.ttf", 20}, {"inter-300.ttf", 27}, {"inter-700.ttf", 58},
+                                  {"inter-600.ttf", 24.2f}, {"inter-400.ttf", 19}, {"inter-400.ttf", 19},
+                                  {"inter-400.ttf", 19}, {"inter-700.ttf", 15}};
   auto loadDisplay = [&]() {
     // Reconfigurar também pode travar: o diagnóstico precisa sobreviver fora do primeiro frame.
-    boot_event("begin","display.fonts","extent=%ux%u large_text=%d",g.extent.width,g.extent.height,settings.largeText);
-    boot_event("begin","settings.layout","extent=%ux%u large=%d",g.extent.width,g.extent.height,settings.largeText);
-    auto layout = display::layout(g.extent.width,g.extent.height,settings.largeText,gfx::outputAspect());
-    ui::W = layout.width; ui::large = layout.large; ui::narrow = layout.narrow;
+    boot_event("begin","display.fonts","extent=%ux%u large_text=%d",g.extent.width,g.extent.height,settings.textSize);  // large_text=0/1/2: o nome fica porque tests/hardware lê
+    boot_event("begin","settings.layout","extent=%ux%u large=%d",g.extent.width,g.extent.height,settings.textSize);
+    auto layout = display::layout(g.extent.width,g.extent.height,settings.textSize,gfx::outputAspect());
+    ui::W = layout.width; ui::large = layout.large; ui::narrow = layout.narrow; ui::textScale = layout.fontScale;
     g.rtlText = i18n::rtl(settings.lang);
     g.scale = layout.scale; g.scaleX = layout.scaleX; g.insetX = layout.insetX; g.insetY = layout.insetY;
     auto specs = fontSpecs;
     if (ui::large) {
       for (size_t i=0;i<specs.size();++i) {
         if (i==ui::F_LOGO || i==ui::F_LOGOL || i==ui::F_CODE || i==ui::F_HERO || i==ui::F_BIG || i==ui::F_BADGE) continue;
-        specs[i].px = std::max(layout.sd ? 28.f : 22.f,specs[i].px*(layout.sd ? 1.6f : 1.3f));
+        specs[i].px *= layout.fontScale;
       }
     }
-    LOG("layout: %.0fx720, %s, texto %s, margem %.0fx%.0f",ui::W,ui::narrow ? "4:3" : "wide",ui::large ? "grande" : "normal",g.insetX,g.insetY);
+    LOG("layout: %.0fx720, %s, texto %s, margem %.0fx%.0f",ui::W,ui::narrow ? "4:3" : "wide",layout.textSize==2 ? "maior" : ui::large ? "grande" : "normal",g.insetX,g.insetY);
     bool loaded=gfx::loadFonts(g,assets,specs);
     boot_event(loaded?"end":"error","settings.layout","font atlas loaded=%d",loaded);
-    boot_event(loaded?"end":"error","display.fonts","extent=%ux%u large_text=%d loaded=%d",g.extent.width,g.extent.height,settings.largeText,loaded);
+    boot_event(loaded?"end":"error","display.fonts","extent=%ux%u large_text=%d loaded=%d",g.extent.width,g.extent.height,settings.textSize,loaded);
     return loaded;
   };
   boot_event("begin","fonts.atlas","load and upload Inter");
@@ -817,26 +667,21 @@ int run(int argc, char** argv) {
   updates::UI updateUI;
   auto accountNet = yt::accountTransport();
   auto consoleAccount = std::make_shared<yt::ConsoleAccount>(*accountNet, assets + "yt-console-account.json");
-  consoleAccount->select(!net::serverEnabled); pl.memberAccount = consoleAccount;
-  Worker worker; worker.srv = srv; worker.consoleAccount = consoleAccount;
+  consoleAccount->select(true); pl.memberAccount = consoleAccount;
+  Worker worker; worker.consoleAccount = consoleAccount;
   SDL_Thread* wt = yt::worker(Worker::main, "trabalho", &worker);
   // Conta e pareamento não esperam as buscas do feed.
-  Worker control; control.srv = srv; control.consoleAccount = consoleAccount; control.finishJobs = true; control.hw = 5;
+  Worker control; control.consoleAccount = consoleAccount; control.finishJobs = true; control.hw = 5;
   SDL_Thread* ct = yt::worker(Worker::main, "conta", &control);
-  Worker navWorker; navWorker.srv = srv; navWorker.consoleAccount = consoleAccount; navWorker.hw = 5;
+  Worker navWorker; navWorker.consoleAccount = consoleAccount; navWorker.hw = 5;
   SDL_Thread* nt = yt::worker(Worker::main, "navegação", &navWorker);
   MusicNavigation nav;
   LocalLibraryUI localUI(assets); nav.local=&localUI.library;
-  Worker sleepWorker; sleepWorker.srv = srv; sleepWorker.hw = 5;
-  SDL_Thread* st = yt::worker(Worker::main, "timer", &sleepWorker);
   // miniaturas numa fila própria, com 3 threads: não esperam atrás das buscas das categorias
-  Worker thumbsWorker; thumbsWorker.srv = srv; thumbsWorker.consoleAccount = consoleAccount; thumbsWorker.hw = 5;
+  Worker thumbsWorker; thumbsWorker.consoleAccount = consoleAccount; thumbsWorker.hw = 5;
   SDL_Thread* tw[3];
   for (auto& th : tw) th = yt::worker(Worker::main, "miniaturas", &thumbsWorker);
-  if(!wt || !ct || !nt || !st || !tw[0] || !tw[1] || !tw[2])return startup::fail(K::StartupSDL,"worker: "+std::string(SDL_GetError()));
-  Remote remote; remote.srv = srv;
-  SDL_Thread* rt = SDL_CreateThread(Remote::main, "controle", &remote);
-  if(!rt)return startup::fail(K::StartupSDL,"remote worker: "+std::string(SDL_GetError()));
+  if(!wt || !ct || !nt || !tw[0] || !tw[1] || !tw[2])return startup::fail(K::StartupSDL,"worker: "+std::string(SDL_GetError()));
   boot_event("end","network.workers","threads created; failures remain local");
   boot_event("begin","phone.start","optional SSDP/lounge receiver");
   cast::Receiver phone(assets, brandName); phone.enable(true);
@@ -849,9 +694,10 @@ int run(int argc, char** argv) {
   std::vector<Shelf> cats;
   Shelf results; bool inResults = false; int cat = 0;
   Account account; bool accountBusy = false, accountKnown = false, accountFailed = false;
-  uint64_t accountAt = 0, nestInfoAt = 0, stamp = 0, accountBackend = consoleAccount->revision();
+  uint64_t accountAt = 0, stamp = 0, accountBackend = consoleAccount->revision();
   auto requestFeed = [&](Shelf& shelf, int kind, bool fresh = false, int offset = 0, bool front = false) {
     if (!offset) { shelf.stamp = ++stamp; shelf.feed.loading = true; shelf.feed.loadingMore = false; shelf.feed.error = K::None; }
+    if (shelf.kind == "live" && !account.signedIn()) { shelf.stamp = ++stamp; shelf.feed = {}; shelf.feed.more = false; return; }  // F71: nada a pedir sem conta
     if(shelf.kind=="local_later" || shelf.kind=="local_history") {
       shelf.stamp=++stamp;shelf.feed={};shelf.feed.direct=true;shelf.feed.more=false;
       for(const auto& e:shelf.kind=="local_later"?localUI.library.later:localUI.library.history){Video v;v.id=e.id;v.title=e.title;v.channel=e.channel;v.dur=e.duration;v.pos=localUI.library.position(e.id);shelf.feed.items.push_back(v);}return;
@@ -864,8 +710,9 @@ int run(int argc, char** argv) {
     SDL_LockMutex(worker.mu); worker.jobs.clear(); SDL_UnlockMutex(worker.mu);
     cats.clear(); cat = 0;
     cats.push_back({tr(account.signedIn() ? K::ForYou : K::All), "", {}, 0, "home"});
+    if (account.signedIn()) cats.push_back({tr(K::Subscriptions), "", {}, 0, "subs"});
+    cats.push_back({tr(K::ChannelLive), "", {}, 0, "live"});  // F71 (#4): lives das inscrições (yt::liveMark); sem conta a aba só explica como ter
     if (account.signedIn()) {
-      cats.push_back({tr(K::Subscriptions), "", {}, 0, "subs"});
       cats.push_back({tr(K::ContinueWatching), "", {}, 0, "history"});
       cats.push_back({tr(K::WatchLater), "", {}, 0, "later"});
     }
@@ -880,10 +727,10 @@ int run(int argc, char** argv) {
   };
   rebuildCats();
 
-  enum Screen { HOME, SEARCH, PLAYER, SETTINGS, NAV } screen = HOME;
+  Screen screen = HOME;
   Screen navReturn = HOME, searchBack = HOME; bool searchMusic = false, navReturnRail = false;
   int zone = 0;  // 0 grade, 1 categorias
-  float scroll = 0; static float selAnim[600] = {};
+  float scroll = 0;
   bool railFocus = false; int railSel = 0; float railOpen = 0;
   PlayerExtras extras; extras.init();
   sponsorblock::Worker sponsorWorker; sponsorWorker.init();
@@ -891,7 +738,7 @@ int run(int argc, char** argv) {
   std::vector<std::string> commentLines; int commentIndex=-1;
   PlayerText commentAuthor, commentMeta; std::string commentPosition;
   bool phonePanel = false;
-  int settingsRow = 0; bool loginPanel = false, logoutPanel = false;
+  int settingsRow = 0; bool loginPanel = false, logoutPanel = false, quitPanel = false;
   K loginError = K::None;
   Color ambient{0.15f, 0.15f, 0.2f, 1}, ambientWant = ambient;
   std::string query; std::vector<std::string> recent;
@@ -924,11 +771,14 @@ int run(int argc, char** argv) {
   std::string captionVideo, captionInterface;
   // like da conta e o "a seguir" do vídeo aberto (/api/video/<id>/next); nextAt: contagem do próximo automático
   std::string likeState; Video upNext; bool ratePanel = false; int rateSel = 0; uint64_t nextAt = 0; bool endedSent = false; uint64_t nextDeadline = 0; bool nextPending = false;
+  uint64_t musicFailAt = 0; int musicFailStreak = 0;
+  std::vector<Video> related, shortsQueue, playedBefore; bool historyBack = false; NavPage shelfChannel; PlayerShelf shelf; std::string shortTitle; i18n::Lang shortLang = i18n::Lang::EN; std::vector<std::string> shortLines;  // F63: fileira "a seguir" do player (declarados aqui porque o startVideo os usa)
   bool livePaused = false;
   int& quality = settings.quality;
   quality=720;
   bool& nestOut = settings.nest; int& nestOffsetMs = settings.syncMs;
   auto saveSettings = [&]() {
+    LOG("settings: gravando settings.txt");
     if (!settings.save(assets)) { toast = tr(K::SaveFailed); toastUntil = SDL_GetTicks() + 4000; }
   };
   std::string nestName = pl.directSpeaker.configured() ? pl.directSpeaker.settings().name : tr(K::Nest);
@@ -936,8 +786,7 @@ int run(int argc, char** argv) {
   SpeakerPicker speakerPicker;
   nest::Config speakerChoice = pl.directSpeaker.settings();
   bool nestSkip = false;  // o Nest falhou neste vídeo: segue com o som da TV até trocar de vídeo ou apertar X
-  std::string castCode, castWho;  // castWho: quem está conectado pelo Transmitir  // código de "Assistir na TV" do receptor (cast/receptor.mjs)
-  if (nestOut && !pl.directSpeaker.configured()) control.add({5, "/api/nest/prepare", 0});
+  std::string castCode, castWho;  // castWho: quem está conectado pelo Transmitir 
   auto requestAccount = [&](const char* path) {
     Job j{5, path, 0}; j.lang = settings.lang;
     control.add(j); accountBusy = true;
@@ -949,16 +798,15 @@ int run(int argc, char** argv) {
   };
 
   SleepState sleep;
-  uint64_t sleepAt = 0, shutdownAt = 0; int sleepPending = 0, sleepChoice = 0; uint64_t sleepRevision = 0;
+  uint64_t shutdownAt = 0; int sleepChoice = 0;
   bool sleepPanel = false;
   const int sleepMinutes[] = {0, 15, 30, 45, 60, 90, 120};
   auto sleepLabel = [&](int choice) -> std::string {
     return choice == 0 ? tr(K::SleepOff) : choice == 7 ? tr(K::SleepEnd) : std::to_string(sleepMinutes[choice]) + " min";
   };
-  // Sem PC o timer é do próprio console: mesmo formato da resposta do servidor, prazo contado aqui.
-  auto localSleep = [&](const std::string& path) {
+  // O timer é do próprio console: o prazo é contado aqui, no formato que SleepState::parse lê.
+  auto requestSleep = [&](const std::string& path) {
     uint64_t at = SDL_GetTicks();
-    if (path.find("target_only=1") != std::string::npos || path == "/api/sleep") return;
     bool active = sleep.active, end = sleep.end; double seconds = sleep.remaining(at);
     if (path.rfind("/api/sleep/cancel", 0) == 0) { active = false; end = false; seconds = 0; }
     else if (path.rfind("/api/sleep/add", 0) == 0) {
@@ -972,10 +820,6 @@ int run(int argc, char** argv) {
     std::snprintf(text, sizeof(text), "ok\t%s\t%.0f\txbox\t%s", active ? "on" : "off", seconds, end ? "fim_do_video" : "minutos");
     sleep.parse(text, at);
     LOG("timer: %s %.0f s %s (console)", sleep.active ? "on" : "off", sleep.seconds, sleep.end ? "fim_do_video" : "minutos");
-  };
-  auto requestSleep = [&](const std::string& path) {
-    if (!net::serverEnabled) { localSleep(path); return; }
-    sleepWorker.add({5, path, ++sleepRevision}); sleepPending++;
   };
 #ifndef __XSDK__
   if (const char* t = std::getenv("XT_SLEEP_PATH")) requestSleep(t);  // teste: ex. /api/sleep/set?what=xbox&min=0.05
@@ -1013,6 +857,24 @@ int run(int argc, char** argv) {
   };
   auto startVideo = [&](const Video& v, double t, bool fromRemote, std::string track = {}) {
     bool localOpening=v.id!=playing.id || screen!=PLAYER;
+    if (screen != PLAYER) playedBefore.clear();
+    if (!historyBack && !nav.localQueue && screen == PLAYER && !playing.id.empty() && v.id != playing.id && !nav.musicNow) {
+      if (playedBefore.empty() || playedBefore.back().id != playing.id) playedBefore.push_back(playing);
+      if (playedBefore.size() > 20) playedBefore.erase(playedBefore.begin());
+    }
+    if (v.shortForm && std::none_of(shortsQueue.begin(), shortsQueue.end(), [&](const Video& s) { return s.id == v.id; })) {
+      // Fila do ↑ ↓ dos Shorts: os Shorts da lista de onde o Short foi aberto, na ordem dela.
+      shortsQueue.clear();
+      const Shelf* source = nullptr;
+      for (const Shelf* s : {inResults ? &results : (const Shelf*)nullptr, cat >= 0 && cat < (int)cats.size() ? &cats[(size_t)cat] : (const Shelf*)nullptr})
+        if (s && !source && std::any_of(s->feed.items.begin(), s->feed.items.end(), [&](const Video& i) { return i.id == v.id; })) source = s;
+      if (source) for (const auto& i : source->feed.items) if (i.shortForm) shortsQueue.push_back(i);
+      // Aberto de uma página de navegação (busca, aba Shorts do canal, coleções): os Shorts dela.
+      if (!source && !nav.pages.empty() && std::any_of(nav.page().items.begin(), nav.page().items.end(), [&](const NavItem& i) { return i.id == v.id; }))
+        for (const auto& i : nav.page().items) if (i.shortForm && i.type == "video") shortsQueue.push_back(i.video());
+      if (shortsQueue.empty()) shortsQueue.push_back(v);
+      LOG("shorts: fila %zu (%s)", shortsQueue.size(), source ? "inicio/busca" : shortsQueue.size() > 1 ? "pagina" : "so este");
+    }
     if(localOpening){recordLocal();localUI.checkpoint=SDL_GetTicks()+30000;}
     ++playerPositionRevision;
     offeredQualities.assign(1);
@@ -1033,11 +895,16 @@ int run(int argc, char** argv) {
       extras.select(v.id,i18n::code(settings.lang)); commentLines.clear(); commentIndex=-1;
     }
     if (v.id != playing.id) {
-      nestSkip = false; likeState.clear(); upNext = Video{};
+      nestSkip = false; likeState.clear(); upNext = Video{}; related.clear();
       if (!nav.localQueue) {
         Job next{5, "/api/video/" + v.id + "/next", 0}; next.lang=settings.lang;
         next.native = !fromRemote && !account.signedIn(); control.add(next, true); nextPending = true;
-      } else nextPending = false;
+      } else {
+        nextPending = false;
+        if (account.signedIn()) {  // fila local: só o estado do joinha (a resposta atualiza `likeState`)
+          Job rating{5, "/api/video/" + v.id + "/next", 0}; rating.lang=settings.lang; control.add(rating, true);
+        }
+      }
     }
     if (v.id != playing.id) { captions = {}; captionIndex = -1; captionLines.clear(); captionVideo.clear(); captionLoader.cancel(); }
     if (v.id != playing.id) { audioTracks.clear(); trackLabels.clear(); selectedTrackLabel.clear(); playerUI.tracks=false; }
@@ -1045,13 +912,17 @@ int run(int argc, char** argv) {
     playing = v; playerFromRemote = fromRemote;
     if(localOpening)localRecording=!account.signedIn();
     videoTex.ready = false;
-    phonePanel = loginPanel = logoutPanel = false;
+    loginPanel = logoutPanel = false; quitPanel = false;
+    if (!(nav.musicNow && screen == PLAYER)) phonePanel = false;  // a troca automática de faixa da Música não fecha o painel do celular aberto sobre o Tocando agora
     pl.nestOffset = nestOffsetMs / 1000.0;
     if (screen != PLAYER) nav.musicNow = nav.musicSession;
-    pl.audioOnly = nav.musicSession && nav.musicNow;
+    pl.audioOnly = nav.musicSession && nav.musicNow && !nav.videoMode;
     if (pl.audioOnly) { pl.speed=1; pl.loop=false; }
     if (pl.requestLanguage != i18n::code(settings.lang)) { pl.halt(); pl.requestLanguage=i18n::code(settings.lang); }
-    pl.start(srv, v.id, t, v.title, v.dur, quality, nestOut && nestAvailable && !nestSkip, !fromRemote || !net::serverEnabled || phonePlaybackSerial != 0,false,settings.videoMode,track,v.members != yt::Membership::None);
+    pl.liveLowLatency = false;  // atraso mínimo fora da 0.4 (engasga ao alcançar o ao vivo no console); a linha 19 volta às Configurações quando acertar
+    pl.outputHeight = (int)g.extent.height;
+    pl.start(v.id, t, v.title, v.dur, quality, nestOut && nestAvailable && !nestSkip, false, settings.videoMode, track, v.members != yt::Membership::None);
+    if (pl.speakerMissing) { toast = tr(K::NoSpeaker); toastUntil = SDL_GetTicks() + 3000; }  // a caixa sumiu da configuração: toca na TV e avisa
     if (screen != PLAYER) { backTo = screen; nav.musicNow = nav.musicSession; }
     seekHold.cancel();
     screen = PLAYER; playerUI.reset(SDL_GetTicks());
@@ -1087,8 +958,7 @@ int run(int argc, char** argv) {
     if (videoTex.set) { gfx::videoDestroy(g, videoTex); videoTex = {}; }
     ratePanel = sleepPanel = false; playerUI.panel = PlayerUI::NONE; playerUI.options = false; nextAt = 0;
     screen = backTo == PLAYER ? HOME : backTo; };
-  // Live pausada não continua de onde parou: o ffmpeg do servidor para junto, e a janela de algumas lives no YouTube
-  // tem só 30 s. Continuar abre de novo perto do ao vivo.
+  // Live pausada não continua de onde parou: a janela de algumas lives no YouTube tem só 30 s. Continuar abre de novo perto do ao vivo.
   auto resumeLive = [&]() { livePaused = false; startVideo(playing, 0, playerFromRemote); };
 
   auto railPage = [&]() {
@@ -1096,6 +966,7 @@ int run(int argc, char** argv) {
       const auto& root = nav.pages.front();
       return root.music ? 4 : root.kind == "subscriptions" ? 2 : root.kind == "library" ? 3 : root.kind == "search" ? 1 : 0;
     }
+    if (screen == PLAYER && nav.musicNow) return 4;  // o trilho aparece no Tocando agora, com a Música marcada
     return screen == SETTINGS ? 6 : screen == SEARCH || inResults ? 1 : 0;
   };
   auto openNav = [&](const std::string& kind, const std::string& id = "", const std::string& q = "", bool music = false, yt::search::Filters filters = {}) {
@@ -1154,7 +1025,7 @@ int run(int argc, char** argv) {
       gfx::image(g, slot->tex, ui::W-72, 26, 40, 40, 20, {1,1,1,1}, (float)thumbs.height / thumbs.width);
     }
   };
-  if (const char* pv = std::getenv("XT_PLAY")) { Video v; v.id = pv; requestVideo(v); }
+  if (const char* pv = std::getenv("XT_PLAY")) { Video v; v.id = pv; v.shortForm = std::getenv("XT_PLAY_SHORT") != nullptr; requestVideo(v); }
 #ifndef __XSDK__
   if (const char* q = std::getenv("XT_QUERY")) doSearch(q);
 #endif
@@ -1182,16 +1053,219 @@ int run(int argc, char** argv) {
 #ifndef __XSDK__
   searchbench::Frames searchFrames;
 #endif
+
+  pl.setVolumePercent(settings.volume);  // volume salvo é só da TV; o app nunca manda SET_VOLUME ao Nest na abertura
+  PlayerWatch playerWatch;
+
+  phonectl::Core phoneCore(
+      [](unsigned char* bytes, size_t size) {
+#ifdef __XSDK__
+        XeCryptRandom(bytes, (uint32_t)size);
+#else
+        FILE* f = std::fopen("/dev/urandom", "rb");
+        if (!f || std::fread(bytes, 1, size, f) != size) { for (size_t i = 0; i < size; ++i) bytes[i] = (unsigned char)SDL_rand_bits(); }
+        if (f) std::fclose(f);
+#endif
+      },
+      [] { return (uint64_t)SDL_GetTicks(); },
+      [&settings] { return phonectl::page(settings.lang); });
+  phonectl::Net phoneNet;
+#ifndef __XSDK__
+  if (const char* fixed = std::getenv("XT_REMOTE_CODE")) phoneCore.setCodeForTest(fixed);  // teste de bancada; no console o código é sempre aleatório
+#endif
+  SDL_Thread* phoneThread = nullptr;
+  size_t phonePaired = 0; uint64_t phoneRemoteStateAt = 0; unsigned phoneNoticeSeen = 0, phoneTooManySeen = 0; uint64_t phoneAddressAt = 0;
+  bool phoneWasOn = false, phonePanelPrev = false;
+  std::deque<phonectl::Event> phoneBacklog;
+
+  UiContext screens{
+    // compartilhado
+    .g=g,
+    .settings=settings,
+    .in=in,
+    .thumbs=thumbs,
+    .thumbsWorker=thumbsWorker,
+    .nav=nav,
+    .localUI=localUI,
+    .account=account,
+    .frame=frame,
+    .quit=quit,
+    .toast=toast,
+    .toastUntil=toastUntil,
+    .railFocus=railFocus,
+    .railSel=railSel,
+    .scroll=scroll,
+    .sleep=sleep,
+    .ambient=ambient,
+    .openSearch=openSearch,
+    .goHome=goHome,
+    .accountPhoto=accountPhoto,
+    .openNavFn=openNav,
+    .requestVideoFn=[&](const Video& v, double t) { requestVideo(v, t); },
+    .pl=pl,
+    .control=control,
+    .playing=playing,
+    .playerFromRemote=playerFromRemote,
+    .screen=screen,
+    .startVideoFn=startVideo,
+    .navWorker=navWorker,
+    .railOpen=railOpen,
+    .consoleAccount=consoleAccount,
+    .stopVideo=stopVideo,
+    .openChannelForVideo=openChannelForVideo,
+    // Início
+    .zone=zone,
+    .inResults=inResults,
+    .cat=cat,
+    .cats=cats,
+    .results=results,
+    .castWho=castWho,
+    .requestFeedFn=requestFeed,
+    // Casca: painéis, conta e timer
+    .sleepChoice=sleepChoice,
+    .accountBusy=accountBusy,
+    .accountKnown=accountKnown,
+    .accountFailed=accountFailed,
+    .logoutPanel=logoutPanel,
+    .quitPanel=quitPanel,
+    .applySleep=applySleep,
+    .beginLogin=beginLogin,
+    .sleepLabel=sleepLabel,
+    .accountAt=accountAt,
+    .phonePanel=phonePanel,
+    .phonePlaybackSerial=phonePlaybackSerial,
+    .railPage=railPage,
+    .shutdownAt=shutdownAt,
+    .sleepPanel=sleepPanel,
+    .castCode=castCode,
+    .phoneStatus=phoneStatus,
+    .loginPanel=loginPanel,
+    .loginError=loginError,
+    .requestAccount=requestAccount,
+    .requestSleep=requestSleep,
+    // Busca
+    .latinKeyboard=latinKeyboard,
+    .query=query,
+    .searchBack=searchBack,
+    .searchMusic=searchMusic,
+    .searchUI=searchUI,
+    .doSearch=doSearch,
+    .navBack=navBack,
+    // Configurações
+    .sponsorUI=sponsorUI,
+    .speakerPicker=speakerPicker,
+    .saveSettings=saveSettings,
+    .updateUI=updateUI,
+    .updater=updater,
+    .settingsRow=settingsRow,
+    .speakerChoice=speakerChoice,
+    .nestAvailable=nestAvailable,
+    .nestChecked=nestChecked,
+    .nestName=nestName,
+    .nestOffsetMs=nestOffsetMs,
+    .nestOut=nestOut,
+    .nestSkip=nestSkip,
+    .loadDisplay=loadDisplay,
+    .rebuildCats=rebuildCats,
+    // Player
+    .offeredQualities=offeredQualities,
+    .defaultQualities=defaultQualities,
+    .qualityKnown=qualityKnown,
+    .overlayTitle=overlayTitle,
+    .overlayMeta=overlayMeta,
+    .overlayChapter=overlayChapter,
+    .tipLabel=tipLabel,
+    .tipValue=tipValue,
+    .metaChannel=metaChannel,
+    .clockSecond=clockSecond,
+    .audioTracks=audioTracks,
+    .captionIndex=captionIndex,
+    .captionInterface=captionInterface,
+    .captionVideo=captionVideo,
+    .captionLines=captionLines,
+    .captionLineWidths=captionLineWidths,
+    .captionLoader=captionLoader,
+    .captions=captions,
+    .captionWidth=captionWidth,
+    .clockDuration=clockDuration,
+    .clockLabel=clockLabel,
+    .clockWidth=clockWidth,
+    .commentAuthor=commentAuthor,
+    .commentMeta=commentMeta,
+    .commentIndex=commentIndex,
+    .commentLines=commentLines,
+    .commentPosition=commentPosition,
+    .extras=extras,
+    .lastMode=lastMode,
+    .lastOutput=lastOutput,
+    .lastQuality=lastQuality,
+    .lastSourceFps=lastSourceFps,
+    .lastTargetFps=lastTargetFps,
+    .likeState=likeState,
+    .manualNoticeLines=manualNoticeLines,
+    .manualNoticeUntil=manualNoticeUntil,
+    .metaDate=metaDate,
+    .metaLang=metaLang,
+    .nextAt=nextAt,
+    .playerUI=playerUI,
+    .overlayUntil=playerUI.until,
+    .qualityHelpLines=qualityHelpLines,
+    .qualityLabel=qualityLabel,
+    .resolutionLabel=resolutionLabel,
+    .seekLabel=seekLabel,
+    .ratePanel=ratePanel,
+    .rateSel=rateSel,
+    .seekHold=seekHold,
+    .seekSecond=seekSecond,
+    .selectedAudio=selectedAudio,
+    .selectedTrackLabel=selectedTrackLabel,
+    .sponsors=sponsors,
+    .trackLabels=trackLabels,
+    .trackLang=trackLang,
+    .upNext=upNext,
+    .videoTex=videoTex,
+    .nextDeadline=nextDeadline,
+    .endedSent=endedSent,
+    .livePaused=livePaused,
+    .nextPending=nextPending,
+    .openPlayerChannel=openPlayerChannel,
+    .openQuality=openQuality,
+    .resumeLive=resumeLive,
+    .sponsorSeek=sponsorSeek,
+    .manualNoticeFont=manualNoticeFont,
+    .manualNoticeLang=manualNoticeLang,
+    .manualNoticeWidth=manualNoticeWidth,
+
+    .related=related,
+    .shelf=shelf,
+    .shortsQueue=shortsQueue,
+    .playedBefore=playedBefore,
+    .historyBack=historyBack,
+    .shelfChannel=shelfChannel,
+    .shortTitle=shortTitle,
+    .shortLang=shortLang,
+    .shortLines=shortLines,
+
+    .remoteCore=phoneCore,
+    .remoteNet=phoneNet,
+
+  };
+  struct PhoneRun { phonectl::Net* net; phonectl::Core* core; } phoneRun{&phoneNet, &phoneCore};
+  phoneThread = yt::worker([](void* p) { auto* r = static_cast<PhoneRun*>(p); r->net->run(*r->core); return 0; }, "remote", &phoneRun);
+  struct PhoneThreadGuard { phonectl::Net& net; SDL_Thread*& thread; ~PhoneThreadGuard() { net.quit = true; if (thread) SDL_WaitThread(thread, nullptr); thread = nullptr; } } phoneGuard{phoneNet, phoneThread};  // a thread sai mesmo se uma exceção atravessar o run()
   boot_event("begin","app.first-frame","enter render loop; no disk logging each frame after ready");
+#ifdef __XSDK__
+  GuideWatch guideWatch;
+  // XN_SYS_UI não foi verificado no console com o display do kernel (SD/entrelaçado, onde o Guide nem aparece): sem prova, o estado é desconhecido.
+  if (tube360_display_kernel) LOG("guide: desconhecido (display do kernel: o Guide nao aparece neste modo e o sinal nao foi verificado nele)");
+#endif
   while (!quit) {
 #ifndef __XSDK__
     searchFrames.tick(screen==SEARCH);
 #endif
     uint64_t now = SDL_GetTicks();
 #ifndef __XSDK__
-    const Feed* capturedFeed=nullptr;
-    K capturedFeedTitle=K::None,capturedFeedHelp=K::None;
-    bool capturedServerError=false;
+    screens.errorShot={};
 #endif
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -1222,6 +1296,9 @@ int run(int argc, char** argv) {
     }
     in.tick(now);
     boot_session_heartbeat();
+#ifdef __XSDK__
+    guideWatch.sample(now,[]{return xsdk_system_ui_open();},[](bool open){if(open)LOG("guide: aberto (UI do sistema)");else LOG("guide: fechado");});
+#endif
     if (shotPath) {
       in.clear();
       static const char* script = std::getenv("XT_KEYS");
@@ -1234,7 +1311,7 @@ int run(int argc, char** argv) {
       if (script && step >= 0 && step % 24 == 0 && step / 24 <= (int)std::strlen(script)) {
         char k = script[step / 24];
         int b = k == 'U' ? Input::UP : k == 'D' ? Input::DOWN : k == 'L' ? Input::LEFT : k == 'R' ? Input::RIGHT : k == 'A' ? Input::A
-              : k == 'B' ? Input::B : k == 'X' ? Input::X : k == 'Y' ? Input::Y : k == 'S' ? Input::START : k == '[' ? Input::LB : k == ']' ? Input::RB : k == 'l' ? Input::LT : k == 'r' ? Input::RT : -1;
+              : k == 'B' ? Input::B : k == 'X' ? Input::X : k == 'Y' ? Input::Y : k == 'S' ? Input::START : k == 'V' ? Input::BACK : k == '[' ? Input::LB : k == ']' ? Input::RB : k == 'l' ? Input::LT : k == 'r' ? Input::RT : -1;
         in.set(Input::LT,k=='l',now);in.set(Input::RT,k=='r',now);
         if (b >= 0) in.fired[b] = true;
       }
@@ -1253,40 +1330,20 @@ int run(int argc, char** argv) {
     if (speakerPicker.poll(pl.directSpeaker.finder())) {
       auto choice = pl.directSpeaker.settings();
       speakerChoice = choice;
-      if (!choice.host.empty() || !net::serverEnabled) {
-        nestAvailable = !choice.host.empty(); nestChecked = true;
-        nestName = nestAvailable ? choice.name : tr(K::Nest);
-      }
+      nestAvailable = !choice.host.empty(); nestChecked = true;
+      nestName = nestAvailable ? choice.name : tr(K::Nest);
       if (speakerPicker.result.state == nest::SearchState::SaveError) { toast=tr(K::SaveFailed); toastUntil=now+4000; }
     }
     syncMusicToken();
     Result r;
     while (thumbsWorker.pop(r)) if (r.kind == 2) thumbs.arrived(std::move(r));
-    while (sleepWorker.pop(r)) {
-      sleepPending--;
-      if (r.feed.error == K::None && sleep.parse(r.feed.title, now)) {
-        if (!sleepPanel && r.stamp == sleepRevision) {
-          sleepChoice = 0;
-          if (sleep.active) {
-            sleepChoice = 7;
-            if (!sleep.end) {
-              sleepChoice = 6;
-              for (int i = 1; i <= 6; i++) if (sleep.seconds <= sleepMinutes[i] * 60) { sleepChoice = i; break; }
-            }
-          }
-        }
-        LOG("timer: %s %.0f s %s", sleep.active ? "on" : "off", sleep.seconds, sleep.end ? "fim_do_video" : "minutos");
-      } else if (r.key != "/api/sleep") { toast = tr(K::SleepError); toastUntil = now + 4000; }
-      sleepAt = now + 5000;
-    }
-    if (net::serverEnabled && !sleepPending && now >= sleepAt && !shutdownAt) requestSleep("/api/sleep");
     double sleepLeft = sleep.remaining(now, sleep.end && pl.paused);
     bool sleepWarning = sleep.active && sleepLeft >= 0 && sleepLeft <= 60 && !shutdownAt;
     double gain = sleepWarning ? std::clamp(sleepLeft / 60, 0.0, 1.0) : 1.0;
     pl.sleepGain((float)gain * phoneGain);
     pl.directSpeaker.fade(gain);
     if (!sleep.active || !sleep.end) endTimerPending = false;
-    if (!net::serverEnabled && sleep.active && !shutdownAt &&
+    if (sleep.active && !shutdownAt &&
         ((!sleep.end && sleepLeft <= 0) || (sleep.end && endTimerPending))) {
       LOG("timer: prazo do console venceu, desligando");
       if (screen == PLAYER) stopVideo();
@@ -1294,12 +1351,7 @@ int run(int argc, char** argv) {
     }
     while (control.pop(r)) {
       if (r.accountRoute && r.backend != consoleAccount->revision()) continue;
-      if (r.key == "/api/nest/info") {
-        if (pl.directSpeaker.configured()) continue;
-        auto f = net::split(r.feed.title.substr(0, r.feed.title.find('\n')), '\t');
-        nestChecked = true; nestAvailable = f.size() > 1 && f[0] == "ok" && !f[1].empty();
-        if (nestAvailable) nestName = f[1];
-      } else if (r.key.rfind("/api/video/", 0) == 0) {
+      if (r.key.rfind("/api/video/", 0) == 0) {
         auto f = net::split(r.feed.title.substr(0, r.feed.title.find('\n')), '\t');
         bool ok = r.feed.error == K::None && !f.empty() && f[0] == "ok";
         std::string id = r.key.substr(11, 11);
@@ -1310,11 +1362,25 @@ int run(int argc, char** argv) {
           toastUntil = now + 3000;
         } else if (!nav.localQueue && r.feed.direct && id == playing.id && !r.feed.items.empty()) {
           upNext = r.feed.items.front();
+          related.clear();
+          for (const auto& it : r.feed.items) if (it.id != playing.id && related.size() < 24) related.push_back(it);
         } else if (ok && id == playing.id && f.size() >= 5) {
           if (nav.localQueue) { likeState = f[1]; continue; }
           likeState = f[1];
           upNext = Video{};
-          if (f[2].size() == 11) { upNext.id = f[2]; upNext.channel = f[3]; upNext.title = f[4]; }
+          if (f[2].size() == 11) { upNext.id = f[2]; upNext.channel = f[3]; upNext.title = f[4]; related.assign(1, upNext); }
+          size_t nl = r.feed.title.find('\n');
+          while (nl != std::string::npos && related.size() < 24) {
+            size_t end = r.feed.title.find('\n', nl + 1);
+            auto row = net::split(r.feed.title.substr(nl + 1, end == std::string::npos ? std::string::npos : end - nl - 1), '\t');
+            nl = end;
+            if (row.size() < 5 || row[0] != "rel" || row[1].size() != 11 || row[1] == playing.id || row[1] == upNext.id) continue;
+            Video v; v.id = row[1]; v.title = row[2]; v.channel = row[3]; v.dur = std::atoi(row[4].c_str());
+            if (row.size() > 5) v.members = yt::membershipWire(row[5]);
+            v.shortForm = row.size() > 6 && row[6] == "short";
+            related.push_back(std::move(v));
+          }
+          LOG("player: a seguir=%s relacionados=%zu", upNext.id.empty() ? "-" : upNext.id.c_str(), related.size());
         }
       } else if (r.key.rfind("/api/account", 0) == 0) {
         accountBusy = false;
@@ -1325,6 +1391,8 @@ int run(int argc, char** argv) {
           if (changed) {
             rebuildCats(); scroll = 0;
             if (accountKnown && !account.signedIn()) { nav.pages.clear(); nav.queue.clear(); if (screen == NAV) screen = HOME; }
+            // Biblioteca aberta antes de a conta responder só tinha as 2 listas locais: com a conta conhecida, carrega a lista inteira.
+            else if (screen == NAV && !nav.pages.empty() && nav.page().kind == "library") nav.load(navWorker, settings.lang, true);
           }
           if (account.signedIn()) {
             if (changed && loginPanel) { toast = tr(K::SignedInAs) + account.name; toastUntil = now + 4000; }
@@ -1356,14 +1424,22 @@ int run(int argc, char** argv) {
             else nav.action(navWorker, "/api/nav/transport?action=stop");
           }
           else {
+            // Fila nova zera o estado da tela ANTES de abrir a faixa (senão o modo Vídeo velho decodificaria vídeo na tela Música); a
+            // continuação da reprodução automática segue no modo em que a pessoa estava.
+            const bool continued = nav.continuing, keepVideo = continued && nav.videoMode;
+            nav.continuing = false; nav.resetNow(); nav.videoMode = keepVideo;
             nav.queue = std::move(queue.items); nav.nowId.clear(); nav.ownsQueue = true;
             nav.localQueue = r.catalog || r.localAccount; nav.queueIndex = 0;
             if (nav.localQueue && !nav.queue.empty()) {
               for (size_t i = 0; i < nav.queue.size(); ++i) if (nav.queue[i].id == nav.queueStart) nav.queueIndex = i;
+              if (continued && nav.queue.size() > 1 && nav.queue[0].id == playing.id) nav.queueIndex = 1;  // a rádio começa na faixa que acabou
               startVideo(nav.queue[nav.queueIndex].video(),0,false);
             }
           }
-          nav.nowSel = 0; nav.lyrics.clear(); nav.lyricsId.clear(); nav.lyricLines.clear(); nav.lyricScroll = 0;
+          nav.lyrics.clear(); nav.lyricsId.clear(); nav.lyricLines.clear(); nav.lyricScroll = 0;
+        } else if (r.key.rfind("/api/nav/related?", 0) == 0) {
+          NavPage page; Navigation::parse(r.feed.title, page);
+          if (r.key == "/api/nav/related?id=" + playing.id + "&lang=" + i18n::code(settings.lang)) { nav.related = std::move(page.items); nav.relatedLoaded = true; nav.relatedSel = nav.relatedTop = 0; nav.queueChanged(); }
         } else if (r.key.rfind("/api/nav/lyrics?", 0) == 0) {
           if (screen == PLAYER && r.key == "/api/nav/lyrics?id=" + playing.id) {
             auto fields = net::split(r.feed.title.substr(0, r.feed.title.find('\n')), '\t');
@@ -1376,11 +1452,19 @@ int run(int argc, char** argv) {
         if (r.key == "/api/nav/transport?action=stop") { nav.cancelQueue = false; nav.ownsQueue = false; }
         if (!ok) {
           if (r.key.rfind("/api/nav/play?", 0) == 0) nav.musicSession = nav.musicNow = false;
+          if (r.key.rfind("/api/nav/related?", 0) == 0) { nav.relatedLoaded = true; continue; }
+          if (nav.continuing && r.key.rfind("/api/nav/play?", 0) == 0) { nav.continuing = false; stopVideo(); continue; }  // a rádio não veio: acaba como acabaria sem a reprodução automática
+          if (r.key.rfind("/api/nav/lyrics?", 0) == 0) { nav.lyricsFailed = true; continue; }  // erro de rede: a aba diz que falhou, sem aviso por cima  // sem letra: a aba mostra "Letra indisponível", sem aviso
           auto fields = net::split(r.feed.title.substr(0, r.feed.title.find('\n')), '\t');
           toast = fields.size() > 1 ? fields[1] : tr(K::ActionFailed); toastUntil = now + 4500;
+          LOG("navegação ação: falha \"%s\"", toast.c_str());
         }
       } else {
-        nav.arrived(r, g, settings.lang);
+        if (shelfChannel.stamp && r.stamp == shelfChannel.stamp) {
+          // "Do canal" da fileira do player: mesma leitura da página de canal, numa página à parte.
+          Navigation scratch; scratch.pages.push_back(shelfChannel); scratch.arrived(r, g, settings.lang);
+          shelfChannel = scratch.pages.front(); shelfChannel.loading = false;
+        } else nav.arrived(r, g, settings.lang);
         if (screen == NAV && !nav.pages.empty() && nav.page().stamp == r.stamp && !nav.page().items.empty() && !nav.page().error.empty()) {
           toast = nav.page().error; toastUntil = now + 4500;
         }
@@ -1398,30 +1482,36 @@ int run(int argc, char** argv) {
             target->feed.items.insert(target->feed.items.end(), r.feed.items.begin(), r.feed.items.end());
             target->feed.more = r.localAccount ? r.feed.more : r.feed.items.size() >= 24;
           } else {
-            target->feed.more = false; toast = tr(K::PageError); toastUntil = now + 4000;
+            target->feed.more = false; toast = pageErrorText(settings.lang); toastUntil = now + 4000;
           }
         }
       } else {
         if (!r.localAccount) r.feed.more = !r.feed.direct && r.feed.items.size() >= 24;
+        LOG("feed %s: %u itens%s", target->kind.empty() ? "busca" : target->kind.c_str(), (unsigned)r.feed.items.size(), r.feed.error != K::None ? ", com erro" : "");  // F71
         target->feed = std::move(r.feed);
       }
     }
     thumbs.upload(g, frame, 2);
 
     // ---------------------------------------------------------------- comandos do celular
-    SDL_LockMutex(remote.mu);
-    std::deque<std::vector<std::string>> cmds; cmds.swap(remote.cmds);
-    bool remoteOnline = remote.online;
-    SDL_UnlockMutex(remote.mu);
+    std::deque<std::vector<std::string>> cmds;
+    bool remoteOnline = false;
     {
       phone.drain(cmds, phoneStatus);
-      remoteOnline = remoteOnline || phoneStatus.online;
+      remoteOnline = phoneStatus.online;
       if (castWho != phoneStatus.who) {
         toast = phoneStatus.who.empty() ? tr(K::PhoneDisconnected) : tr(K::PhoneConnected) + phoneStatus.who;
         toastUntil = now + 5000;
       }
       castCode = phoneStatus.code; castWho = phoneStatus.who;
     }
+#ifndef __XSDK__
+    // Teste: XT_PHONE_VOLUME=<ms>:<percentual> injeta o comando de volume do celular (o mesmo que o Lounge entrega) uma vez
+    if (const char* injected = std::getenv("XT_PHONE_VOLUME")) {
+      static bool sent = false; int at = 0, percent = 0;
+      if (!sent && std::sscanf(injected, "%d:%d", &at, &percent) == 2 && now - runStart >= (uint64_t)at) { sent = true; cmds.push_back({"volume", std::to_string(percent), "0"}); }
+    }
+#endif
     bool shutdownCommand = std::any_of(cmds.begin(),cmds.end(),[](const auto& c) { return !c.empty() && c[0] == "desligar"; });
     bool phonePlay = std::any_of(cmds.begin(),cmds.end(),[](const auto& c) { return c.size() >= 2 && c[0] == "play" && !(c.size() > 4 && c[4] == "navigation"); });
     if (shutdownCommand && !shutdownAt) {
@@ -1453,8 +1543,7 @@ int run(int argc, char** argv) {
         phoneGain = muted ? 0 : level;
         pl.sleepGain((float)gain * phoneGain);
         pl.directSpeaker.volume(level,muted);
-        if (nestOut && net::serverEnabled && !pl.directSpeaker.configured())
-          control.add({5,"/api/nest/volume?v="+std::to_string(muted ? 0 : level*100),0});
+        shelf.volumeShown = (int)std::lround(muted ? 0 : level*100); shelf.volumeSpeaker = false; shelf.volumeUntil = now + 2500;  // o indicador aparece também quando o celular muda o volume (player, Shorts e Tocando agora)
         LOG("cast: volume %.0f, mudo %s", std::atof(c[1].c_str()), c[2].c_str());
         continue;
       }
@@ -1473,7 +1562,7 @@ int run(int argc, char** argv) {
         }
         phonePlaybackSerial = c.size() > 5 && c[4] == "cast" ? std::strtoull(c[5].c_str(), nullptr, 10) : 0;
         startVideo(v, t, true);
-        LOG("cast: play %s em %.2f, servidor %s", v.id.c_str(), t, net::serverEnabled ? "auto" : "off");
+        LOG("cast: play %s em %.2f", v.id.c_str(), t);
         if (!queueStart) { toast = tr(K::PhoneRequest); toastUntil = now + 2500; }
       } else if (screen == PLAYER) {
         if (c[0] == "pause") pl.setPaused(true);
@@ -1502,7 +1591,6 @@ int run(int argc, char** argv) {
     nav.refreshLocal(g,settings.lang);
     // ---------------------------------------------------------------- lógica por tela
     // código de pareamento e quem está conectado pelo Transmitir (o código troca a cada 5 min)
-    if (net::serverEnabled && !pl.directSpeaker.configured() && now >= nestInfoAt) { control.add({5, "/api/nest/info", 0}); nestInfoAt = now + 60000; }
     if (!accountBusy && now >= accountAt) requestAccount("/api/account");
     bool alternateKeyboard=settings.lang==i18n::Lang::AR && latinKeyboard;
     auto keyboardText=[&](K k) { return i18n::get(alternateKeyboard ? i18n::Lang::EN : settings.lang,k); };
@@ -1519,563 +1607,134 @@ int run(int argc, char** argv) {
     auto commentPanel=display::commentsPanel(ui::W,g.fonts[ui::F_H2].lineH,g.fonts[ui::F_SMALL].lineH,g.fonts[ui::F_BODY].lineH);
     int optionCount = behindLive ? PlayerUI::COUNT : PlayerUI::EDGE;
     if (playerUI.selected >= optionCount) playerUI.selected = PlayerUI::CHANNEL;
+    // entrada: o painel aberto mais por cima captura o controle; sem painel, vale a tela (métodos de ui_*.hpp)
+    screens.sleepWarning = sleepWarning;
+    screens.pageMenuIntercept();
+#ifndef __XSDK__
+    if (frame == 2 && settings.phoneRemote && std::getenv("XT_REMOTE_PANEL")) screens.remotePanelOpen = true;  // bancada: abre o painel de pareamento sem teclas
+#endif
+    phoneNet.enabled = settings.phoneRemote;
+    if (settings.phoneRemote && now >= phoneAddressAt) {  // o endereço que o painel mostra também vale como Host; lido aqui, a thread da rede só vê a cópia
+      phoneAddressAt = now + 2000;
+      in_addr a{}; phoneNet.advertisedIp = ::inet_pton(AF_INET, phonectl::localAddress().c_str(), &a) == 1 ? a.s_addr : 0;
+    }
+    if (!settings.phoneRemote) {
+      if (phoneWasOn) { phoneCore.reset(); phoneBacklog.clear(); phonePaired = 0; phoneNoticeSeen = 0; phoneTooManySeen = 0; phonePanelPrev = false; }  // desligar derruba todas as sessões
+      phoneWasOn = false; screens.remotePanelOpen = false;
+    } else {
+      phoneWasOn = true;
+      if (screens.remotePanelOpen != phonePanelPrev) {  // o pareamento só vale com o painel aberto na TV
+        if (screens.remotePanelOpen) phoneCore.openPairing(); else phoneCore.closePairing();
+        phonePanelPrev = screens.remotePanelOpen;
+      }
+      if (screens.remotePanelOpen && !phoneCore.pairingOpen()) screens.remotePanelOpen = false;  // a janela fecha sozinha em 5 min
+      if (now >= phoneRemoteStateAt) { phoneRemoteStateAt = now + 500; phoneCore.setNowPlaying(playing.title, screen == PLAYER, pl.paused); }
+      size_t paired = phoneCore.sessions();
+      if (paired != phonePaired) LOG("celular: %u sessao(oes) pareada(s), porta %d", (unsigned)paired, phoneNet.port.load());
+      if (paired > phonePaired) { toast = tr(K::RemoteConnected); toastUntil = now + 4000; screens.remotePanelOpen = false; }
+      phonePaired = paired;
+      if (unsigned many = phoneCore.tooManyNotices(); many != phoneTooManySeen) {  // 10 erros: a janela fechou, o dono abre de novo
+        phoneTooManySeen = many; toast = tr(K::RemoteTooMany); toastUntil = now + 8000; LOG("celular: 10 codigos errados, pareamento fechado");
+      }
+      if (unsigned notices = phoneCore.wrongCodeNotices(); notices != phoneNoticeSeen) { phoneNoticeSeen = notices; screens.remoteNoticeUntil = now + 10000; LOG("celular: codigo errado 5 vezes, codigo novo na TV"); }
+      for (auto& e : phoneCore.drain()) if (phoneBacklog.size() < phonectl::kMaxQueue) phoneBacklog.push_back(std::move(e));  // o excedente some
+      if (screens.remotePanelOpen) {
+        // painel de pareamento: o celular já pareado fecha com Voltar (ou OK); o resto do que chegou é descartado
+        for (const auto& e : phoneBacklog) if (e.action == phonectl::Action::Back || e.action == phonectl::Action::Ok) screens.remotePanelOpen = false;
+        phoneBacklog.clear();
+        if (ctl::hit(in, ctl::Ctx::Panel, ctl::Act::Open) || ctl::hit(in, ctl::Ctx::Panel, ctl::Act::Back)) screens.remotePanelOpen = false;
+        in.clear();
+      } else if (!phoneBacklog.empty()) {
+        // um evento por quadro: o que veio em rajada anda na ordem, cada passo com a tela já atualizada
+        const phonectl::Event e = phoneBacklog.front(); phoneBacklog.pop_front();
+        const bool modal = phonePanel || loginPanel || logoutPanel || quitPanel || nav.menu || nav.unsubscribe || searchUI.filterOpen || localUI.resume || localUI.clear >= 0 ||
+                           speakerPicker.open || sleepPanel || ratePanel || sleepWarning || shutdownAt || updateUI.open || sponsorUI.open ||
+                           (screen == PLAYER && playerUI.panel != PlayerUI::NONE) || (screen == PLAYER && nextAt);
+        const ctl::Ctx ctx = screen == PLAYER ? (nav.musicNow ? ctl::Ctx::Music : playing.shortForm ? ctl::Ctx::Shorts : ctl::Ctx::Player)
+                           : screen == SETTINGS ? ctl::Ctx::Settings : screen == SEARCH ? ctl::Ctx::Search : ctl::Ctx::Home;
+        phonectl::Ports ports;
+        // mesma condição do A do controle: sem pausa invisível durante a abertura; live pausada volta à borda
+        ports.playPause = [&] {
+          if (screen != PLAYER || (pl.waiting() && !pl.paused)) return;
+          if (pl.live && pl.paused) resumeLive(); else pl.setPaused(!pl.paused);
+        };
+        ports.volume = [&](int step) { if (screen == PLAYER) screens.adjustVolume(now, step); };  // só onde o controle também muda o volume
+        ports.search = [&](const std::string& q) {
+          if (modal) return;
+          if (screen == PLAYER) stopVideo();
+          if (screen != SEARCH) { searchBack = screen; searchMusic = screen == NAV && !nav.pages.empty() && nav.page().music; }
+          doSearch(q);
+        };
+        LOG("celular: acao %d%s ctx %d", (int)e.action, modal ? " (painel aberto)" : "", (int)ctx);
+        const bool movesOrCloses = e.action == phonectl::Action::Back || e.action == phonectl::Action::Ok || e.action == phonectl::Action::Up ||
+                                   e.action == phonectl::Action::Down || e.action == phonectl::Action::Left || e.action == phonectl::Action::Right;
+        if (!modal || movesOrCloses) phonectl::inject(e, in, ctx, ports);
+      }
+    }
+    if (screens.volumeSaveAt && now >= screens.volumeSaveAt) { screens.volumeSaveAt = 0; saveSettings(); }
     if (shutdownAt) {
       if (now >= shutdownAt) {
         if (powerDownXbox()) quit = true;
         else { shutdownAt = 0; toast = tr(K::SleepError); toastUntil = now + 6000; }
       }
-    } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
+    } else if (updateUI.input(updater,in,screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !quitPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt,screen==SETTINGS && !localUI.resume && localUI.clear<0 && !speakerPicker.open && !loginPanel && !logoutPanel)) {
     } else if (sleepWarning) {
-      if (in.hit(Input::A) && !sleepPending) requestSleep("/api/sleep/add?min=15");
-      if (in.hit(Input::B) && !sleepPending) requestSleep("/api/sleep/cancel");
+      screens.sleepWarningInput();
     } else if (sleepPanel) {
-      int direction = in.hit(Input::LEFT) ? -1 : in.hit(Input::RIGHT) ? 1 : 0;
-      sleepChoice = (sleepChoice + direction + 8) % 8;
-      if (in.hit(Input::A) && !sleepPending) { applySleep(); sleepPanel = false; }
-      if (in.hit(Input::B)) sleepPanel = false;
-      playerUI.touch(now);
+      screens.sleepPanelInput(now);
     } else if (ratePanel && (screen != PLAYER || pl.state == player::FAILED)) {
       ratePanel = false;  // o vídeo parou ou falhou com o painel aberto: o A não pode avaliar por trás da grade
     } else if (ratePanel) {
-      if (in.hit(Input::LEFT) || in.hit(Input::RIGHT)) rateSel = 1 - rateSel;
-      if (in.hit(Input::A)) {
-        // apertar de novo o que já está marcado desfaz, como no app do YouTube
-        bool same = likeState == (rateSel == 0 ? "LIKE" : "DISLIKE");
-        control.add({5, "/api/video/" + playing.id + "/rate?r=" + (same ? "none" : rateSel == 0 ? "like" : "dislike"), 0});
-        ratePanel = false;
-      }
-      if (in.hit(Input::B) || in.hit(Input::DOWN)) ratePanel = false;
-      overlayUntil = now + 4000;
+      screens.ratePanelInput(now);
     } else if (screen == PLAYER && playerUI.panel != PlayerUI::NONE) {
-      if (in.hit(Input::B)) playerUI.panel = PlayerUI::NONE;
-      else if (playerUI.panel == PlayerUI::COMMENTS_PANEL) {
-        int count=(int)extras.page.items.size();
-        if (in.hit(Input::DOWN)) {
-          if (extras.selected<count && extras.line+commentPanel.lines<(int)commentLines.size()) ++extras.line;
-          else if (extras.selected+1<count || !extras.page.continuation.empty()) { extras.selected=std::min(count,extras.selected+1); extras.line=0; }
-        }
-        if (in.hit(Input::UP)) {
-          if (extras.line>0) --extras.line;
-          else { extras.selected=std::max(0,extras.selected-1); extras.line=0; }
-        }
-        if (in.hit(Input::A) && !extras.loading && (!extras.page.error.empty() || extras.selected>=count)) extras.request(!extras.page.continuation.empty());
-      } else if (playerUI.panel == PlayerUI::SPEED_PANEL) {
-        if (in.hit(Input::UP) || in.hit(Input::LEFT)) playerUI.panelSel=(playerUI.panelSel+7)%8;
-        if (in.hit(Input::DOWN) || in.hit(Input::RIGHT)) playerUI.panelSel=(playerUI.panelSel+1)%8;
-        if (in.hit(Input::A) && !pl.live && !pl.waiting()) {
-          double speed=audio::speeds[playerUI.panelSel], pos=pl.position(); bool paused=pl.paused;
-          bool changed=pl.speed!=speed;
-          if (changed) {
-            pl.halt(); pl.speed=speed;
-            startVideo(playing,pos,playerFromRemote); pl.setPaused(paused);
-            LOG("velocidade: %.2fx em %.3f, som TV=%d",speed,pos,speed!=1);
-            if (nestOut && speed!=1) { toast=tr(K::SpeedTV); toastUntil=now+5000; }
-          }
-          playerUI.panel=PlayerUI::NONE; playerUI.options=true;
-        }
-      } else if (playerUI.panel == PlayerUI::CAPTIONS) {
-        if (in.hit(Input::UP)) playerUI.panelSel = 0;
-        if (in.hit(Input::DOWN)) playerUI.panelSel = 1;
-        int direction = in.hit(Input::LEFT) ? -1 : in.hit(Input::RIGHT) ? 1 : 0;
-        if (captions.failed && in.hit(Input::A) && !captionLoader.loading)
-          captionLoader.request(srv, playing.id, i18n::code(settings.lang), settings.captionLang, nullptr, pl.direct);
-        else if (!playerUI.panelSel && !captions.cues.empty() && (direction || in.hit(Input::A))) {
-          settings.captions = !settings.captions; saveSettings();
-        } else if (playerUI.panelSel && !captions.tracks.empty() && !captionLoader.loading && (direction || in.hit(Input::A))) {
-          int index = 0;
-          for (size_t i = 0; i < captions.tracks.size(); i++) if (captions.tracks[i].code == captions.selected) index = (int)i;
-          index = (index + (direction ? direction : 1) + (int)captions.tracks.size()) % (int)captions.tracks.size();
-          settings.captionLang = captions.tracks[(size_t)index].code; settings.captions = true; saveSettings();
-          captionLoader.request(srv, playing.id, i18n::code(settings.lang), settings.captionLang, nullptr, pl.direct);
-          captions.cues.clear(); captionIndex = -1; captionLines.clear();
-        }
-      } else {
-        int count = playerUI.panel == PlayerUI::QUALITY ? offeredQualities.count : playerUI.panel==PlayerUI::TRACKS ? (int)audioTracks.size() : 2;
-        if (in.hit(Input::UP) || in.hit(Input::LEFT)) playerUI.panelSel = (playerUI.panelSel + count - 1) % count;
-        if (in.hit(Input::DOWN) || in.hit(Input::RIGHT)) playerUI.panelSel = (playerUI.panelSel + 1) % count;
-        if (in.hit(Input::A)) {
-          bool change = false;
-          if (playerUI.panel == PlayerUI::QUALITY) {
-            int mode=offeredQualities.modes[playerUI.panelSel];
-            change = mode != settings.videoMode; settings.videoMode=mode;
-          } else if (playerUI.panel==PlayerUI::TRACKS && playerUI.panelSel < (int)audioTracks.size()) {
-            bool wasPaused=pl.paused;
-            std::string track=audioTracks[playerUI.panelSel].code;
-            double position=pl.position();
-            startVideo(playing,pl.live ? 0 : position,playerFromRemote,track);
-            if (wasPaused) pl.setPaused(true);
-            LOG("audio: faixa %s em %.3f s",track.c_str(),position);
-          } else if (playerUI.panelSel && pl.speed!=1) { toast=tr(K::SpeedNest); toastUntil=now+3500;
-          } else if (!playerUI.panelSel || nestAvailable) {
-            bool speaker = playerUI.panelSel == 1;
-            change = speaker != pl.nest; nestOut = speaker; nestSkip = false;
-          } else { toast = tr(K::NoSpeaker); toastUntil = now + 3000; }
-          if (change) { bool paused=pl.paused;startVideo(playing, pl.live ? 0 : pl.position(), playerFromRemote);pl.setPaused(paused);saveSettings(); }
-          playerUI.options = true; playerUI.panel = PlayerUI::NONE;
-        }
-      }
-      playerUI.touch(now);
+      screens.playerPanelInput(now,commentPanel);
     } else if (screen == PLAYER && nextAt) {
-      if (in.hit(Input::A) || in.hit(Input::START)) { Video v = upNext; startVideo(v, 0, false); }
-      else if (in.hit(Input::B) || in.hit(Input::BACK)) { nextAt = 0; stopVideo(); }
+      screens.playerNextInput();
     } else if (loginPanel) {
-      if (in.hit(Input::B)) { loginPanel = false; accountAt = now + 60000; }
-      if (in.hit(Input::A) && !accountBusy && loginError != K::None) {
-        loginError = K::None;
-        requestAccount(account.state == Account::PENDING ? "/api/account" : "/api/account/login");
-      }
+      screens.loginInput(now);
     } else if (logoutPanel) {
-      if (in.hit(Input::B) && !accountBusy) logoutPanel = false;
-      if (in.hit(Input::A) && !accountBusy) requestAccount("/api/account/logout");
+      screens.logoutInput();
+    } else if (quitPanel) {
+      screens.quitInput();
     } else if (phonePanel) {
-      if (in.hit(Input::A) || in.hit(Input::B)) phonePanel = false;
+      screens.phoneInput();
     } else if (searchUI.filterOpen) {
-      if (searchUI.filterInput(in) && screen==NAV && !nav.pages.empty() && nav.page().kind=="search") {
-        auto& p=nav.page();
-        if (p.filters!=searchUI.filters) { p.filters=searchUI.filters; p.filterLabel.clear(); p.sel=0; p.scroll=0; nav.load(navWorker,settings.lang); }
-      }
+      screens.filtersInput();
     } else if (localUI.resume || localUI.clear>=0) {
-      if(in.hit(Input::UP))localUI.selected=0;
-      if(in.hit(Input::DOWN))localUI.selected=1;
-      if(in.hit(Input::B)){localUI.resume=false;localUI.clear=-1;}
-      else if(in.hit(Input::A)){
-        if(localUI.resume){auto v=localUI.pending;double pos=localUI.selected?0:localUI.resumeAt;localUI.resume=false;startVideo(v,pos,false);}
-        else {if(localUI.selected){localUI.library.clear(localUI.clear==0);toast=tr(K::LocalSaving);toastUntil=now+2500;}localUI.clear=-1;}
-      }
+      screens.localInput(now);
     } else if (nav.menu) {
-      if (in.hit(Input::UP) && nav.menuSel > 0) nav.menuSel--;
-      if (in.hit(Input::DOWN) && nav.menuSel < (account.signedIn()?3:2)) nav.menuSel++;
-      if (in.hit(Input::B)) nav.menu = false;
-      if (in.hit(Input::A) && !nav.busy) {
-        const auto item = nav.menuItem;
-        if (nav.menuSel == 0) {
-          nav.menu = false;
-          if (!item.channelId.empty()) openNav("channel", item.channelId);
-          else openChannelForVideo(item.id);
-        } else if (nav.menuSel == 3 || (nav.menuSel==1 && !account.signedIn())) {
-          localUI.library.toggle(LocalLibraryUI::entry(item.video()));nav.menu=false;toast=tr(K::LocalSaving);toastUntil=now+2500;
-        } else if (nav.menuSel == 1) {
-          nav.action(navWorker, "/api/nav/action?action=later&id=" + item.id + "&lang=" + i18n::code(settings.lang));
-        } else { nav.menu = false; openNav("radio", item.id, "", true); }
-      }
+      screens.videoMenuInput(now);
     } else if (nav.unsubscribe) {
-      if (in.hit(Input::B)) nav.unsubscribe = false;
-      if (in.hit(Input::A) && !nav.busy) {
-        nav.unsubscribe = false;
-        nav.action(navWorker, "/api/nav/action?action=subscribe&id=" + nav.page().channelId + "&value=0&lang=" + i18n::code(settings.lang));
-      }
+      screens.unsubscribeInput();
     } else if (screen == NAV && !railFocus && !nav.pages.empty()) {
-      auto& p = nav.page(); uint64_t currentPage = p.stamp;
-      bool channel = p.kind == "channel";
-      bool playlist = p.kind == "playlist" || p.kind == "music_playlist" || p.kind == "music_recent" || p.kind == "album" || p.kind == "radio" || p.kind == "later";
-      bool tabs = channel || p.kind == "music" || p.kind == "music_search";
-      if (p.kind=="search" && in.hit(Input::LB)) searchUI.beginFilters(p.filters);
-      int count = (int)p.items.size();
-      if (p.musicHome()) { if (count) p.sel = std::clamp(p.sel, 0, count - 1); }
-      else p.grid(ui::columns(4),settings.hideShorts);
-      bool hasItems = p.musicHome() ? count != 0 : !p.rows.empty();
-      bool left = in.hit(Input::LEFT), right = in.hit(Input::RIGHT), up = in.hit(Input::UP), down = in.hit(Input::DOWN), a = in.hit(Input::A);
-      bool firstColumn = p.musicHome() && !p.shelves.empty() ? p.sel == p.shelves[p.shelf].first : p.gridPosition() == 0;
-      if (left && (p.zone == 0 || (p.zone == 1 && p.tabSel == 0) || (p.zone == 2 && p.channelSel == 0) || (p.zone == 3 && firstColumn))) {
-        railFocus = true; railSel = railPage();
-      } else if (p.zone == 0) {
-        if (down) p.zone = tabs ? 1 : !p.channels.empty() ? 2 : 3;
-        if (a && !p.loading && !nav.busy) {
-          if (channel) {
-            if (!account.signedIn()) { toast = tr(K::AccountRequired); toastUntil = now + 4000; }
-            else if (p.subscribed) nav.unsubscribe = true;
-            else nav.action(navWorker, "/api/nav/action?action=subscribe&id=" + p.channelId + "&value=1&lang=" + i18n::code(settings.lang));
-          } else if (playlist) {
-            phonePlaybackSerial = 0;
-            nav.queueStart.clear();
-            nav.cancelQueue = false; nav.musicSession = p.music; nav.musicNow = false;
-            nav.action(navWorker, "/api/nav/play?kind=" + p.kind + "&id=" + net::urlEncode(p.id) + "&lang=" + i18n::code(settings.lang));
-          }
-        }
-      } else if (p.zone == 1) {
-        int maxTab = channel || p.kind == "music_search" ? 3 : 2, before = p.tabSel;
-        if (left && p.tabSel > 0) p.tabSel--;
-        if (right && p.tabSel < maxTab) p.tabSel++;
-        if (up && (channel || playlist)) p.zone = 0;
-        if (down || a) p.zone = 3;
-        if (p.tabSel != before) {
-          p.tab = channel ? (p.tabSel==1 ? "shorts" : p.tabSel==2 ? "live" : p.tabSel==3 ? "playlists" : "videos") : p.tabSel == 1 ? "live" : p.tabSel == 2 ? "playlists" : "videos";
-          if (p.kind == "music") p.query = p.tabSel == 1 ? "charts" : p.tabSel == 2 ? "mixes" : "";
-          p.sel = 0; p.scroll = 0; nav.load(navWorker, settings.lang);
-        }
-      } else if (p.zone == 2) {
-        if (left && p.channelSel > 0) p.channelSel--;
-        if (right && p.channelSel + 1 < (int)p.channels.size()) p.channelSel++;
-        if (down) p.zone = 3;
-        if (a && !p.channels.empty()) { const auto id = p.channels[(size_t)p.channelSel].id; openNav("channel", id); }
-      } else {
-        if (p.musicHome() && !p.shelves.empty()) {
-          auto& shelf = p.shelves[p.shelf];
-          if (left && p.sel > shelf.first) shelf.selected--;
-          if (right && p.sel + 1 < shelf.end) shelf.selected++;
-          if (up && p.shelf == 0) p.zone = 1;
-          else if (up) p.shelf--;
-          if (down && p.shelf + 1 < (int)p.shelves.size()) p.shelf++;
-          p.sel = p.shelves[p.shelf].selected;
-        } else {
-          p.moveGrid(right ? 1 : left ? -1 : 0,0);
-          if (up && !p.moveGrid(0,-1)) p.zone = !p.channels.empty() ? 2 : tabs ? 1 : channel || playlist ? 0 : 3;
-          if (down) p.moveGrid(0,1);
-        }
-        if (a && hasItems && !p.loading) {
-          const auto item = p.items[(size_t)p.sel];
-          if (item.type == "video") {
-            if (playlist && nav.nativePage()) {
-              phonePlaybackSerial = 0;
-              nav.queueStart = item.id; nav.cancelQueue = false; nav.musicSession = p.music; nav.musicNow = false;
-              nav.action(navWorker,"/api/nav/play?kind="+p.kind+"&id="+net::urlEncode(p.id)+"&lang="+i18n::code(settings.lang));
-            } else if (p.music) { openNav("radio", item.id, "", true); nav.page().zone = 0; }
-            else requestVideo(item.video());
-          } else if (item.type == "mixes") openNav("music", "", "mixes", true);
-          else if (item.type == "history" || item.type == "later") openNav(item.type, "", "", p.music);
-          else openNav(item.type == "playlist" && p.music ? "music_playlist" : item.type, item.id, "", p.music);
-        }
-        if (screen == NAV && nav.page().stamp == currentPage && in.hit(Input::START) && hasItems && p.items[(size_t)p.sel].type == "video") { nav.menuItem = p.items[(size_t)p.sel]; nav.menuSel = 0; nav.menu = true; }
-      }
-      if (screen == NAV && nav.page().stamp == currentPage && p.more && !p.loading) {
-        bool needPage = p.sel >= count - 8 || (p.zone == 2 && p.channelSel >= (int)p.channels.size() - 4);
-        if (p.musicHome()) needPage |= p.shelf + 3 >= (int)p.shelves.size();
-        else if (p.rows.empty()) needPage = true;
-        else if (p.gridRow()+2 >= (int)p.rows.size()) {
-          const auto& row = p.rows[p.gridRow()];
-          needPage |= !row.shorts || p.gridPosition()+8 >= (int)row.items.size();
-        }
-        if (needPage) nav.load(navWorker, settings.lang, false, true);
-      }
-      if (screen == NAV && nav.page().stamp == currentPage && in.hit(Input::X)) { nav.page().sel = 0; nav.page().scroll = 0; nav.load(navWorker, settings.lang, true); }
-      if (in.hit(Input::Y)) openSearch();
-      if (in.hit(Input::B)) {
-        if (nav.busy && nav.actionPath.rfind("/api/nav/play?", 0) == 0) nav.cancelQueue = true;
-        navBack();
-      }
-    } else if (screen == SETTINGS && sponsorUI.open) {
-      if (sponsorUI.input(in,settings.sponsorBlock)) saveSettings();
-    } else if (screen == SETTINGS && speakerPicker.open) {
-      if (in.hit(Input::UP)) speakerPicker.selected = std::max(0,speakerPicker.selected-1);
-      if (in.hit(Input::DOWN)) speakerPicker.selected = std::min((int)speakerPicker.result.devices.size(),speakerPicker.selected+1);
-      if (in.hit(Input::X)) speakerPicker.begin(pl.directSpeaker.finder());
-      if (in.hit(Input::B)) { pl.directSpeaker.finder().cancel(); speakerPicker.open=false; }
-      else if (in.hit(Input::A)) {
-        auto choice = speakerPicker.choice();
-        if (pl.directSpeaker.finder().choose(choice)) {
-          speakerChoice=choice; nestAvailable=!choice.host.empty(); nestChecked=true;
-          nestName=nestAvailable ? choice.name : tr(K::Nest); nestOut=nestAvailable;
-          nestSkip=false; saveSettings(); speakerPicker.open=false;
-        } else { toast=tr(K::SaveFailed); toastUntil=now+4000; }
-      }
+      screens.navInput(now);
     } else if (screen == SETTINGS) {
-      if (in.hit(Input::UP) && settingsRow > 0) settingsRow--;
-      if (in.hit(Input::DOWN) && settingsRow < 17) settingsRow++;
-      int direction = 0;
-      if (in.hit(Input::LEFT)) direction = -1;
-      if (in.hit(Input::RIGHT)) direction = 1;
-      if (settingsRow == 0 && !accountBusy && in.hit(Input::A)) {
-        if (account.signedIn()) logoutPanel = true;
-        else beginLogin();
-      }
-      if (settingsRow == 13 && in.hit(Input::A)) speakerPicker.begin(pl.directSpeaker.finder());
-      if (settingsRow == 14 && in.hit(Input::A)) updateUI.show(updater);
-      if (settingsRow == 15 && in.hit(Input::A)) sponsorUI.open=true;
-      if (settingsRow>=16 && in.hit(Input::A)){localUI.clear=settingsRow-16;localUI.selected=0;}
-      if (direction && settingsRow > 0 && settingsRow < 13) {
-        bool changed = true;
-        if (settingsRow == 1) {
-          settings.cols = settings.cols == 4 ? 3 : 4;
-          thumbs.configure(g, thumbsWorker, ui::columns(settings.cols)); scroll = 0;
-        } else if (settingsRow == 2) {
-          bool videoActive=pl.state!=player::IDLE && !pl.playingAudio;
-          if(videoActive && !qualityKnown)changed=false;
-          else {
-            const auto& choices=videoActive?offeredQualities:defaultQualities;
-            settings.videoMode=choices.cycle(settings.videoMode,direction);
-            if(videoActive && !playing.id.empty()) {
-              bool paused=pl.paused;startVideo(playing,pl.live?0:pl.position(),playerFromRemote);pl.setPaused(paused);screen=SETTINGS;
-            }
-          }
-        } else if (settingsRow == 3) {
-          if (nestAvailable) { nestOut = !nestOut; if (nestOut && !pl.directSpeaker.configured()) control.add({5, "/api/nest/prepare", 0}); }
-          else changed = false;
-        } else if (settingsRow == 4) nestOffsetMs = std::clamp(nestOffsetMs + direction * 40, -2000, 2000);
-        else if (settingsRow == 5) {
-          settings.lang = i18n::cycle(settings.lang,direction);
-          boot_event("info","settings.language","lang=%s; bundled Latin atlas unchanged",i18n::code(settings.lang));
-          g.rtlText = i18n::rtl(settings.lang);
-          rebuildCats(); scroll = 0; toast.clear();
-        } else if (settingsRow == 6) { sleepChoice = (sleepChoice + direction + 8) % 8; applySleep(); changed = false; }
-        else if (settingsRow == 7) settings.hideShorts = !settings.hideShorts;
-        else if (settingsRow == 8) settings.errorReports = !settings.errorReports;
-        else if (settingsRow == 9) {
-          const int heights[]={480,720,1080};
-          int index=settings.outputHeight==480 ? 0 : settings.outputHeight==1080 ? 2 : 1;
-          settings.outputHeight=heights[(index+direction+3)%3];
-          if(!gfx::fixedOutput())pl.resetQualityMeasurements();
-          bool changed=gfx::output(g,settings.outputHeight);
-          if(!changed && (!gfx::fixedOutput() || g.outputRejected))return startup::fail(K::StartupVideo,"board-sim: output rejected before GPU teardown");
-          if(changed && !loadDisplay())return startup::fail(K::StartupFonts,"font atlas",K::StartupCopy);
-          if(!gfx::fixedOutput())pl.resetQualityMeasurements();
-          scroll=0; nav.nowId.clear();
-          overlayTitle = {}; overlayMeta = {}; overlayChapter = {}; tipLabel = {}; tipValue = {};
-          metaChannel.clear(); clockSecond = -1;
-          if ((int)g.extent.height != settings.outputHeight) { toast=tr(gfx::fixedOutput()?K::SafeOutputHelp:K::Display1080Help); toastUntil=now+6000; }
-        }
-        else if (settingsRow == 10) settings.originalAudio=!settings.originalAudio;
-        else if (settingsRow == 11) {
-          settings.largeText=!settings.largeText;
-          pl.resetQualityMeasurements();
-          if (!loadDisplay()) return startup::fail(K::StartupFonts,"font atlas",K::StartupCopy);
-          pl.resetQualityMeasurements();
-          overlayTitle={}; overlayMeta={}; overlayChapter={}; tipLabel={}; tipValue={};
-          metaChannel.clear(); clockSecond=-1; scroll=0; nav.nowId.clear();
-        }
-        else if (settingsRow == 12) {settings.videoFill=!settings.videoFill;boot_event("info","settings.fit","fill=%d; geometry/UV only, no display or atlas recreation",settings.videoFill);}
-        if (changed) saveSettings();
-      }
-      if (in.hit(Input::B)) { screen = HOME; railFocus = true; railSel = 6; }
+      if (auto code = screens.settingsInput(now)) return *code;
     } else if ((screen == HOME || screen == NAV || screen == SEARCH) && railFocus) {
-      if (in.hit(Input::UP) && railSel > 0) railSel--;
-      if (in.hit(Input::DOWN) && railSel < 7) railSel++;
-      if (in.hit(Input::RIGHT) || in.hit(Input::B)) railFocus = false;
-      if (in.hit(Input::A)) {
-        if (screen != HOME && railSel >= 2 && railSel <= 4) { goHome(); railFocus = true; }
-        if (railSel == 0) goHome();
-        else if (railSel == 1) { if (screen == SEARCH) railFocus = false; else openSearch(); }
-        else if (railSel == 2) openNav("subscriptions");
-        else if (railSel == 3) openNav("library");
-        else if (railSel == 4) openNav("music", "", "", true);
-        else if (railSel == 5) { phonePanel = true; }
-        else if (railSel == 6) { screen = SETTINGS; railFocus = false; nestInfoAt = 0; accountAt = 0; }
-        else quit = true;
-      }
+      screens.railInput();
     } else if (screen == HOME) {
-      Shelf& cur = inResults ? results : cats[(size_t)cat];
-      auto& grid=cur.feed.layout;
-      grid.build(cur.feed.items,cur.sel,ui::columns(settings.cols),settings.hideShorts);
-      int n = (int)cur.feed.items.size(), previousSel = cur.sel;
-      bool hasItems=!grid.rows.empty();
-      if (zone == 1 && !inResults) {
-        if (in.hit(Input::LEFT)) { if (cat > 0) { cat--; scroll = 0; } else { railFocus = true; railSel = 0; } }
-        if (in.hit(Input::RIGHT) && cat + 1 < (int)cats.size()) { cat++; scroll = 0; }
-        if (!cats[cat].stamp) requestFeed(cats[cat], cat == 0 ? 0 : 3);
-        if (cur.kind == "subs" && (in.hit(Input::DOWN) || in.hit(Input::A))) openNav("subscriptions");
-        else if ((in.hit(Input::DOWN) || in.hit(Input::A)) && hasItems) zone = 0;
-      } else {
-        if (in.hit(Input::LEFT)) { if (grid.gridPosition(cur.sel)>0) grid.moveGrid(cur.sel,-1,0); else { railFocus = true; railSel = inResults ? 1 : 0; } }
-        if (in.hit(Input::RIGHT)) grid.moveGrid(cur.sel,1,0);
-        if (in.hit(Input::DOWN)) grid.moveGrid(cur.sel,0,1);
-        // rolagem sem fim: perto do fim da grade, pede a próxima página
-        bool nearEnd=!hasItems || cur.sel>=n-8;
-        if (hasItems && grid.gridRow(cur.sel)+2 >= (int)grid.rows.size()) {
-          const auto& row=grid.rows[grid.gridRow(cur.sel)];
-          nearEnd |= !row.shorts || grid.gridPosition(cur.sel)+8 >= (int)row.items.size();
-        }
-        if (nearEnd && cur.feed.more && !cur.feed.loadingMore && !cur.feed.loading) {
-          cur.feed.loadingMore = true;
-          requestFeed(cur, inResults ? 1 : cat == 0 ? 0 : 3, false, n, true);
-        }
-        if (in.hit(Input::UP) && !grid.moveGrid(cur.sel,0,-1) && !inResults) zone = 1;
-        if (in.hit(Input::A) && hasItems) {
-          const Video& v = cur.feed.items[(size_t)cur.sel];
-          // Um item já concluído recomeça; pedir o fim exato devolve HTTP 416.
-          requestVideo(v, v.dur > 0 && v.pos >= v.dur ? 0 : v.pos);
-        }
-      }
-      if (cur.sel != previousSel) LOG("home: categoria %d, foco %d/%d", cat, cur.sel + 1, n);
-      if (in.hit(Input::START) && hasItems && zone == 0) { const auto& v = cur.feed.items[(size_t)cur.sel]; nav.menuItem = {"video",v.id,v.title,v.channel,v.id,"","",v.dur}; nav.menuSel = 0; nav.menu = true; }
-      if (in.hit(Input::Y)) openSearch();
-      if (in.hit(Input::X)) {
-        cur.feed = Feed{}; requestFeed(cur, inResults ? 1 : cat == 0 ? 0 : 3, true, 0, true);
-        cur.sel = 0; scroll = 0; zone = 0; toast = tr(K::Refreshing); toastUntil = now + 2500;
-      }
-      if (in.hit(Input::B)) { if (inResults) goHome(); else if (zone == 0) zone = 1; }
-      if (in.hit(Input::BACK)) quit = true;
+      screens.homeInput(now);
     } else if (screen == SEARCH) {
-      if (settings.lang==i18n::Lang::AR && in.hit(Input::RB)) latinKeyboard=!latinKeyboard;
-      if (!searchMusic && in.hit(Input::LB)) searchUI.beginFilters(searchUI.filters);
-      if (!searchUI.listFocus && searchUI.keyCol==0 && in.fired[Input::LEFT]) { in.hit(Input::LEFT); railFocus=true; railSel=1; }
-      auto chosen=searchUI.keyboardInput(in,query,keys);
-      if (!chosen.empty()) doSearch(chosen);
-      if (in.hit(Input::B)) screen=searchBack;
+      screens.searchInput(keys);
     } else if (screen == PLAYER && nav.musicNow) {
-      if (pl.state == player::FAILED && pl.nestFailed && !nestSkip) {
-        nestSkip = true; toast = tr(K::MusicSpeakerFallback); toastUntil = now + 5000;
-        startVideo(playing, pl.position(), playerFromRemote);
-      }
-      if (in.hit(Input::UP) && nav.lyricsOpen && nav.lyricScroll > 0) nav.lyricScroll--;
-      if (in.hit(Input::DOWN) && nav.lyricsOpen && nav.lyricScroll + 9 < (int)nav.lyricLines.size()) nav.lyricScroll++;
-      if (in.hit(Input::LEFT) && nav.nowSel > 0) nav.nowSel--;
-      if (in.hit(Input::RIGHT) && nav.nowSel < 3) nav.nowSel++;
-      if (in.hit(Input::A)) {
-        if (nav.nowSel == 0 && (!pl.waiting() || pl.paused)) pl.setPaused(!pl.paused);
-        else if (nav.nowSel == 1 && !nav.busy) {
-          if (nav.localQueue) {
-            if (nav.queueIndex+1 < nav.queue.size()) { ++nav.queueIndex; startVideo(nav.queue[nav.queueIndex].video(),0,false); }
-            else stopVideo();
-          } else nav.action(navWorker, "/api/nav/transport?action=next");
-        }
-        else if (nav.nowSel == 2) {
-          nav.lyricsOpen = !nav.lyricsOpen;
-          if (nav.lyricsOpen && nav.lyricsId != playing.id && !nav.busy) { nav.lyricsId = playing.id; nav.lyrics.clear(); nav.lyricLines.clear(); nav.action(navWorker, "/api/nav/lyrics?id=" + playing.id); }
-        } else if (nav.nowSel == 3) {
-          double pos = pl.position(); bool paused = pl.paused;
-          nav.musicNow = false; startVideo(playing,pos,playerFromRemote); pl.setPaused(paused);
-        }
-      }
-      if (in.hit(Input::B)) {
-        if (nav.localQueue) stopVideo();
-        else {
-          nav.ownsQueue = nav.musicSession = nav.musicNow = false; nav.busy = false; nav.cancelQueue = true;
-          nav.action(navWorker, "/api/nav/transport?action=stop"); stopVideo();
-        }
-      }
+      screens.musicNowInput(now);
     } else if (screen == PLAYER) {
-      if(seekHold.active)for(int b=0;b<Input::N;++b)if(b!=Input::B && b!=Input::BACK)in.fired[b]=false;
-      bool any = false;
-      int horizontal = in.hit(Input::LEFT) ? -1 : in.hit(Input::RIGHT) ? 1 : 0;
-      // Na opção 1 aprovada os ícones ficam ABAIXO da barra: ↓ leva aos ícones, ↑ volta para a trilha.
-      int vertical = in.hit(Input::DOWN) ? 1 : in.hit(Input::UP) ? -1 : 0;
-      double jump = 0;
-      if (horizontal || vertical) { jump = playerUI.direction(now, horizontal, vertical, optionCount) * 10; any = true; }
-      if (in.hit(Input::LB)) jump = -60;
-      if (in.hit(Input::RB)) jump = 60;
-      if (jump != 0) {
-        if (pl.state == player::CONNECTING) {
-          LOG("player: seek ignored: live status unknown (CONNECTING)");
-          toast = tr(K::PlayerSeekWait); toastUntil = now + 2500;
-        } else if (pl.live) {
-          LOG("player: seek ignored: live");
-          toast = tr(K::PlayerLiveSeek); toastUntil = now + 2500;
-        } else if (pl.state != player::FAILED) {
-          double to = std::clamp(pl.position() + jump, 0.0, pl.duration > 0 ? std::max(0.0, pl.duration - 3) : 1e9);
-          startVideo(playing, to, playerFromRemote);
-        }
-        any = true;
-      }
-      bool pressA = in.hit(Input::A), open = pressA && playerUI.options;
-      if (open && playerUI.selected != PlayerUI::TRANSPORT) {
-        playerUI.panelSel = 0;
-        if (playerUI.selected == PlayerUI::TIMER) { sleepPanel = true; playerUI.sleepRow = 0; }
-        else if (playerUI.selected == PlayerUI::RATE || playerUI.selected == PlayerUI::DISLIKE) {
-          if (account.signedIn()) {
-            const char* want = playerUI.selected == PlayerUI::RATE ? "LIKE" : "DISLIKE";
-            bool same = likeState == want;
-            control.add({5, "/api/video/" + playing.id + "/rate?r=" + (same ? "none" : playerUI.selected == PlayerUI::RATE ? "like" : "dislike"), 0});
-          } else { toast = tr(K::RateSignIn); toastUntil = now + 3500; }
-        } else if (playerUI.selected == PlayerUI::CC) {
-          if (captions.failed || captionLoader.loading || (!captions.live && !captions.tracks.empty())) playerUI.panel = PlayerUI::CAPTIONS;
-        } else if (playerUI.selected == PlayerUI::VIDEO) {
-          openQuality();
-        } else if (playerUI.selected == PlayerUI::AUDIO) {
-          playerUI.panel = PlayerUI::SOUND; playerUI.panelSel = pl.nest ? 1 : 0;
-        } else if (playerUI.selected == PlayerUI::TRACK && audioTracks.size()>1) {
-          playerUI.panel=PlayerUI::TRACKS;
-          for (int i=0;i<(int)audioTracks.size();++i) if (audioTracks[i].code==selectedAudio) playerUI.panelSel=i;
-        } else if (playerUI.selected == PlayerUI::COMMENTS) {
-          playerUI.panel=PlayerUI::COMMENTS_PANEL;
-          if (!extras.loaded) extras.request();
-        } else if (playerUI.selected == PlayerUI::SPEED) {
-          if (pl.live) { toast=tr(K::SpeedLive); toastUntil=now+3000; }
-          else if (!pl.waiting()) { playerUI.panel=PlayerUI::SPEED_PANEL; playerUI.panelSel=audio::speedIndex(pl.speed); }
-        } else if (playerUI.selected == PlayerUI::LOOP) {
-          if (!pl.live) { pl.loop=!pl.loop; LOG("repetição: %d",pl.loop); }
-          else { toast=tr(K::SpeedLive); toastUntil=now+3000; }
-        } else if (playerUI.selected == PlayerUI::EDGE) {
-          LOG("live: retorno manual à borda"); resumeLive();
-        } else openPlayerChannel(captions.channelId, playing.id);
-        any = true;
-      }
-      // Durante a abertura, A não cria uma pausa invisível atrás do carregamento.
-      if (((pressA && (!open || playerUI.selected == PlayerUI::TRANSPORT)) || in.hit(Input::START)) && (!pl.waiting() || pl.paused)) {
-        if (pl.live && pl.paused) resumeLive(); else pl.setPaused(!pl.paused);
-        LOG("player: pause=%d pos=%.2f", pl.paused ? 1 : 0, pl.position());
-        any = true;
-      }
-      if (in.hit(Input::Y)) {
-        auto action=(!pl.live && pl.state!=player::FAILED && (pl.state==player::PLAYING || sponsors.canUndo(now))) ? sponsors.press(pl.position(),pl.duration,now,settings.sponsorBlock) : sponsorblock::Action{};
-        if (action) sponsorSeek(action);
-        else { LOG("player: Y qualidade pos=%.3f modo=%d menu=1 SponsorBlock_ativo=0",pl.position(),settings.videoMode); openQuality(); }
-        any=true;
-      }
-      if (in.hit(Input::X)) {
-        if (pl.speed!=1) toast=tr(K::SpeedNest);
-        else if (!nestAvailable) toast = tr(K::NoSpeaker);
-        else {
-          bool row = playerUI.options;
-          if (nestOut && (nestSkip || (pl.speakerRequested && !pl.nest))) nestSkip = false;
-          else nestOut = !nestOut;
-          startVideo(playing, pl.position(), playerFromRemote); playerUI.options = row;
-          toast = tr(K::SoundPrefix) + (nestOut ? nestName : std::string(tr(K::TV)));
-          saveSettings();
-        }
-        toastUntil = now + 3000; any = true;
-      }
-      in.hit(Input::LT);in.hit(Input::RT);
-      int trigger=in.held[Input::RT]==in.held[Input::LT]?0:in.held[Input::RT]?1:-1;
-      if(trigger && (pl.live || pl.state==player::CONNECTING || pl.state==player::FAILED)) {
-        if(pl.state!=player::FAILED){toast=tr(pl.live?K::PlayerLiveSeek:K::PlayerSeekWait);toastUntil=now+2500;}
-      } else {
-        bool wasActive=seekHold.active;
-        bool commit=seekHold.update(now,trigger,pl.position(),pl.duration,pl.paused);
-        if(!wasActive && seekHold.active){seekSecond=-1;pl.setPaused(true);LOG("busca: segurando %d desde %.3f",trigger,pl.position());}
-        if(seekHold.active){playerUI.options=false;any=true;}
-        if(commit){double to=seekHold.target;bool paused=seekHold.wasPaused;LOG("busca: soltou em %.3f",to);startVideo(playing,to,playerFromRemote);pl.setPaused(paused);any=true;}
-      }
-      if (any) playerUI.touch(now);
-      if (in.hit(Input::BACK)) stopVideo();
-      else if (in.hit(Input::B)) {
-        if(seekHold.active){bool paused=seekHold.wasPaused;seekHold.cancel(true);pl.setPaused(paused);}
-        else if(!playerUI.back(now)) {
-        if (nav.musicSession) {
-          double pos = pl.position(); bool paused = pl.paused;
-          nav.musicNow = true; startVideo(playing,pos,playerFromRemote); pl.setPaused(paused);
-        } else stopVideo();
-        }
-      }
-      if (pl.state == player::FAILED && pl.nestFailed && !nestSkip) {
-        nestSkip = true;
-        toast = tr(K::SpeakerFallback); toastUntil = now + 5000;
-        startVideo(playing, pl.position(), playerFromRemote);
-      }
-
+      screens.playerFailedKeys(now);
+      screens.playerInput(now,optionCount);
     }
-    if(pl.qualityModesReady.exchange(false)) {
-        qualityKnown=true;
-        offeredQualities.assign(pl.qualityAvailable.load());
-        if(playerUI.panel==PlayerUI::QUALITY)playerUI.panelSel=offeredQualities.index(settings.videoMode);
-    }
-    if (screen == PLAYER) {
-      if(pl.manualQualityWarning.exchange(false)){manualNoticeUntil=now+10000;manualNoticeLines.clear();}
-      if (pl.speakerFallback.exchange(false)) {
-        toast = tr(nav.musicNow ? K::MusicSpeakerFallback : K::SpeakerFallback); toastUntil = now + 5000;
+    screens.playerUpdate(now);
+    // Vigia do player (marca a sessão para o relatório de erro)
+    {
+      using Phase = PlayerWatch::Phase;
+      PlayerWatch::Sample w; w.now = now; w.inPlayer = screen == PLAYER;  // inclui o Tocando agora: música travada também gera relatório
+      w.phase = pl.state == player::CONNECTING ? Phase::Connecting : pl.state == player::BUFFERING ? Phase::Buffering :
+                pl.state == player::PLAYING ? Phase::Playing : Phase::Idle;
+      w.paused = pl.paused; w.live = pl.live; w.nest = pl.nest || pl.speakerRequested; w.seeking = seekHold.active; w.position = pl.position();
+      w.bytes = (uint64_t)SDL_GetAtomicInt(&pl.netBytes); w.frames = pl.framesIn; w.streamEnded = pl.decDone || (pl.playingAudio && pl.audioDone);  // música só com áudio termina por `audioDone`
+      if (playerWatch.update(w)) {
+        boot_session_player_stuck(playerWatch.stuck);
+        LOG("vigia: player %s (estado=%d pos=%.1f bytes=%llu quadros=%llu fim=%d)", playerWatch.stuck ? "parado" : w.inPlayer ? "voltou" : "saiu da tela", (int)pl.state, w.position, (unsigned long long)w.bytes, (unsigned long long)w.frames, (int)w.streamEnded);
       }
-      bool newTracks=pl.tracksReady.exchange(false);
-      if (newTracks) { audioTracks=pl.audioTracks; selectedAudio=pl.selectedAudio; playerUI.tracks=audioTracks.size()>1; }
-      if (newTracks || trackLang!=settings.lang) {
-        trackLabels.clear(); selectedTrackLabel.clear(); trackLang=settings.lang;
-        for (const auto& track : audioTracks) { trackLabels.push_back(audioTrackLabel(track,settings.lang)); if (track.code==selectedAudio) selectedTrackLabel=trackLabels.back(); }
-      }
-      if (pl.direct && pl.mediaReady.exchange(false)) {
-        if (pl.title.empty()) pl.title = pl.media.title;
-        pl.duration = pl.media.duration;
-        if (!pl.playingAudio && (captionVideo != playing.id || captionInterface != i18n::code(settings.lang) || !captionLoader.native)) {
-          captionVideo = playing.id; captionInterface = i18n::code(settings.lang);
-          captions = {}; captionIndex = -1; captionLines.clear();
-          captionLoader.request(srv, playing.id, i18n::code(settings.lang), settings.captionLang, &pl.media);
-        }
-      } else if (!pl.playingAudio && !pl.direct && (captionVideo != playing.id || captionInterface != i18n::code(settings.lang) || captionLoader.native)) {
-        captionVideo = playing.id; captionInterface = i18n::code(settings.lang);
-        captions = {}; captionIndex = -1; captionLines.clear();
-        captionLoader.request(srv, playing.id, i18n::code(settings.lang), settings.captionLang);
-      }
-      if (captionLoader.pop(captions)) {
-        captionIndex = -1; captionLines.clear();
-        LOG("legendas: %s %s, %u frases, %u idiomas", captionVideo.c_str(), captions.selected.c_str(), (unsigned)captions.cues.size(), (unsigned)captions.tracks.size());
-      }
-
     }
     // Live retomada pelo próprio Nest (toque em cima, Google Home) também volta para o ao vivo.
     if (screen == PLAYER && pl.live) { if (pl.paused) livePaused = true; else if (livePaused) resumeLive(); }
@@ -2092,15 +1751,39 @@ int run(int argc, char** argv) {
     }
     // Fim natural continua sendo informado mesmo com um cartão aberto.
     if (screen == PLAYER && nav.localQueue && pl.state == player::ENDED) {
-      SDL_LockMutex(remote.mu); remote.ended = playing.id; SDL_UnlockMutex(remote.mu);
-      if (nav.queueIndex+1 < nav.queue.size() && !(sleep.active && sleep.end)) {
-        ++nav.queueIndex; startVideo(nav.queue[nav.queueIndex].video(),0,false);
+      size_t following = 0;
+      if (nav.advance(following) && !(sleep.active && sleep.end)) {
+        nav.queueIndex = following; if (nav.nowZone != MusicNavigation::ZoneQueue) nav.queueSel = (int)following; startVideo(nav.queue[following].video(),0,false);
+      } else if (nav.autoplay && !nav.queue.empty() && !(sleep.active && sleep.end)) {
+        // Reprodução automática: acabou a fila, segue com a rádio da última faixa (a resposta troca a fila e continua dali)
+        if (!nav.continuing) {  // liga já: o pedido sai quando o worker estiver livre (letra ou relacionados podem estar em andamento)
+          nav.continuing = true; nav.cancelQueue = false; nav.queueStart.clear(); nav.radioFor = playing.id;
+          nav.queueTitle = std::string(tr(K::MusicMixOf)) + " " + playing.title;
+        }
       } else { endTimerPending = sleep.active && sleep.end; stopVideo(); }
     }
+    // Faixa da fila do Music que falhou (rede cortou, áudio menor que a duração): segue para a próxima em 2 s, como no YouTube Music; 3 seguidas param
+    if (screen == PLAYER && nav.localQueue && pl.state == player::FAILED) {
+      if (!musicFailAt) musicFailAt = now;
+      else if (now - musicFailAt >= 2000 && musicFailStreak < 3) {
+        size_t following = 0; musicFailAt = 0;
+        if (nav.advance(following) && !(sleep.active && sleep.end)) {
+          ++musicFailStreak; LOG("musica: faixa falhou, segue para a proxima (%d seguidas)", musicFailStreak);
+          nav.queueIndex = following; if (nav.nowZone != MusicNavigation::ZoneQueue) nav.queueSel = (int)following; startVideo(nav.queue[following].video(),0,false);
+        } else musicFailStreak = 3;
+      }
+    } else {
+      musicFailAt = 0;
+      if (pl.state == player::PLAYING && pl.position() > 5) musicFailStreak = 0;
+    }
+    if (nav.continuing && !nav.radioFor.empty() && !nav.busy) {
+      nav.action(navWorker,"/api/nav/play?kind=radio&id="+net::urlEncode(nav.radioFor)+"&lang="+i18n::code(settings.lang)); nav.radioFor.clear();
+    }
+    // Fim de um Short emenda no próximo da fila (ou repete o último), sem o "a seguir em 8 s" de vídeo comum
+    if (screen == PLAYER && pl.state == player::ENDED && playing.shortForm && !playerFromRemote && !shutdownAt && !nav.localQueue && !(sleep.active && sleep.end)) screens.shortsEnded();
     if (screen == PLAYER && pl.state == player::ENDED && !nextDeadline) nextDeadline = now + 8000;
-    if (screen == PLAYER && pl.state == player::ENDED && !shutdownAt && (playerFromRemote || !nextPending || now >= nextDeadline)) {
+    if (screen == PLAYER && pl.state == player::ENDED && !shutdownAt && !nav.continuing && (playerFromRemote || !nextPending || now >= nextDeadline)) {
       if (!endedSent) {
-        SDL_LockMutex(remote.mu); remote.ended = playing.id; SDL_UnlockMutex(remote.mu);
         endTimerPending = sleep.active && sleep.end;
         if (endTimerPending) LOG("timer: fim de video, aguardando desligar");
         if (phonePlaybackSerial && playerFromRemote && !endTimerPending) phone.publish({playing.id, pl.position(), pl.duration, 4, phonePlaybackSerial}, playing.id);
@@ -2119,9 +1802,6 @@ int run(int argc, char** argv) {
     const Video* focusVid = nullptr;
     if (!cur.feed.items.empty()) { cur.sel = std::clamp(cur.sel, 0, (int)cur.feed.items.size() - 1); focusVid = &cur.feed.items[(size_t)cur.sel]; }
 
-    SDL_LockMutex(remote.mu);
-    remote.playing = screen == PLAYER ? playing.id : ""; remote.pos = pl.position(); remote.dur = pl.duration; remote.paused = pl.paused;
-    SDL_UnlockMutex(remote.mu);
     if (now >= phoneStateAt) {
       int state = screen != PLAYER ? -1 : (pl.state == player::ENDED || pl.state == player::FAILED) ? 4 : pl.paused ? 2 : pl.state == player::PLAYING ? 1 : 3;
       auto speaker = pl.directSpeaker.sample();
@@ -2155,665 +1835,30 @@ int run(int argc, char** argv) {
     // ---------------------------------------------------------------- desenho
     double t = now / 1000.0;
     // ambiente: brilho grande e suave na cor do vídeo em foco, por cima do fundo e do destaque (assim não há emenda)
-    auto glow = [&]() {
-      gfx::rect(g, -160, -220, 860, 600, ui::alpha(ambient, 0.26f), 300, 360);
-      gfx::rect(g, 820, 380, 560, 420, ui::alpha(ambient, 0.10f), 210, 300);
-    };
-    if (screen == SEARCH) glow();
+    if (screen == SEARCH) screens.glow();
 
     if (screen == HOME) {
-      const int cols = ui::columns(settings.cols);
-      const float gap=24, cw=std::floor((ui::W-ui::X0-64-(cols-1)*gap)/cols), th=std::round(cw*9/16), rowH=th+(ui::large ? 128 : 106), top=150;
-      auto& grid=cur.feed.layout;
-      grid.build(cur.feed.items,cur.sel,cols,settings.hideShorts);
-      float shortW=std::min(cw*.5f,112.f), shortH=shortW*16/9, shortHeading=std::max(30.f,g.fonts[ui::F_KEY].lineH+8), shortRowH=shortHeading+shortH+(ui::large ? 124 : 100);
-      float want=0;
-      if (zone==0) for (int row=0;row<grid.gridRow(cur.sel);++row) want+=grid.rows[row].shorts ? shortRowH : rowH;
-      scroll+=(want-scroll)*.2f;
-      float rowY=top-scroll;
-      for (const auto& row:grid.rows) {
-        float y=rowY;
-        rowY+=row.shorts ? shortRowH : rowH;
-        if (y<140 || y>=646) continue;
-        int first=0, visible=(int)row.items.size();
-        if (row.shorts) {
-          if (y+g.fonts[ui::F_KEY].lineH<=646) gfx::text(g,ui::F_KEY,tr(K::ChannelShorts),ui::X0,y,ui::TEXT);
-          y+=shortHeading;
-          visible=std::max(1,(int)((ui::W-ui::X0-64+gap)/(shortW+gap)));
-          int selected=grid.gridRow(cur.sel)>=0 && grid.rows[grid.gridRow(cur.sel)].shorts ? grid.gridPosition(cur.sel) : grid.shortColumn;
-          first=std::clamp(selected-visible+1,0,std::max(0,(int)row.items.size()-visible));
-        }
-        for (int col=first;col<std::min((int)row.items.size(),first+visible);++col) {
-        int i=row.items[col];
-        const Video& v=cur.feed.items[(size_t)i];
-        float artW=row.shorts ? shortW : cw, artH=row.shorts ? shortH : th;
-        float x=ui::X0+(col-first)*(artW+gap);
-        bool focused=zone==0 && !railFocus && i==cur.sel;
-        float& an=selAnim[i%600]; an+=((focused ? 1.f : 0.f)-an)*.25f;
-        float s=row.shorts ? 1 : 1+.045f*an, w=artW*s, h=artH*s, ix=x-(w-artW)/2, iy=y-(h-artH)/2;
-        if (row.shorts && focused && iy-5<646) gfx::rect(g,ix-5,iy-5,w+10,std::min(h+10,646-iy+5),ui::TEXT,12);
-        else if (!row.shorts && an>.02f && iy-4<646) {
-          if (iy-24>=140 && iy+h+32<=646) gfx::shadow(g,ix,iy+10,w,h,14,22,.6f*an);
-          gfx::rect(g,ix-4,iy-4,w+8,std::min(h+8,646-iy+4),ui::alpha(rgb(0xffffff),an),16);
-        }
-        Navigation::artwork(g,thumbs,thumbsWorker,v.id,frame,ix,iy,w,h,false,false,cur.feed.direct,row.shorts,646);
-        const auto* saved=(!account.signedIn() || cur.kind=="local_later" || cur.kind=="local_history")?local::Library::find(localUI.library.history,v.id):nullptr;
-        double shownPos=saved?saved->position:v.pos, shownDuration=saved?saved->duration:v.dur;
-        if (shownPos>0 && shownDuration>0 && iy+h<=646) {
-          gfx::rect(g,ix+4,iy+h-5,w-8,4,{0,0,0,.6f},2);
-          gfx::rect(g,ix+4,iy+h-5,std::max(4.f,(w-8)*(float)std::clamp(shownPos/shownDuration,0.0,1.0)),4,ui::A1,2);
-        }
-        if (!row.shorts && iy+h<=646 && v.dur>=0) {
-          std::string d=v.dur ? fmtTime(v.dur) : tr(K::Live);
-          float dw=gfx::textWidth(g,ui::F_TINY,d)+12, badgeH=ui::large ? 36 : 20, badgeY=iy+h-badgeH-7;
-          gfx::rect(g,ix+w-dw-7,badgeY,dw,badgeH,v.dur ? Color{0,0,0,.8f} : ui::A1,5);
-          gfx::text(g,ui::F_TINY,d,ix+w-dw/2-7,badgeY+(badgeH-g.fonts[ui::F_TINY].size)/2,rgb(0xffffff),1);
-        }
-        if (iy+7+(ui::large ? std::max(36.f,g.fonts[ui::F_TINY].size+8) : 20)<=646) memberBadge(g,v.members,settings.lang,ix+7,iy+7);
-        int titleFont=row.shorts ? ui::F_SMALL : ui::F_CARD, metaFont=row.shorts ? ui::F_TINY : ui::F_SMALL;
-        float ty=y+artH+(row.shorts ? 16 : 14);
-        for (const auto& line:gfx::wrap(g,titleFont,v.title,artW,2)) {
-          if (ty+g.fonts[titleFont].lineH<=646) gfx::textBox(g,titleFont,line,x,ty,artW,focused ? ui::TEXT : rgb(0xe4e4e7));
-          ty+=ui::large ? (row.shorts ? 34 : 31) : row.shorts ? 27 : 23;
-        }
-        std::string meta=v.channel+(v.views.empty() ? "" : "  \xC2\xB7  "+v.views);
-        if (ty+3+g.fonts[metaFont].lineH<=646) gfx::textBox(g,metaFont,gfx::ellipsize(g,metaFont,meta,artW),x,ty+3,artW,ui::MUTED);
-        }
-      }
-      if (grid.rows.empty()) {
-        if (cur.feed.loading || cur.feed.loadingMore) { spinner(g, ui::X0 + (ui::W - ui::X0) / 2 - 32, 380, 22, t); gfx::text(g, ui::F_BODY, tr(K::LoadingVideos), ui::X0 + (ui::W - ui::X0) / 2 - 32, 420, ui::MUTED, 1); }
-        else if (cur.feed.error != K::None) {
-          float y=190;
-          bool serverError=net::serverEnabled && (cur.feed.error==K::NoResponse || cur.feed.error==K::BadResponse);
-          K errorTitle=serverError?K::ServerUnavailable:cur.feed.error, errorHelp=serverError?K::RetryServer:K::Refresh;
-#ifndef __XSDK__
-          capturedFeed=&cur.feed;capturedFeedTitle=errorTitle;capturedFeedHelp=errorHelp;capturedServerError=serverError;
-#endif
-          for(const auto& line:gfx::wrap(g,ui::F_H2,tr(errorTitle),ui::W-ui::X0-64,4)) {
-            gfx::textBox(g,ui::F_H2,line,ui::X0,y,ui::W-ui::X0-64,ui::TEXT);y+=g.fonts[ui::F_H2].lineH+8;
-          }
-          const auto& errorDetail=serverError?serverAddress:cur.feed.errorDetail;
-          if(!errorDetail.empty()){gfx::textBox(g,ui::F_BODY,errorDetail,ui::X0,y+16,ui::W-ui::X0-64,ui::MUTED);y+=48;}
-          if(serverError)gfx::text(g,ui::F_BODY,tr(errorHelp),ui::X0,y+16,ui::MUTED);
-          else hint(g,ui::X0,y+24,"X",XX,tr(errorHelp));
-        } else gfx::text(g, ui::F_BODY, tr(K::Empty), ui::X0, 190, ui::MUTED);
-      }
-      if (ui::large || ui::narrow) gfx::rect(g,96,648,ui::W-96,72,ui::BG);
-      // topo fixo: o nome e as categorias (a grade passa por baixo)
-      gfx::rect(g, 0, 0, ui::W, 118, ui::BG, 0);
-      gfx::vgrad(g, 0, 118, ui::W, 36, ui::BG, ui::alpha(ui::BG, 0));
-      wordmark(g, ui::X0, 22, 1, ui::BG);
-      {
-        float hw = 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::Refresh)) + 26 + 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::Search)) + 26 + 24 + 8 + gfx::textWidth(g, ui::F_SMALL, tr(K::MoreOptions));
-        float lx = ui::W - 88 - hw, pillRight = lx - 18;
-        if (ui::narrow || ui::large) lx=ui::X0;
-        float hintY=(ui::narrow || ui::large) ? 680 : 32;
-        auto pill = [&](const std::string& label, Color color) {
-          std::string txt = gfx::ellipsize(g, ui::F_SMALL, label, 218);
-          float w = gfx::textWidth(g, ui::F_SMALL, txt) + 32;
-          gfx::rect(g, pillRight - w, 30, w, 28, ui::alpha(color, 0.16f), 14);
-          gfx::rect(g, pillRight - w + 10, 41, 6, 6, color, 3);
-          gfx::text(g, ui::F_SMALL, txt, pillRight - w + 22, 34, ui::TEXT);
-          pillRight -= w + 10;
-        };
-        // a contagem do timer entra na fileira de pílulas (sozinha à direita, cobria a legenda do X)
-        if (sleep.active && !ui::narrow && !ui::large) {
-          std::string value = sleep.end ? tr(K::SleepEnd) : fmtTime(std::ceil(sleepLeft));
-          if (sleep.end && sleepLeft >= 0) value += " · " + fmtTime(std::ceil(sleepLeft));
-          pill(std::string(tr(K::SleepTimer)) + " · " + value, ui::A1);
-        }
-        if (!castWho.empty() && !ui::narrow && !ui::large) pill(tr(K::PhonePrefix) + castWho, rgb(0x34c759));
-        accountPhoto();
-        float hx3 = hint(g, lx, hintY, "X", XX, tr(K::Refresh));
-        float hx4 = hint(g, hx3, hintY, "Y", XY, tr(K::Search));
-        hint(g, hx4, hintY, "Menu", XG, tr(K::MoreOptions));
-      }
-      if (inResults) {
-        gfx::text(g, ui::F_H2, gfx::ellipsize(g, ui::F_H2, cur.feed.title, ui::W-ui::X0-220), ui::X0, 78, ui::TEXT);
-        hint(g, ui::W - 64 - 120, 80, "B", XB, tr(K::Home));
-      } else {
-        // Chips inteiros: a janela acompanha o selecionado sem sair da tela.
-        int first = cat; float used = gfx::textWidth(g, ui::F_BODY, cats[(size_t)cat].title) + 34;
-        while (first > 0) {
-          float prev = gfx::textWidth(g, ui::F_BODY, cats[(size_t)first - 1].title) + 44;
-          if (used + prev > ui::W - ui::X0 - 64) break;
-          used += prev; first--;
-        }
-        float cx = ui::X0;
-        int last = first - 1;
-        for (int c = first; c < (int)cats.size(); c++) {
-          float w = gfx::textWidth(g, ui::F_BODY, cats[(size_t)c].title) + 34;
-          if (cx + w > ui::W - 64) break;
-          bool sel = c == cat, f = sel && zone == 1 && !railFocus;
-          if (f) gfx::shadow(g, cx, 76 + 5, w, 40, 20, 14, 0.5f);
-          gfx::rect(g, cx, 76, w, 40, f ? rgb(0xffffff) : sel ? ui::alpha(rgb(0xffffff), 0.9f) : ui::alpha(rgb(0xffffff), 0.09f), 20);
-          gfx::text(g, ui::F_BODY, cats[(size_t)c].title, cx + w / 2, 85, sel ? ui::INK : ui::TEXT, 1);
-          if (cats[(size_t)c].feed.loading && cats[(size_t)c].feed.items.empty()) gfx::rect(g, cx + w - 12, 82, 6, 6, ui::A1, 3);
-          cx += w + 10;
-          last = c;
-        }
-        if (first > 0) gfx::text(g, ui::F_SMALL, tr(K::BtnHorizontal), ui::X0 - 34, 88, ui::FAINT);
-        if (last + 1 < (int)cats.size()) gfx::triangle(g, ui::W - 36, 89, ui::W - 29, 96, ui::W - 36, 103, ui::MUTED);
-      }
+      screens.homeDraw(cur,t,sleepLeft);
     } else if (screen == SEARCH) {
-      searchUI.draw(g,query,keys,settings.lang,searchMusic,railFocus,t);
+      screens.searchDraw(keys,t);
     }
 
-    if (screen == SETTINGS && sponsorUI.open) { glow(); sponsorUI.drawSettings(g,settings.sponsorBlock,settings.lang); }
-    if (screen == SETTINGS && !speakerPicker.open && !sponsorUI.open) {
-      glow();
-      gfx::textBox(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::W-ui::X0-64, ui::TEXT);
-      if (!ui::large) gfx::textBox(g, ui::F_BODY, tr(K::SettingsIntro), ui::X0, 89, ui::W-ui::X0-64, ui::MUTED);
-      else gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,tr(K::SavedAutomatically),ui::W-ui::X0-64),ui::X0,82,ui::W-ui::X0-64,ui::MUTED);
-      const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::LargeText,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater};
-      int visible=ui::large ? 5 : 8, first=std::clamp(settingsRow-visible+1,0,18-visible);
-      float step=ui::large ? 94 : 59, rowH=step-6;
-      for (int i=first;i<std::min(18,first+visible);++i) {
-        float x=ui::X0, y=122+(i-first)*step, w=ui::W-ui::X0-64;
-        bool selected=i==settingsRow, disabled=i==3 && !nestAvailable;
-        if (selected) gfx::rect(g,x-3,y-3,w+6,rowH+6,ui::A1,20);
-        gfx::rect(g,x,y,w,rowH,selected ? ui::SURFACE2 : ui::SURFACE,18);
-        std::string value;
-        if (i==0) value=accountFailed ? tr(K::AccountUnavailable) : !accountKnown && accountBusy ? tr(K::Loading) : account.signedIn() ? tr(K::SignedInAs)+account.name : account.state==Account::PENDING ? tr(K::Pending) : tr(K::SignInAction);
-        else if (i==1) value=tr(ui::columns(settings.cols)==2 ? K::Two : ui::columns(settings.cols)==3 ? K::Three : K::Four);
-        else if (i==2) value=tr(videoModeLabel(settings.videoMode));
-        else if (i==3) value=nestAvailable && nestOut ? nestName : tr(K::TV);
-        else if (i==4) value=(nestOffsetMs>0 ? "+" : "")+std::to_string(nestOffsetMs)+tr(K::Milliseconds);
-        else if (i==5) value=tr(settings.lang==i18n::Lang::AR ? K::Arabic : settings.lang==i18n::Lang::ES ? K::Spanish : settings.lang==i18n::Lang::PT ? K::Portuguese : K::English);
-        else if (i==6) value=sleepLabel(sleepChoice);
-        else if (i==7) value=tr(settings.hideShorts ? K::SettingShortsHide : K::SettingShortsRow);
-        else if (i==8) value=tr(settings.errorReports ? K::SettingOn : K::SettingOff);
-        else if (i==9) value=std::to_string(g.extent.width)+"×"+std::to_string(g.extent.height);
-        else if (i==10) value=tr(settings.originalAudio ? K::AudioAlwaysOriginal : K::AudioInterface);
-        else if (i==11) value=tr(ui::large ? K::Enabled : K::SleepOff);
-        else if (i==13) value=tr(K::Open);
-        else if (i==14) value=updateUI.settingsValue(settings.lang);
-        else if(i>=16)value=i18n::localCount(settings.lang,i==16?localUI.library.history.size():localUI.library.later.size(),i==16);
-        else if (i==15) value=tr(sponsorblock::modeLabel(settings.sponsorBlock));
-        else value=tr(settings.videoFill ? K::VideoFitFill : K::VideoFitLetterbox);
-        float right=x+w-66, maxValue=ui::large ? w-112 : w*.48f;
-        gfx::textBox(g,ui::F_CHAN,gfx::ellipsize(g,ui::F_CHAN,tr(labels[i]),ui::large ? w-56 : w*.43f),x+28,y+(ui::large ? 10 : 17),ui::large ? w-56 : w*.43f,disabled ? ui::MUTED : ui::TEXT);
-        std::string shown=gfx::ellipsize(g,ui::F_KEY,value,maxValue);
-        gfx::text(g,ui::F_KEY,shown,ui::large && !g.rtlText ? x+28 : right,y+(ui::large ? 47 : 15),disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT,ui::large && !g.rtlText ? 0 : 2);
-        if (selected && i>0 && i<13 && !disabled) gfx::text(g,ui::F_KEY,"< >",x+w-20,y+(ui::large ? 47 : 15),ui::MUTED,2);
-      }
-      K help=settingsRow>=16?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::LargeTextHelp : settingsRow==4 ? K::SyncHelp : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
-      float hy=ui::large ? 608 : 610;
-      for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
-      float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
-      hx=hint(g,hx,678,tr(K::BtnHorizontal),XG,tr(K::ChangeValue));
-      if (settingsRow==0 || settingsRow==13 || settingsRow==14 || settingsRow>=15) hx=hint(g,hx,678,"A",XA,tr(K::Open));
-      hint(g,hx,678,"B",XB,tr(K::Back));
-    }
+    if (screen == SETTINGS) screens.settingsDraw();
 
-    if (screen == SETTINGS && speakerPicker.open) { glow(); speakerPicker.draw(g,settings.lang,speakerChoice); }
-
-    if (screen == NAV) { nav.draw(g, thumbs, thumbsWorker, frame, now, settings.lang, !railFocus, settings.hideShorts); accountPhoto(); }
+    if (screen == NAV) { nav.columnsSetting = settings.cols; nav.draw(g, thumbs, thumbsWorker, frame, now, settings.lang, !railFocus, settings.hideShorts); accountPhoto(); }
 
     if (screen == HOME || screen == SEARCH || screen == SETTINGS || screen == NAV) {
-      // barra lateral: ícones; com foco, abre com os nomes
-      float railExtra=ui::large ? 270 : 200;
-      float rw = ui::RAIL + railExtra * railOpen;
-      if (railOpen > 0.01f) {
-        gfx::rect(g, 0, 0, rw, ui::H, ui::alpha(ui::BG, 0.96f * railOpen), 0);
-        gfx::hgrad(g, rw - 1, 0, 200, ui::H, ui::alpha(ui::BG, 0.96f * railOpen), ui::alpha(ui::BG, 0));
-      }
-      const char* names[] = {tr(K::Home), tr(K::Search), tr(K::Subscriptions), tr(K::Library), tr(K::Music), tr(K::Phone), tr(K::Settings), tr(K::Exit)};
-      int page = railPage();
-      for (int i = 0; i < 8; i++) {
-        float y = 142 + i * 68;
-        bool f = railFocus && railSel == i, act = i == page;
-        if (f) gfx::rect(g, 30, y - 24, 52 + (railExtra-32) * railOpen, 48, rgb(0xffffff), 24);
-        else if (act) gfx::rect(g, 30, y - 24, 52, 48, ui::alpha(rgb(0xffffff), 0.1f), 24);
-        if (act && !f) gfx::vgrad(g, 16, y - 12, 4, 24, ui::A1, ui::A2, 2);
-        Color ic = f ? ui::INK : act ? ui::TEXT : ui::MUTED;
-        const int symbols[] = {0,1,7,6,5,2,3,4};
-        icon(g, symbols[i], 56, y, ic, f ? rgb(0xffffff) : act ? ui::mix(ui::BG, rgb(0xffffff), 0.1f) : ui::BG);
-        if (railOpen > 0.05f) gfx::text(g, ui::F_BODY, names[i], 94, y - 12, ui::alpha(f ? ui::INK : ui::TEXT, railOpen));
-        if (i == 5) gfx::rect(g, 66, y - 18, 9, 9, !castWho.empty() ? rgb(0x34c759) : remoteOnline ? rgb(0xd4d4d8) : ui::FAINT, 4.5f);
-      }
+      screens.railDraw(remoteOnline);
     }
 
-    if (screen == PLAYER && nav.musicNow) nav.drawNow(g, thumbs, thumbsWorker, playing, pl.position(), pl.duration, pl.paused, pl.waiting(),
-        pl.state == player::FAILED ? i18n::playerError(pl.error) : K::None, frame, settings.lang);
-    else {
-    if (screen == PLAYER) {
-      gfx::rect(g, 0, 0, ui::W, ui::H, rgb(0x000000), 0);
-      float scale=g.scale, scaleX=g.scaleX, insetX=g.insetX, insetY=g.insetY;
-      g.scaleX=g.scale=1; g.insetX=g.insetY=0;
-      gfx::rect(g,0,0,g.extent.width,g.extent.height,rgb(0x000000));
-      gfx::videoQuad(g,0,0,g.extent.width,g.extent.height,1,settings.videoFill);
-      g.scale=scale; g.scaleX=scaleX; g.insetX=insetX; g.insetY=insetY;
-      bool panelOpen = ratePanel || sleepPanel || playerUI.panel != PlayerUI::NONE || sleepWarning || shutdownAt || nextAt;
-      bool show = playerUI.visible(now) || panelOpen;
-      if (show) {
-        const Color red = rgb(0xff0033), island = {0,0,0,0.63f};
-        gfx::vgrad(g, 0, 420, ui::W, 300, {0,0,0,0}, {0,0,0,0.87f});
-        bool options = playerUI.options && !panelOpen;
-        bool transportFocus = options && playerUI.selected == PlayerUI::TRANSPORT;
-        const std::string& title = !captions.title.empty() ? captions.title : pl.title.empty() ? playing.title : pl.title;
-        const std::string& channel = captions.channel.empty() ? playing.channel : captions.channel;
-        if (metaChannel != channel || metaDate != captions.date || metaLang != settings.lang) {
-          metaChannel = channel; metaDate = captions.date; metaLang = settings.lang;
-          std::string meta = channel;
-          if (!metaDate.empty()) {
-            if (!meta.empty()) meta += " · ";
-            meta += i18n::shortDate(metaDate, metaLang);
-          }
-          overlayMeta.update(g, ui::F_META, meta.c_str(), ui::W-80);
-        }
-        overlayTitle.update(g, ui::F_VIDEO_TITLE, title.c_str(), options && !transportFocus ? ui::W-520 : ui::W-80);
-        if(!panelOpen && pl.state!=player::FAILED)hint(g,40,ui::large?508:523,"Y",XY,tr(K::PlayerQuality));
-        gfx::textBox(g, ui::F_VIDEO_TITLE, overlayTitle.text, 40, ui::large ? 548 : 563, ui::W-80, ui::TEXT);
-        gfx::textBox(g, ui::F_META, overlayMeta.text, 40, 591, ui::W-80, rgb(0xd4d4d8));
-
-        const bool live = pl.live;
-        double pos = seekHold.active?seekHold.target:pl.position(), dur = pl.duration;
-        const float bx = 40, by = 624, bw = ui::W-80;
-        float frac = live ? 1.f : dur > 0 ? (float)std::clamp(pos / dur, 0.0, 1.0) : 0;
-        gfx::rect(g, bx, by, bw, 4, {1,1,1,0.25f}, 2);
-        if (frac > 0) gfx::rect(g, bx, by, bw * frac, 4, red, 2);
-        if (!live) sponsorUI.timeline(g,sponsors,settings.sponsorBlock,dur,bx,by,bw);
-        const cc::Chapter* currentChapter = nullptr;
-        if (!live && dur > 0) {
-          for (const auto& chapter : captions.chapters) {
-            float x = bx + bw * (float)(chapter.start / dur);
-            if (x > bx && x < bx + bw) gfx::rect(g, x - 1, by, 2, 4, island);
-            if (chapter.start <= pos) currentChapter = &chapter;
-          }
-        }
-        gfx::rect(g, bx + bw * frac - 7, by - 5, 14, 14, red, 7);
-
-        if (!live && (clockSecond != (int)pos || clockDuration != (int)dur)) {
-          clockSecond = (int)pos; clockDuration = (int)dur;
-          clockLabel = fmtTime(pos);
-          if (dur > 0) clockLabel += " / " + fmtTime(dur);
-          clockWidth = gfx::textWidth(g, ui::F_CLOCK, clockLabel);
-        }
-        const char* liveLabel = tr(K::Live);
-        float leftW = 78 + (live ? 14 + gfx::textWidth(g, ui::F_CLOCK, liveLabel) : clockWidth);
-        gfx::playerIsland(g, 32, leftW);
-        playerIcon(g, pl.paused ? icons::PLAY : icons::PAUSE, 60, transportFocus);
-        if (live) {
-          Color status = behindLive ? ui::MUTED : red;
-          gfx::rect(g, 92, 662, 8, 8, status, 4);
-          gfx::text(g, ui::F_CLOCK, liveLabel, 106, 657, status);
-        } else gfx::text(g, ui::F_CLOCK, clockLabel, 92, 657, ui::TEXT);
-        if (currentChapter && !options && !panelOpen) {
-          overlayChapter.update(g, ui::F_META, currentChapter->title.c_str(), 430);
-          gfx::text(g, ui::F_META, overlayChapter.text, 46 + leftW, 658, ui::TEXT);
-        }
-
-        if(seekHold.active) {
-          if(seekSecond!=int(seekHold.target)){seekSecond=int(seekHold.target);seekLabel=std::string(tr(K::SeekTarget))+fmtTime(seekHold.target);}
-          gfx::text(g,ui::F_H2,seekLabel,ui::W/2,490,ui::TEXT,1);
-        }
-        constexpr icons::PlayerIcon symbols[] = {icons::CLOSED_CAPTIONING, icons::GEAR, icons::SPEAKER_HIGH, icons::TRANSLATE_PLAYER,
-                                                 icons::MOON, icons::THUMBS_UP, icons::THUMBS_DOWN, icons::CHAT_CIRCLE_TEXT, icons::GAUGE, icons::REPEAT, icons::USER_CIRCLE, icons::BROADCAST};
-        float rightW = 8 + (optionCount - 1 - (playerUI.tracks ? 0 : 1)) * 48, rightX = ui::W-32 - rightW;
-        gfx::playerIsland(g, rightX, rightW);
-        float focusX = 60;
-        int slot = 0;
-        for (int i = PlayerUI::CC; i < optionCount; i++) {
-          if (i == PlayerUI::TRACK && !playerUI.tracks) continue;
-          float cx = rightX + 28 + slot++ * 48;
-          bool focused = options && playerUI.selected == i;
-          // Avaliação já dada fica com o joinha cheio, como no YouTube.
-          bool marked = (i == PlayerUI::RATE && likeState == "LIKE") || (i == PlayerUI::DISLIKE && likeState == "DISLIKE") || (i == PlayerUI::LOOP && pl.loop) || (i == PlayerUI::SPEED && pl.speed!=1);
-          playerIcon(g, symbols[i - PlayerUI::CC], cx, focused, marked);
-          if (focused) focusX = cx;
-          if (i == PlayerUI::VIDEO) {
-            int height=playback::labelHeight(videoTex.w,pl.actualHeight.load());
-            bool full = height > 720;
-            float badgeWidth = full ? 29 : 23;
-            gfx::rect(g, cx - 3, 648, badgeWidth, 11, red, 3);
-            const char* badge=height>=1080?"1080":height>=720?"720":height>=480?"480":height>=360?"360":height>=240?"240":height>0?"144":"?";
-            gfx::text(g, ui::F_BADGE,badge, cx - 3 + badgeWidth / 2, 648, rgb(0xffffff), 1);
-          } else if (i == PlayerUI::AUDIO && pl.nest) {
-            gfx::rect(g, cx + 6, 652, 8, 8, rgb(0x22c55e), 4);
-          }
-        }
-        if (options) {
-          const K labels[] = {pl.paused ? K::Resume : K::Pause, K::Captions, K::PlayerQuality, K::Sound,
-                              K::AudioTrack, K::SleepTimer, K::Like, K::Dislike, K::Comments, K::PlaybackSpeed, K::RepeatVideo, K::Channel, K::ChannelLive};
-          const char* value = "";
-          std::string timerValue;
-          switch (playerUI.selected) {
-            case PlayerUI::CC:
-              value = tr(captionLoader.loading ? K::Loading : captions.failed ? K::CaptionsFailed :
-                         captions.reason == "live_clock" ? K::CaptionsLiveClock : captions.tracks.empty() ?
-                         (live ? K::CaptionsLiveNone : K::CaptionsNone) : settings.captions ? K::CaptionsOn : K::CaptionsOff);
-              break;
-            case PlayerUI::VIDEO: {
-              int resolution = playback::labelHeight(videoTex.w,pl.actualHeight.load()), sourceFps = pl.actualFps.load();
-              int targetFps = std::min(sourceFps, pl.presentFps.load());
-              const char* mode = pl.waiting() ? nullptr : tr(pl.direct ? K::Console : pl.original ? K::ServerOriginal : K::ServerConverted);
-              if (resolution != lastQuality || sourceFps != lastSourceFps || targetFps != lastTargetFps || lastOutput != (int)g.extent.height || mode != lastMode) {
-                resolutionLabel = resolution ? std::to_string(resolution) + "p" : tr(K::Loading);
-                if (sourceFps) resolutionLabel += std::to_string(sourceFps);
-                if (sourceFps > targetFps) resolutionLabel += " -> " + std::to_string(targetFps) + " fps";
-                qualityLabel = resolutionLabel + " · " + std::to_string(g.extent.height) + "p";
-                if (mode) { qualityLabel += " · "; qualityLabel += mode; }
-                lastQuality = resolution; lastSourceFps = sourceFps; lastTargetFps = targetFps;
-                lastOutput = (int)g.extent.height; lastMode = mode;
-              }
-              value = qualityLabel.c_str(); break;
-            }
-            case PlayerUI::AUDIO: value = pl.nest ? nestName.c_str() : tr(K::TV); break;
-            case PlayerUI::TRACK: value = selectedTrackLabel.c_str(); break;
-            case PlayerUI::TIMER:
-              if (sleep.active && !sleep.end) { timerValue = fmtTime(std::ceil(sleepLeft)); value = timerValue.c_str(); }
-              else value = tr(sleep.active ? K::SleepEnd : K::SleepOff);
-              break;
-            case PlayerUI::RATE:
-              if (extras.votes.available) value=extras.likesLabel.c_str();
-              else if (likeState == "LIKE") value=tr(K::Liked);
-              break;
-            case PlayerUI::DISLIKE:
-              if (extras.votes.available) value=extras.dislikesLabel.c_str();
-              else if (likeState == "DISLIKE") value=tr(K::Disliked);
-              break;
-            case PlayerUI::COMMENTS: break;
-            case PlayerUI::SPEED: value=tr(K::SpeedLive); if (!live) value=audio::speedLabels[audio::speedIndex(pl.speed)]; break;
-            case PlayerUI::LOOP: value=tr(live ? K::SpeedLive : pl.loop ? K::RepeatOn : K::RepeatOff); break;
-            case PlayerUI::CHANNEL: value = channel.c_str(); break;
-            case PlayerUI::EDGE: value = tr(K::GoLive); break;
-          }
-          tipLabel.update(g, ui::F_CARD, tr(labels[playerUI.selected]), 310);
-          tipValue.update(g, ui::F_DETAIL, value, 360);
-          playerTip(g, focusX, tipLabel, tipValue, transportFocus);
-          if (playerUI.selected==PlayerUI::DISLIKE && extras.votes.available)
-            gfx::text(g,ui::F_DETAIL,tr(K::DislikeEstimate),40,533,ui::MUTED);
-        }
-      }
-      if (!panelOpen && !pl.live && pl.state==player::PLAYING)
-        sponsorUI.hud(g,sponsors,settings.sponsorBlock,pl.position(),pl.duration,now,settings.lang);
-      if (settings.captions && !captions.failed && !panelOpen && videoTex.ready) {
-        int index = captions.at(pl.position());
-        if (index != captionIndex) {
-          captionIndex = index; captionLines.clear(); captionWidth = 0;
-          if (index >= 0) {
-            captionLines = gfx::wrap(g, ui::F_H2, captions.cues[(size_t)index].text, ui::W-120, 2);
-            for (size_t i = 0; i < captionLines.size(); i++) {
-              captionLineWidths[i] = gfx::textWidth(g, ui::F_H2, captionLines[i]);
-              captionWidth = std::max(captionWidth, captionLineWidths[i]);
-            }
-          }
-        }
-        if (!captionLines.empty()) {
-          float lineH=g.fonts[ui::F_H2].lineH+4;
-          float height = (float)captionLines.size() * lineH + 16, bottom = show ? 482 : 674;
-          gfx::rect(g, (ui::W - captionWidth) / 2 - 18, bottom - height, captionWidth + 36, height, {0, 0, 0, 0.78f}, 8);
-          float cy = bottom - height + 8;
-          for (size_t i = 0; i < captionLines.size(); i++) {
-            gfx::text(g, ui::F_H2, captionLines[i], (ui::W - captionLineWidths[i]) / 2, cy, ui::TEXT); cy += lineH;
-          }
-        }
-      }
-      if (playerUI.panel==PlayerUI::COMMENTS_PANEL) {
-        float x=commentPanel.x,y=commentPanel.y,w=commentPanel.w,h=commentPanel.h;
-        gfx::rect(g,0,0,ui::W,ui::H,{0,0,0,.35f});
-        gfx::shadow(g,x,y+10,w,h,24,32,.6f); gfx::rect(g,x,y,w,h,ui::SURFACE,24);
-        gfx::text(g,ui::F_BIG,tr(K::Comments),x+36,y+26,ui::TEXT);
-        int count=(int)extras.page.items.size();
-        if (extras.loading || !extras.page.error.empty() || (!count && extras.page.continuation.empty())) {
-          const char* message=tr(extras.loading ? K::Loading : !extras.page.error.empty() ? K::CommentsFailed : K::CommentsEmpty);
-          static const char* previous=nullptr; static float previousWidth=0, previousLineH=0;
-          static std::vector<std::string> lines;
-          if (message!=previous || previousWidth!=w || previousLineH!=commentPanel.lineH) {
-            lines=gfx::wrap(g,ui::F_BODY,message,w-72,3); previous=message; previousWidth=w; previousLineH=commentPanel.lineH;
-          }
-          for (size_t i=0;i<lines.size();++i) gfx::textBox(g,ui::F_BODY,lines[i],x+36,y+120+i*commentPanel.lineH,w-72,ui::MUTED);
-        } else if (extras.selected<count) {
-          const auto& comment=extras.page.items[extras.selected];
-          if (commentIndex!=extras.selected) {
-            commentIndex=extras.selected; commentLines=gfx::wrap(g,ui::F_BODY,comment.text,w-90,500);
-            commentAuthor.update(g,ui::F_H2,comment.author.c_str(),w-100);
-            commentMeta.update(g,ui::F_SMALL,(comment.time+"   ·   "+comment.likes+" "+tr(K::Like)).c_str(),w-100);
-            commentPosition=std::to_string(extras.selected+1)+" / "+std::to_string(count);
-          }
-          gfx::textBox(g,ui::F_H2,commentAuthor.text,x+36,y+86,w-100,ui::TEXT);
-          gfx::textBox(g,ui::F_SMALL,commentMeta.text,x+36,y+commentPanel.metaY,w-100,ui::MUTED);
-          for (int i=extras.line;i<std::min((int)commentLines.size(),extras.line+commentPanel.lines);++i)
-            gfx::textBox(g,ui::F_BODY,commentLines[i],x+36,y+commentPanel.bodyY+(i-extras.line)*commentPanel.lineH,w-90,ui::TEXT);
-          gfx::text(g,ui::F_SMALL,commentPosition,x+w-36,y+36,ui::MUTED,2);
-        } else gfx::text(g,ui::F_H2,tr(K::CommentsMore),x+36,y+130,ui::TEXT);
-        float hx=hint(g,x+36,y+h-44,tr(K::BtnVertical),XG,tr(K::Scroll));
-        if (!extras.page.error.empty() || extras.selected>=count) hx=hint(g,hx,y+h-44,"A",XA,tr(K::Open));
-        hint(g,hx,y+h-44,"B",XB,tr(K::Back));
-      } else if (playerUI.panel==PlayerUI::SPEED_PANEL) {
-        float w=ui::large ? std::min(760.f,ui::W-80) : 580, x=(ui::W-w)/2, y=155, h=370, step=(w-72)/4;
-        gfx::rect(g,0,0,ui::W,ui::H,{0,0,0,.55f}); gfx::shadow(g,x,y+10,w,h,24,32,.6f);
-        gfx::rect(g,x,y,w,h,ui::SURFACE,24); gfx::text(g,ui::F_BIG,tr(K::PlaybackSpeed),x+36,y+26,ui::TEXT);
-        for (int i=0;i<8;++i) {
-          float bx=x+36+(i%4)*step,by=y+105+(i/4)*66; bool focus=playerUI.panelSel==i;
-          gfx::rect(g,bx,by,step-10,54,focus ? ui::TEXT : ui::SURFACE2,10);
-          gfx::text(g,ui::F_H2,audio::speedLabels[i],bx+(step-10)/2,by+(54-g.fonts[ui::F_H2].size)/2,focus ? ui::INK : ui::TEXT,1);
-        }
-        if (nestOut) gfx::text(g,ui::F_SMALL,tr(K::SpeedTV),x+36,y+254,ui::MUTED);
-        float hx=hint(g,x+36,y+h-44,tr(K::BtnHorizontal),XG,tr(K::ChooseRow));
-        hx=hint(g,hx,y+h-44,"A",XA,tr(K::SleepApply)); hint(g,hx,y+h-44,"B",XB,tr(K::Back));
-      } else if (playerUI.panel != PlayerUI::NONE) {
-        bool list=playerUI.panel==PlayerUI::TRACKS || playerUI.panel==PlayerUI::QUALITY;
-        float w = 720, h = playerUI.panel==PlayerUI::QUALITY?490:list?430:330, x = (ui::W - w) / 2, y = playerUI.panel==PlayerUI::QUALITY?100:list?140:190;
-        gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.55f});
-        gfx::shadow(g, x, y + 10, w, h, 24, 32, 0.6f);
-        gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
-        bool ccPanel = playerUI.panel == PlayerUI::CAPTIONS;
-        gfx::text(g, ui::F_BIG, tr(ccPanel ? K::Captions : playerUI.panel == PlayerUI::QUALITY ? K::PlayerQuality : playerUI.panel==PlayerUI::TRACKS ? K::AudioTrack : K::Sound), x + 36, y + 28, ui::TEXT);
-        if (playerUI.panel==PlayerUI::QUALITY && pl.actualHeight>0) {
-          int source=playback::labelHeight(videoTex.w,pl.actualHeight.load());
-          if (source!=lastQuality || pl.actualFps!=lastSourceFps) {
-            resolutionLabel=std::to_string(source)+"p"+(pl.actualFps>0 ? std::to_string(pl.actualFps.load()) : "");
-            lastQuality=source;lastSourceFps=pl.actualFps.load();lastOutput=-1;
-          }
-          gfx::text(g,ui::F_H2,resolutionLabel,x+w-36,y+35,ui::A2,2);
-        }
-        if (ccPanel && (captionLoader.loading || captions.failed || captions.tracks.empty())) {
-          gfx::text(g, ui::F_BODY, tr(captionLoader.loading ? K::CaptionsLoading : captions.failed ? K::CaptionsFailed : captions.reason == "live_clock" ? K::CaptionsLiveClock : pl.live ? K::CaptionsLiveNone : K::CaptionsNone), x + 36, y + 110, ui::MUTED);
-        } else {
-          int count = ccPanel ? 2 : playerUI.panel == PlayerUI::QUALITY ? offeredQualities.count : playerUI.panel==PlayerUI::TRACKS ? (int)audioTracks.size() : 2;
-          int first=list ? std::max(0,playerUI.panelSel-3) : 0;
-          for (int i = first; i < std::min(count,first+4); i++) {
-            float ry = y + 90 + (i-first) * 58;
-            bool focused = playerUI.panelSel == i;
-            bool disabled = playerUI.panel == PlayerUI::SOUND && i == 1 && !nestAvailable;
-            gfx::rect(g, x + 30, ry, w - 60, 50, focused ? ui::TEXT : ui::SURFACE2, 10);
-            std::string label;
-            if (ccPanel && !i) label = tr(settings.captions ? K::CaptionsOn : K::CaptionsOff);
-            else if (ccPanel) {
-              label = tr(K::CaptionsLanguage);
-              for (const auto& track : captions.tracks) if (track.code == captions.selected)
-                label = track.name + " · " + tr(track.automatic ? K::CaptionsAuto : K::CaptionsManual);
-            } else if (playerUI.panel == PlayerUI::QUALITY) label = tr(videoModeLabel(offeredQualities.modes[i]));
-            else if (playerUI.panel==PlayerUI::TRACKS) label=trackLabels[i];
-            else label = i ? nestName : tr(K::TV);
-            gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, label, w - 132), x + 50, ry + (playerUI.panel==PlayerUI::QUALITY?(50-g.fonts[ui::F_BODY].size)/2:14), disabled ? ui::FAINT : focused ? ui::INK : ui::TEXT);
-          }
-        }
-        if(playerUI.panel==PlayerUI::QUALITY) {
-          float hy=y+330;
-          for(const auto& line:qualityHelpLines){gfx::textBox(g,ui::F_SMALL,line,x+36,hy,w-72,ui::MUTED);hy+=g.fonts[ui::F_SMALL].lineH+2;}
-        }
-        float hx = hint(g, x + 36, y + h - 42, tr(K::BtnVertical), XG, tr(K::ChooseRow));
-        hx = hint(g, hx, y + h - 42, "A", XA, tr(K::SleepApply));
-        hint(g, hx, y + h - 42, "B", XB, tr(K::Back));
-      }
-      if (ratePanel) {
-        // dois botões redondos com o joinha, como no YouTube: aceso (cheio, na cor de destaque) o que está marcado
-        float w = 560, h = 252, x = (ui::W - w) / 2, y = ui::H - 456;
-        gfx::shadow(g, x, y + 10, w, h, 24, 32, 0.6f);
-        gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
-        gfx::text(g, ui::F_H2, tr(K::RateTitle), x + 32, y + 26, ui::TEXT);
-        const float d = 96, gap = 56;
-        for (int i = 0; i < 2; i++) {
-          float bx = x + w / 2 + (i == 0 ? -gap / 2 - d : gap / 2), bt = y + 78;
-          bool sel = rateSel == i, on = likeState == (i == 0 ? "LIKE" : "DISLIKE");
-          if (sel) gfx::rect(g, bx - 4, bt - 4, d + 8, d + 8, ui::alpha(rgb(0xffffff), 0.9f), d / 2 + 4);
-          gfx::rect(g, bx, bt, d, d, on ? ui::A1 : sel ? ui::SURFACE2 : ui::alpha(rgb(0xffffff), 0.08f), d / 2);
-          int which = i == 0 ? (on ? icons::THUMB_UP_FILL : icons::THUMB_UP) : (on ? icons::THUMB_DOWN_FILL : icons::THUMB_DOWN);
-          glyph(g, which, true, bx + (d - 48) / 2, bt + (d - 48) / 2, on || sel ? rgb(0xffffff) : ui::MUTED);
-        }
-        float hx = hint(g, x + 32, y + 206, tr(K::BtnHorizontal), XG, tr(K::ChangeValue));
-        hx = hint(g, hx, y + 206, "A", XA, tr(K::SleepApply));
-        hint(g, hx, y + 206, "B", XB, tr(K::Close));
-      }
-      if (nextAt) {
-        gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.6f});
-        float w = 800, h = 300, x = (ui::W - w) / 2, y = (ui::H - h) / 2;
-        gfx::shadow(g, x, y + 12, w, h, 24, 32, 0.6f);
-        gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
-        double left = nextAt > now ? (nextAt - now) / 1000.0 : 0;
-        gfx::text(g, ui::F_SMALL, tr(K::UpNextIn) + std::to_string((int)std::ceil(left)) + " s", x + 32, y + 26, ui::MUTED);
-        gfx::rect(g, x + 32, y + 52, w - 64, 4, {1, 1, 1, 0.12f}, 2);
-        gfx::hgrad(g, x + 32, y + 52, std::max(4.f, (w - 64) * (float)(1 - left / 8.0)), 4, ui::A1, ui::A2, 2);
-        float tw = 256, th = 144, tx = x + 32, ty = y + 74;
-        gfx::rect(g, tx, ty, tw, th, ui::SURFACE2, 12);
-        if (const Thumbs::Slot* s = thumbs.get(thumbsWorker, upNext.id, frame, pl.direct)) gfx::image(g, s->tex, tx, ty, tw, th, 12);
-        float cx = tx + tw + 28, cw = x + w - 32 - cx, cy = ty + 2;
-        for (auto& line : gfx::wrap(g, ui::F_H2, upNext.title, cw, 2)) { gfx::textBox(g, ui::F_H2, line, cx, cy, cw, ui::TEXT); cy += 30; }
-        if (!upNext.channel.empty()) gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, upNext.channel, cw), cx, cy + 8, ui::MUTED);
-        float hx = hint(g, x + 32, y + h - 52, "A", XA, tr(K::WatchNow));
-        hint(g, hx, y + h - 52, "B", XB, tr(K::Cancel));
-      }
-      if (pl.waiting() && !panelOpen) {
-        spinner(g, ui::W / 2, ui::H / 2, 26, t);
-        gfx::text(g, ui::F_BODY, pl.state == player::CONNECTING ? tr(pl.direct ? K::Loading : K::RequestingVideo) : tr(K::Loading), ui::W / 2, ui::H / 2 + 46, ui::TEXT, 1);
-      }
-      if (pl.state == player::FAILED && !panelOpen) {
-        float w=std::min(900.f,ui::W-100), y=ui::H/2-95;
-        gfx::rect(g,(ui::W-w)/2,y,w,190,ui::SURFACE,22);
-        gfx::text(g,ui::F_H2,tr(K::VideoFailed),ui::W/2,y+24,ui::TEXT,1);
-        float lineY=y+76;
-        for (const auto& line:gfx::wrap(g,ui::F_BODY,tr(i18n::playerError(pl.error)),w-64,3)) {
-          gfx::text(g,ui::F_BODY,line,ui::W/2,lineY,ui::MUTED,1); lineY+=g.fonts[ui::F_BODY].lineH+4;
-        }
-        if(playback::manual(settings.videoMode))hint(g,(ui::W-w)/2+32,y+152,"Y",XY,tr(K::PlayerQuality));
-      }
-    }
-
-    }
+    if (screen == PLAYER && nav.musicNow) { screens.musicNowDraw(); screens.railDraw(remoteOnline); }  // o trilho por cima do degradê do fundo
+    else if (screen == PLAYER) screens.playerDraw(now,t,optionCount,behindLive,commentPanel,sleepWarning,sleepLeft);
 
     if (sleep.active && screen == PLAYER && nav.musicNow) {
-      std::string value = sleep.end ? tr(K::SleepEnd) : fmtTime(std::ceil(sleepLeft));
-      if (sleep.end && sleepLeft >= 0) value += " · " + fmtTime(std::ceil(sleepLeft));
-      std::string label = std::string(tr(K::SleepTimer)) + " · " + value;
-      float w = gfx::textWidth(g, ui::F_SMALL, label) + 30, x = ui::W - 64 - w;
-      float y = screen == PLAYER ? 124 : 24;
-      gfx::rect(g, x, y, w, 32, ui::SURFACE2, 16);
-      gfx::text(g, ui::F_SMALL, label, x + 15, y + 7, ui::MUTED);
+      screens.musicSleepDraw(sleepLeft);
     }
-    if (nav.menu) nav.drawMenu(g, settings.lang);
-    localUI.draw(g,settings.lang);
-    if (nav.unsubscribe) {
-      gfx::rect(g, 0, 0, ui::W, 720, {0,0,0,0.8f}); gfx::rect(g, (ui::W-780)/2, 250, 780, 210, ui::SURFACE, 24);
-      gfx::text(g, ui::F_H2, tr(K::SubscribeConfirm), (ui::W-700)/2, 290, ui::TEXT);
-      float hx = hint(g, (ui::W-700)/2, 398, "A", XA, tr(K::Confirm)); hint(g, hx, 398, "B", XB, tr(K::Cancel));
-    }
-    if (nav.busy && screen != PLAYER) {
-      gfx::rect(g, (ui::W-460)/2, 615, 460, 48, ui::SURFACE2, 24);
-      gfx::text(g, ui::F_CHAN, tr(nav.actionPath.rfind("/api/nav/play?",0) == 0 ? K::StartingQueue : K::Saving), ui::W/2, 630, ui::TEXT, 1);
-    }
-    if (phonePanel) {
-      gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.72f});
-      float pw = 820, ph = ui::large ? 500 : 418, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
-      gfx::shadow(g, px, py + 10, pw, ph, 28, 40, 0.6f);
-      gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
-      icon(g, 2, px + 56, py + 60, ui::TEXT, ui::SURFACE);
-      gfx::text(g, ui::F_BIG, tr(K::CastTitle), px + 92, py + 40, ui::TEXT);
-      float ty = py + 104;
-      for (auto& line : gfx::wrap(g, ui::F_BODY, std::string(tr(K::CastChoose)) + "YouTube 360.", pw - 96, 2)) {
-        gfx::textBox(g, ui::F_BODY, line, px + 48, ty, pw-96, ui::TEXT); ty += ui::large ? 32 : 25;
-      }
-      for (auto& line : gfx::wrap(g, ui::F_SMALL, tr(K::CastPath), pw - 96, 2)) {
-        gfx::textBox(g, ui::F_SMALL, line, px + 48, ty + 8, pw-96, ui::MUTED); ty += ui::large ? 30 : 22;
-      }
-      if (!castCode.empty()) gfx::textGrad(g, ui::F_CODE, castCode, px + 48, py + (ui::large ? 252 : 186), ui::A1, ui::A2);
-      else gfx::text(g, ui::F_BODY, tr(K::CastLoading), px + 48, py + (ui::large ? 270 : 208), ui::FAINT);
-      gfx::textBox(g, ui::F_SMALL, gfx::ellipsize(g,ui::F_SMALL,tr(K::CastRemember),pw-96), px + 48, py + (ui::large ? 330 : 264), pw-96, ui::MUTED);
-      gfx::rect(g, px + 48, py + (ui::large ? 366 : 300), pw - 96, 1, ui::alpha(rgb(0xffffff), 0.08f));
-      std::string phoneLabel=!castWho.empty() ? tr(K::PhoneConnected)+castWho : std::string(tr(phoneStatus.online ? K::NoPhone : K::CastOffline));
-      gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,phoneLabel,pw-96),px+48,py+(ui::large ? 386 : 320),pw-96,!castWho.empty() ? rgb(0x34c759) : ui::FAINT);
-      float hx = hint(g, px + 48, py + ph-52, "A", XA, tr(K::Close));
-      hint(g, hx, py + ph-52, "B", XB, tr(K::Back));
-    }
-    if (loginPanel || logoutPanel) {
-      gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
-      float pw = 880, ph = logoutPanel ? 330 : 488, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
-      gfx::shadow(g, px, py + 12, pw, ph, 28, 40, 0.7f);
-      gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
-      gfx::hgrad(g, px + 48, py + 24, 56, 4, ui::A1, ui::A2, 2);
-      gfx::text(g, ui::F_BIG, tr(logoutPanel ? K::SignOutTitle : K::SignInTitle), px + 48, py + 48, ui::TEXT);
-      if (logoutPanel) {
-        gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, account.name, pw - 96), px + 48, py + 106, ui::A2);
-        gfx::textBox(g, ui::F_BODY, gfx::ellipsize(g,ui::F_BODY,tr(K::SignOutBody),pw-96), px + 48, py + 152, pw-96, ui::MUTED);
-        if (accountBusy) spinner(g, ui::W / 2, py + 218, 14, t);
-        float hx = hint(g, px + 48, py + ph - 58, "A", XA, tr(K::Confirm));
-        hint(g, hx, py + ph - 58, "B", XB, tr(K::Cancel));
-      } else {
-        gfx::text(g, ui::F_BODY, tr(K::SignInStep), ui::W / 2, py + 114, ui::MUTED, 1);
-        gfx::text(g, ui::F_BIG, tr(K::DeviceURL), ui::W / 2, py + 148, ui::TEXT, 1);
-        gfx::text(g, ui::F_SMALL, tr(K::EnterCode), ui::W / 2, py + 214, ui::MUTED, 1);
-        if (!account.code.empty() && loginError != K::LoginExpired) {
-          float w = gfx::textWidth(g, ui::F_CODE, account.code);
-          gfx::textGrad(g, ui::F_CODE, account.code, (ui::W - w) / 2, py + 252, ui::A1, ui::A2);
-        } else if (accountBusy) spinner(g, ui::W / 2, py + 286, 22, t);
-        gfx::text(g, ui::F_BODY, tr(loginError != K::None ? loginError : K::LoginWaiting), ui::W / 2, py + 352, ui::MUTED, 1);
-        float hx = px + 48;
-        if (loginError != K::None) hx = hint(g, hx, py + ph - 58, "A", XA, tr(K::Refresh));
-        hint(g, hx, py + ph - 58, "B", XB, tr(K::Back));
-      }
-    }
-    if (searchUI.filterOpen) searchUI.drawFilters(g,settings.lang);
-    if(screen==PLAYER && now<manualNoticeUntil) {
-      float w=std::min(880.f,ui::W-80),x=(ui::W-w)/2;
-      if(manualNoticeLines.empty() || manualNoticeFont!=g.fontRevision || manualNoticeLang!=settings.lang || manualNoticeWidth!=w) {
-        manualNoticeLines=gfx::wrap(g,ui::F_SMALL,std::to_string(playback::labelHeight(videoTex.w,pl.actualHeight.load()))+"p · "+tr(K::ManualQualityPressure),w-40,3);
-        manualNoticeFont=g.fontRevision;manualNoticeLang=settings.lang;manualNoticeWidth=w;
-      }
-      float lineH=g.fonts[ui::F_SMALL].lineH+2;
-      gfx::rect(g,x,24,w,24+lineH*manualNoticeLines.size(),ui::SURFACE2,16);
-      float y=36;for(const auto& line:manualNoticeLines){gfx::textBox(g,ui::F_SMALL,line,x+20,y,w-40,ui::TEXT);y+=lineH;}
-    }
-    if (!toast.empty() && now < toastUntil) {
-      std::string shown = gfx::ellipsize(g, ui::F_BODY, toast, ui::W - 100);
-      float w = gfx::textWidth(g, ui::F_BODY, shown) + 52;
-      gfx::rect(g, ui::W / 2 - w / 2, 24, w, 46, ui::SURFACE2, 23);
-      gfx::text(g, ui::F_BODY, shown, ui::W / 2, 36, ui::TEXT, 1);
-    }
-
-    if (sleepPanel || sleepWarning || shutdownAt) {
-      gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.65f});
-      float x = (ui::W-720)/2, y = sleepPanel && !sleepWarning && !shutdownAt ? 190 : 242, w = 720;
-      float h = sleepPanel && !sleepWarning && !shutdownAt ? 252 : 226;
-      gfx::shadow(g, x, y + 12, w, h, 24, 32, 0.6f);
-      gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
-      std::string title = shutdownAt ? tr(K::SleepShuttingDown) : sleepWarning ? std::string(tr(K::SleepWarning)) +
-          std::to_string((int)std::ceil(sleepLeft)) + tr(K::SleepSeconds) : tr(K::SleepTimer);
-      gfx::text(g, ui::F_BIG, title, x + 36, y + 28, ui::TEXT);
-      if (!shutdownAt) {
-        if (!sleepWarning) {
-          gfx::rect(g, x + 30, y + 90, w - 60, 62, ui::TEXT, 12);
-          gfx::text(g, ui::F_KEY, sleepLabel(sleepChoice), x + 50, y + 108, ui::INK);
-          gfx::text(g, ui::F_KEY, "<   >", x + w - 50, y + 108, ui::INK, 2);
-          gfx::text(g, ui::F_SMALL, tr(K::SleepXbox), x + 36, y + 166, ui::MUTED);
-        } else gfx::text(g, ui::F_KEY, tr(K::SleepXbox), x + 36, y + 92, ui::A2);
-        float hy = y + h - 48, hx = x + 36;
-        if (!sleepWarning) hx = hint(g, hx, hy, tr(K::BtnHorizontal), XG, tr(K::ChangeValue));
-        hx = hint(g, hx, hy, "A", XA, tr(sleepWarning ? K::SleepAdd : K::SleepApply));
-        hint(g, hx, hy, "B", XB, tr(K::Back));
-      }
-    }
-
-    if ((screen==HOME && !phonePanel && !loginPanel && !logoutPanel && !nav.menu && !localUI.resume && localUI.clear<0 && !sleepPanel && !sleepWarning && !shutdownAt) || (screen==SETTINGS && updateUI.open)) updateUI.draw(g,settings.lang);
-
-    if (g.arabicAttempted && !g.arabicAtlas.img) {
-      gfx::rect(g,ui::X0,8,ui::W-ui::X0-32,88,ui::SURFACE2,14);
-      float fy=18;
-      for (const auto& line:gfx::wrap(g,ui::F_SMALL,i18n::get(settings.lang==i18n::Lang::AR ? i18n::Lang::EN : settings.lang,K::ArabicFontMissing),ui::W-ui::X0-64,2)) {
-        gfx::text(g,ui::F_SMALL,line,ui::X0+16,fy,ui::TEXT); fy+=g.fonts[ui::F_SMALL].lineH+2;
-      }
-    }
+    screens.overlaysDraw(now,t,sleepWarning,sleepLeft);
+    if (screens.remotePanelOpen) screens.remoteDraw(now);
     bool shoot = shotPath && (int)frame == shotFrame;
 #ifndef __XSDK__
     if (shotPath && std::getenv("XT_SHOT_MS")) shoot = now - runStart >= (uint64_t)std::atoi(std::getenv("XT_SHOT_MS"));
@@ -2822,13 +1867,13 @@ int run(int argc, char** argv) {
     if (shoot) {
       LOG("captura: frame %llu, tempo %llu ms, tela %d, vídeo %s, posição %.2f", (unsigned long long)frame, (unsigned long long)(now - runStart), (int)screen, playing.id.c_str(), pl.position());
       LOG("captura conta: conectada=%d foto=%d", account.signedIn(), !account.avatar.empty());
+      LOG("captura painel sair: %d", quitPanel);
 #ifndef __XSDK__
       if(screen==PLAYER){
         LOG("captura qualidade: modo=%s fixa=%d mascara=%x painel=%d selecao=%d fonte=%d pausa=%d aviso=%d estado=%d erro=%s",playback::modeName(settings.videoMode),playback::manual(settings.videoMode),pl.qualityAvailable.load(),playerUI.panel,playerUI.panelSel,pl.actualHeight.load(),pl.paused.load(),now<manualNoticeUntil,pl.state.load(),pl.state==player::FAILED?pl.error.c_str():"");
         if(playerUI.panel==PlayerUI::QUALITY)for(int i=0;i<offeredQualities.count;++i)LOG("captura opcao qualidade: %s | %s",playback::modeName(offeredQualities.modes[i]),tr(videoModeLabel(offeredQualities.modes[i])));
       }
-      if(capturedFeed)LOG("captura erro Home: preferencia=%d efetivo=%d | %s | %s | %s",settings.server,int(net::serverEnabled.load()),
-          tr(capturedFeedTitle),tr(capturedFeedHelp),capturedServerError?serverAddress.c_str():capturedFeed->errorDetail.c_str());
+      if(screens.errorShot.feed)LOG("captura erro Home: %s | %s | %s",tr(screens.errorShot.title),tr(screens.errorShot.help),screens.errorShot.feed->errorDetail.c_str());
 #endif
       LOG("captura busca: painel=%d tipo=%d duracao=%d data=%d ordem=%d sugestoes=%u lista=%d selecao=%d recentes=%u",
           searchUI.filterOpen,searchUI.filterOpen ? searchUI.draft.type : searchUI.filters.type,
@@ -2849,9 +1894,11 @@ int run(int argc, char** argv) {
 #endif
     if (frame % 600 == 0 && screen == PLAYER) LOG("player: %s pos %.1f quadros %lld perdidos %lld", playing.id.c_str(), pl.position(), (long long)pl.shownFrames, (long long)pl.droppedFrames);
   }
+  if (screens.volumeSaveAt) { screens.volumeSaveAt = 0; saveSettings(); }
   recordHistory();
   if(localUI.submitted!=localUI.library.revision)localUI.writer.submit(localUI.library);
   phone.stop();
+  phoneNet.quit = true; SDL_WaitThread(phoneThread, nullptr); phoneThread = nullptr;  // join explícito antes do SDL_Quit/boot_close; o PhoneThreadGuard fica de reserva
   captionLoader.stop();
   extras.close();
   pl.halt();
@@ -2859,22 +1906,19 @@ int run(int argc, char** argv) {
   searchUI.worker.close();
   pl.directSpeaker.shutdown();
   SDL_LockMutex(worker.mu); worker.quit = true; SDL_SignalCondition(worker.cv); SDL_UnlockMutex(worker.mu);
-  remote.quit = true;
-  SDL_LockMutex(sleepWorker.mu); sleepWorker.quit = true; SDL_SignalCondition(sleepWorker.cv); SDL_UnlockMutex(sleepWorker.mu);
   SDL_LockMutex(navWorker.mu); navWorker.quit = true; SDL_SignalCondition(navWorker.cv); SDL_UnlockMutex(navWorker.mu);
   SDL_WaitThread(nt, nullptr);
-  SDL_WaitThread(st, nullptr);
   SDL_LockMutex(control.mu); control.quit = true; SDL_SignalCondition(control.cv); SDL_UnlockMutex(control.mu);
   SDL_LockMutex(thumbsWorker.mu); thumbsWorker.quit = true; SDL_BroadcastCondition(thumbsWorker.cv); SDL_UnlockMutex(thumbsWorker.mu);
   SDL_WaitThread(wt, nullptr);
   SDL_WaitThread(ct, nullptr);
   for (auto* th : tw) SDL_WaitThread(th, nullptr);
-  SDL_WaitThread(rt, nullptr);
   vkDeviceWaitIdle(g.dev);
   gfx::videoDestroy(g,videoTex);
   LOG("miniaturas: %u bytes GPU, pico de RGBA aguardando upload %u bytes", (unsigned)(thumbs.slots.size() * thumbs.slotBytes + thumbs.bannerBytes), (unsigned)thumbs.peakPending);
   LOG("%s saindo", brandName.c_str());
   boot_event("end","app.exit","normal shutdown frames=%llu run_ms=%llu simulated_frame_delay_ms=%u",(unsigned long long)frame,(unsigned long long)(SDL_GetTicks()-runStart),g.simFrameDelay);
+  localUI.shutdown();  // F61 (#42): o gravador da Biblioteca termina antes de SDL_Quit e da destruição de mutex/condição; antes do boot_close para a última gravação ficar no log
   boot_close();
   SDL_Quit();
   return 0;

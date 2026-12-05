@@ -1,12 +1,12 @@
 # Assistir depois e retomar neste console
 
-Sem conta, Menu num cartão de vídeo → **Assistir mais tarde · console** adiciona ou remove o vídeo.
+Sem conta, View num cartão de vídeo → **Assistir mais tarde · Neste console** adiciona ou remove o vídeo.
 A Home oferece **Assistir mais tarde** e **Continuar assistindo**. A Biblioteca também oferece os dois
 atalhos. Tudo funciona pelo controle; B fecha o menu ou volta à página anterior.
 
 Ao entrar na conta, a lista `WL` e o histórico da conta continuam com o comportamento anterior.
-Os atalhos **Assistir mais tarde · console** e **Continuar · console** continuam disponíveis na Home e
-na Biblioteca. O Menu ganha uma ação local adicional, separada da ação da conta. Não há importação,
+Os atalhos **Assistir mais tarde · Neste console** e **Continuar · Neste console** continuam disponíveis na Home e
+na Biblioteca. As opções (View) ganham uma ação local adicional, separada da ação da conta. Não há importação,
 sincronização nem envio automático dos registros locais. Sair da conta não apaga os registros locais.
 Quem compartilha a pasta do app também compartilha essas listas; não há perfis locais separados.
 

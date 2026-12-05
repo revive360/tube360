@@ -1,7 +1,34 @@
-# v0.3.0 screenshot notes
+# Screenshot notes
+
+## 0.4.1 captures
+
+The README table uses the 0.4.1 images below. They were captured from the 0.4.1 desktop app (commit 229f6af plus the Music Home fix 709e05c) with the production UI, at 1920×1080 and downscaled to 1280×720, saved as JPEG without metadata.
+
+The account is a fictional "Demo" one, driven through recorded fixtures: no real account, token or phone of anyone was used. The channels, videos and pages shown (Veritasium, Kurzgesagt, NASA, Linus Tech Tips, HALO and the YouTube Music public pages) are public YouTube data, fetched once on 2026-11-30 and reused from a local cache. The images illustrate layout on the PC renderer; they do not measure Xbox frame rate.
+
+| File in `docs/img/` | Content |
+|---|---|
+| `home.jpg` | Home |
+| `watch-next.jpg` | Watch screen: Up next, From the channel and Related |
+| `player.jpg` | Player |
+| `shorts.jpg` | Shorts player |
+| `channel.jpg` | Channel page (NASA) |
+| `search-results.jpg` | Search results with a channel result |
+| `music-home.jpg` | Music Home |
+| `music-explore.jpg` | Music Explore |
+| `music-now.jpg` | Music Now playing |
+| `music-search.jpg` | Music search with the top result |
+| `library.jpg` | Library with Your videos |
+| `text-size.jpg` | Text size: Larger |
+| `settings.jpg` | Settings in sections |
+| `exit.jpg` | "Exit Tube360?" confirmation |
+| `phone-remote.jpg` | Phone remote: a real phone browser screenshot of the remote page placed beside the TV capture |
+| `hero.jpg` | The Home capture cropped to 1600×820 |
+
+## v0.3.0 captures (no longer in the README table)
 
 App images are JPEGs (1280×720, or 640×480 for the CRT captures), captured from the current desktop app with the production UI/player,
-`server=off`, a dedicated HOME/assets directory and recorded transports. They illustrate console mode;
+a dedicated HOME/assets directory and recorded transports. They illustrate console mode;
 they do not measure Xbox frame rate or prove access to a real account, phone or speaker.
 
 | File in `docs/img/` | Content |

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """F15 composta com conta, catálogo e Nest TLS locais, nas duas saídas físicas."""
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / 'tests'))
+from settings_nav import seq
 import array
 import http.server
 import json
@@ -97,7 +101,7 @@ def run(name, height, seconds=5.5, preference='original', speaker=False, **confi
     for font in (ROOT/'client/assets').glob('inter-*.ttf'):
         shutil.copyfile(font, assets/font.name)
     (assets/'settings.txt').write_text(f'lang=pt\ncols=4\nquality=720\nsound={"nest" if speaker else "tv"}\n'
-        f'server=off\noutput_height={height}\nvideo_mode=1080p30\naudio_preference={preference}\n')
+        f'output_height={height}\nvideo_mode=1080p30\naudio_preference={preference}\n')
     (assets/'yt-console-account.json').write_text(json.dumps({'access_token': 'fixture-access',
         'refresh_token': 'fixture-refresh', 'expires_at': int(time.time())+3600,
         'client': {'client_id': 'fixture-tv-client', 'client_secret': 'fixture-tv-secret'}, 'name': 'Conta integrada F15'}))
@@ -122,7 +126,7 @@ def run(name, height, seconds=5.5, preference='original', speaker=False, **confi
         nest.consume = consume
     env = {k: v for k, v in os.environ.items() if not k.startswith('XT_')}
     env.update(XT_CAST_DISABLE='1', SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', LP_NUM_THREADS='2',
-        XT_ASSETS=str(assets), XT_SERVER='127.0.0.1:8135', XT_ACCOUNT_FIXTURES=str(accounts),
+        XT_ASSETS=str(assets), XT_ACCOUNT_FIXTURES=str(accounts),
         XT_ACCOUNT_AUDIT=str(work/(name+'-account.tsv')), XT_CATALOG_REPLAY=str(replay),
         XT_CATALOG_AUDIT=str(work/(name+'-music.tsv')), XT_SHOT=str(work/(name+'.ppm')),
         XT_SHOT_FRAME='2147483647', XT_SHOT_MS=str(int(seconds*1000)), XT_KEYS_MS='500')
@@ -172,7 +176,7 @@ try:
         run(f'music-{height}', height, XT_NAV='music', XT_MUSIC='1')
         run(f'channel-{height}', height, XT_NAV='channel', XT_NAV_ID='UC_x5XG1OV2P6uZZ5FSM9Ttw')
         run(f'player-row-{height}', height, seconds=4.5, XT_PLAY='4p_9OPKgcDE', XT_KEYS='......U')
-        run(f'settings-{height}', height, seconds=6.5, XT_SCREEN='settings', XT_KEYS='DDDDDDDDDD')
+        run(f'settings-{height}', height, seconds=6.5, XT_SCREEN='settings', XT_KEYS=seq(10))
     run('nest-audio-roundtrip', 1080, seconds=9, speaker=True, XT_PLAY='4p_9OPKgcDE', XT_KEYS='..ULADA..AUA')
     run('nest-paused-audio', 1080, seconds=13, speaker=True, XT_PLAY='4p_9OPKgcDE', XT_KEYS='........AULADA')
     run('nest-music-interface', 720, seconds=5, preference='interface', speaker=True,

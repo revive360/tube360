@@ -154,6 +154,8 @@ def main():
     server.payload=b'XEX2'+b'fixture'*(180*1024)
     server.documents={}
     defaults=json.loads((ROOT/'client/src/update/rules-default.json').read_text());defaults['version']=2000
+    # Regras para apps antigos saem sem as chaves que eles não conhecem (tools/sign-updates.py recusa assinar com elas).
+    for sec,k in (('strings','tvPlayerPath'),('strings','myVideosId'),('limits','nsig')):defaults[sec].pop(k,None)
     def signed(name,data):
         path=out/name;path.write_bytes(data)
         run(sys.executable,ROOT/'tools/sign-updates.py','--key',key,'sign',path)

@@ -225,15 +225,24 @@ RELEASE_TOPICS = (
     ("nest_busy", r"^Opening a video with the Nest busy"),
     ("members_message", r"^Members-only videos opened through the TV account"),
     ("error_reports", r"^Automatic error reports"),
+    ("music41", r"^YouTube Music, rebuilt"),
+    ("shorts_player", r"^Shorts player"),
+    ("phone_remote", r"^Phone remote"),
+    ("watch_screen", r"^Watch screen"),
+    ("now_playing", r"^Music Now playing like"),
+    ("text_size", r"^Text size in Settings"),
+    ("sd_fix", r"^SD output: Automatic stops"),
 )
 
 
 def changelog_releases(markdown):
     releases, current, section = [], None, ""
     for line_number, line in enumerate(markdown.splitlines(), 1):
-        heading = re.fullmatch(r"## \[(\d+\.\d+\.\d+)\](?:\s*[—-]\s*(\d{4}-\d{2}-\d{2}))?\s*", line)
+        heading = re.fullmatch(r"## \[(\d+\.\d+\.\d+)\](?:\s*[—-]\s*(\d{4}-\d{2}-\d{2}|Unreleased))?\s*", line)
         if heading:
             version, date = heading.groups()
+            if date == "Unreleased":
+                date = None
             if date:
                 datetime.strptime(date, "%Y-%m-%d")
             current = {"version": version, "date": date, "changes": []}

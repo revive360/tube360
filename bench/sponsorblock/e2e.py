@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """PC real, resposta pública gravada, mídia sintética e HOME/assets isolados."""
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / 'tests'))
+from settings_nav import seq
 import json
 import os
 from pathlib import Path
@@ -41,7 +45,7 @@ def run(name, mode='button', lang='pt', screen='player', keys='', seconds=3, at=
     assets.mkdir(exist_ok=True)
     for font in (ROOT / 'client/assets').glob('*.ttf'):
         shutil.copyfile(font, assets / font.name)
-    (assets / 'settings.txt').write_text(f'lang={lang}\nserver=off\nsound={"nest" if speaker else "tv"}\n'
+    (assets / 'settings.txt').write_text(f'lang={lang}\nsound={"nest" if speaker else "tv"}\n'
         f'output_height={height}\nlarge_text={"on" if large else "off"}\nvideo_mode=auto\nsponsorblock={mode}\n')
     if screen == 'player':
         (assets / 'autoplay.txt').write_text(f'{VIDEO} {at}\n')
@@ -74,7 +78,6 @@ def run(name, mode='button', lang='pt', screen='player', keys='', seconds=3, at=
             (WORK / (name + '-cast.json')).write_text(json.dumps(nest.events, indent=2))
     text = (WORK / (name + '.log')).read_text()
     assert 'BAD SponsorBlock' not in text, text
-    assert '(desligado: só console)' in text, text
     assert 'captura: ' in text, text
     if screen == 'player':
         assert 'primeiro quadro' in text, text
@@ -101,16 +104,16 @@ if __name__ == '__main__':
     cases = {}
     for lang in ('pt', 'en', 'es', 'ar'):
         for mode in ('off', 'button', 'auto'):
-            cases[f'settings-{lang}-{mode}'] = dict(screen='settings', lang=lang, mode=mode, keys='D'*15+'A', seconds=2.5, key_ms=70)
+            cases[f'settings-{lang}-{mode}'] = dict(screen='settings', lang=lang, mode=mode, keys=seq(15,'A'), seconds=2.5, key_ms=70)
         cases[f'button-{lang}'] = dict(lang=lang, seconds=2)
         cases[f'auto-{lang}'] = dict(lang=lang, mode='auto', seconds=3)
     cases.update({
-        'settings-sd-ar': dict(screen='settings', lang='ar', height=480, keys='D'*15+'A', seconds=2.5, key_ms=70),
-        'settings-large-ar': dict(screen='settings', lang='ar', large=True, keys='D'*15+'A', seconds=2.5, key_ms=70),
-        'settings-sd': dict(screen='settings', lang='es', height=480, keys='D'*15+'A', seconds=2.5, key_ms=70),
-        'settings-large': dict(screen='settings', lang='pt', large=True, keys='D'*15+'A', seconds=2.5, key_ms=70),
-        'settings-switch': dict(screen='settings', keys='D'*15+'ADR', seconds=3, key_ms=70),
-        'settings-back': dict(screen='settings', keys='D'*15+'AB', seconds=3, key_ms=70),
+        'settings-sd-ar': dict(screen='settings', lang='ar', height=480, keys=seq(15,'A'), seconds=2.5, key_ms=70),
+        'settings-large-ar': dict(screen='settings', lang='ar', large=True, keys=seq(15,'A'), seconds=2.5, key_ms=70),
+        'settings-sd': dict(screen='settings', lang='es', height=480, keys=seq(15,'A'), seconds=2.5, key_ms=70),
+        'settings-large': dict(screen='settings', lang='pt', large=True, keys=seq(15,'A'), seconds=2.5, key_ms=70),
+        'settings-switch': dict(screen='settings', keys=seq(15,'ADR'), seconds=3, key_ms=70),
+        'settings-back': dict(screen='settings', keys=seq(15,'AB'), seconds=3, key_ms=70),
         'button-expired': dict(at=19.5, seconds=3),
         'button-skip': dict(keys='.........Y', seconds=4),
         'button-paused': dict(keys='....A....Y', seconds=3.5),

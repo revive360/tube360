@@ -1,4 +1,8 @@
 """App/player/decoder/Vulkan reais: escolhas manuais, oferta esparsa, pausa e aviso sem fallback."""
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / 'tests'))
+from settings_nav import seq
 import json
 import os
 from pathlib import Path
@@ -27,7 +31,7 @@ results=[]
 def run(name,*,lang='pt',sd=False,mode='auto',selected=None,keys='',ms=4000,screen='',extra=None,missing_file=None):
     work=base/name;assets=work/'assets';files=work/'media';assets.mkdir(parents=True,exist_ok=True);files.mkdir(exist_ok=True)
     for font in (ROOT/'client/assets').glob('*.ttf'):shutil.copy(font,assets)
-    (assets/'settings.txt').write_text(f'lang={lang}\nsound=tv\nserver=off\nvideo_mode={mode}\noutput_height={480 if sd else 720}\n')
+    (assets/'settings.txt').write_text(f'lang={lang}\nsound=tv\nvideo_mode={mode}\noutput_height={480 if sd else 720}\n')
     # Uma rodada anterior pode ter salvo a retomada; qualidade sempre começa do zero.
     (assets/'local-library.json').write_text('{"version":1,"later":[],"history":[]}\n')
     for f in selected or formats:
@@ -67,7 +71,7 @@ for lang in ('pt','en','es','ar'):
     for sd in (False,True):
         if 'ui' not in groups:break
         suffix=lang+('-sd' if sd else '-hd')
-        log,settings=run('settings-'+suffix,lang=lang,sd=sd,screen='settings',keys='DDRRRRRR',ms=6600)
+        log,settings=run('settings-'+suffix,lang=lang,sd=sd,screen='settings',keys=seq(2,'RRRRRR'),ms=6600)
         assert 'video_mode=144p' in settings,(suffix,settings)
         log,settings=run('menu-'+suffix,lang=lang,sd=sd,mode='480p',selected=sparse,keys='....AYDA.Y',ms=8000)
         modes=re.findall(r'captura opcao qualidade: ([^ ]+) \|',log)
