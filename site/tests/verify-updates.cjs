@@ -14,8 +14,8 @@ try{
   for(const entry of entries){assert.ok(entry.items.length>=3&&entry.items.length<=7);for(const item of entry.items){assert.ok(source[item.line-1].startsWith('- '));assert.ok(item.text.length>20&&!/[<>]/.test(item.text))}assert.equal(entry.link,`https://github.com/revive360/tube360/releases${entry.date?'/tag/v'+entry.version:''}`)}
   await page.locator('#latest-news a').click();assert.equal(new URL(page.url()).hash,'#releases');assert.ok(await page.locator('#releases-title').isVisible());
   const playback=await page.locator('.console-node p').textContent();assert.ok(playback.includes('H.264')&&!playback.includes('{'));
-  for(const [i,name]of ['library','search','phone','music'].entries()){
-   const tab=page.locator('.feature-option').nth(i);await tab.click();assert.equal(await tab.getAttribute('aria-selected'),'true');assert.equal(await page.locator('#feature-image').getAttribute('src'),`/assets/v041/${lang}/${name}.webp`);await page.waitForFunction(()=>document.querySelector('#feature-image').complete&&document.querySelector('#feature-image').naturalWidth===1280);
+  for(const [i,name]of ['v043/@/home-watched','v041/@/search','v041/@/phone','v043/@/lyrics'].entries()){
+   const tab=page.locator('.feature-option').nth(i);await tab.click();assert.equal(await tab.getAttribute('aria-selected'),'true');assert.equal(await page.locator('#feature-image').getAttribute('src'),`/assets/${name.replace('@',lang)}.webp`);await page.waitForFunction(()=>document.querySelector('#feature-image').complete&&document.querySelector('#feature-image').naturalWidth===1280);
   }
   await page.locator('.feature-option').first().focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('.feature-option').nth(1).getAttribute('aria-selected'),'true');
   await page.locator('#credits .footer-links a').first().focus();await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle),'none');

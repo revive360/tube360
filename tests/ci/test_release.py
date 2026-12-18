@@ -64,6 +64,55 @@ class ReleaseTests(unittest.TestCase):
             subprocess.run(command, cwd=kit, check=True)
             self.assertEqual(subprocess.run([str(kit / 'app.elf')]).returncode, 7)
 
+    def test_project_code_is_combined_without_internal_symbols(self):
+        mod = module('source-kit')
+        mod.toolchain = lambda name: name  # binutils do host: o contrato (ld -r, nm, objcopy) é o mesmo do xsdk
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            build, kit = root / 'build', root / 'kit'
+            build.mkdir(); kit.mkdir()
+            (build / 'main.c').write_text('int core_secret(void); int exported_to_lib(void); int main(void) { return core_secret() + exported_to_lib(); }\n')
+            (build / 'core.c').write_text('int core_helper(void) { return 0; }\nint core_secret(void) { return core_helper(); }\nint exported_to_lib(void) { return 0; }\n')
+            (build / 'lib.c').write_text('int exported_to_lib(void); int library_call(void) { return exported_to_lib(); }\n')
+            subprocess.run(['cc', '-g', '-c', 'main.c', 'core.c', 'lib.c'], cwd=build, check=True)
+            subprocess.run(['ar', 'rcs', 'libtube360-yt.a', 'core.o'], cwd=build, check=True)
+            subprocess.run(['ar', 'rcs', 'libavcodec.a', 'lib.o'], cwd=build, check=True)
+            app = []
+            command = mod.collect_link('cc main.o libtube360-yt.a libavcodec.a -o app', build, kit, app)
+            self.assertEqual(len(app), 2)
+            rebuilt, exported = mod.combine_app(command, app, kit, 'app')
+            self.assertEqual(rebuilt[1], 'app-app.o')
+            self.assertEqual(exported, 2)  # main e exported_to_lib; core_secret e core_helper deixam de ser visíveis
+            symbols = subprocess.run(['nm', str(kit / 'app-app.o')], check=True, stdout=subprocess.PIPE, text=True).stdout
+            self.assertNotIn('core_secret', symbols)
+            self.assertNotIn('core_helper', symbols)
+            self.assertFalse(list(kit.glob('inputs/*libtube360-yt.a')), 'original archive must not stay in the kit')
+            shutil.rmtree(build)
+            subprocess.run(rebuilt, cwd=kit, check=True)
+            self.assertEqual(subprocess.run([str(kit / 'app.elf')]).returncode, 0)
+
+    def test_section_names_do_not_carry_function_names(self):
+        mod = module('source-kit')
+        mod.toolchain = lambda name: name
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            build, kit = root / 'build', root / 'kit'
+            build.mkdir(); kit.mkdir()
+            (build / 'main.cpp').write_text('namespace yt { struct Transport { int cancel(); }; } int main() { yt::Transport t; return t.cancel(); }\n')
+            (build / 'core.cpp').write_text('namespace yt { struct Transport { int cancel(); }; int Transport::cancel() { return 0; } '
+                                            'static const char* secretName() { return "x"; } int other() { return secretName()[0]; } }\n')
+            subprocess.run(['c++', '-ffunction-sections', '-fdata-sections', '-c', 'main.cpp', 'core.cpp'], cwd=build, check=True)
+            subprocess.run(['ar', 'rcs', 'libtube360-yt.a', 'core.o'], cwd=build, check=True)
+            app = []
+            command = mod.collect_link('c++ main.o libtube360-yt.a -o app', build, kit, app)
+            before = subprocess.run(['objdump', '-h', str(kit / app[1])], check=True, stdout=subprocess.PIPE, text=True).stdout
+            self.assertIn('_ZN2yt', before)
+            rebuilt, _ = mod.combine_app(command, app, kit, 'app')
+            sections = subprocess.run(['objdump', '-h', str(kit / 'app-app.o')], check=True, stdout=subprocess.PIPE, text=True).stdout
+            self.assertEqual(sections.count('_ZN2yt') + sections.count('_ZN7updates'), 0)
+            subprocess.run(rebuilt, cwd=kit, check=True)
+            self.assertEqual(subprocess.run([str(kit / 'app.elf')]).returncode, 0)
+
     def test_unknown_absolute_linker_input_fails(self):
         mod = module('source-kit')
         with tempfile.TemporaryDirectory() as folder:

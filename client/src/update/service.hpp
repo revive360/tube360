@@ -12,7 +12,7 @@ namespace updates {
 enum class State { IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, ERROR, CHECK_FAILED };
 struct Status {State state=State::IDLE; Manifest app; int progress=0; string error;};
 class Service {
-    string dir,manifestBytes,manifestSig;
+    string dir,manifestBytes,manifestSig,rulesBase,rulesKey;
     std::vector<string> bases;
     std::shared_ptr<RuleStore> store;
     std::unique_ptr<yt::Transport> net;

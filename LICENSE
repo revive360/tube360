@@ -1,3 +1,55 @@
+Tube360 licensing
+
+Copyright (c) 2026 Pedro Henrique Quadro
+
+1. This repository
+
+   Everything in this repository is licensed under the PolyForm Strict
+   License 1.0.0 (LICENSE-POLYFORM-STRICT.md). You may read it and use it for
+   noncommercial purposes. You may not distribute it, change it or build new
+   works on it.
+
+   Required Notice: Copyright (c) 2026 Pedro Henrique Quadro
+   (https://github.com/revive360/tube360)
+
+2. Earlier MIT releases
+
+   Versions up to and including v0.4.1 were also published under the MIT
+   License, reproduced below. Copies of those versions obtained under it keep
+   that grant. It does not extend to anything published after v0.4.1.
+
+3. The YouTube core is not published
+
+   The code that talks to YouTube (client/src/yt) lives in a private
+   repository. Official builds come only from the releases of
+   https://github.com/revive360/tube360 and from https://tube360.hypermind.space.
+
+4. Sharing the official packages
+
+   You may share the unmodified release packages exactly as published on
+   https://github.com/revive360/tube360/releases, as long as you credit Tube360
+   and link to that page. This permission does not cover modified builds.
+
+5. The name
+
+   "Tube360" and its logo identify the official app. Modified versions, forks
+   and copies must not use the Tube360 name or logo.
+
+6. Third-party components
+
+   Third-party code keeps its own license: see the license files inside
+   client/third_party/ and tools/ (for example fribidi and FFmpeg under the
+   LGPL 2.1, Monocypher, QuickJS-ng, Phosphor). The release relink kit lets you
+   relink the app against modified versions of the LGPL libraries.
+
+   Nothing in sections 1 and 3 to 5 limits the rights the LGPL 2.1 gives you over the
+   official app: you may modify it for your own use by relinking it against
+   modified versions of those libraries, and reverse engineer it to debug such
+   modifications. This exception covers only that use; it does not allow
+   distributing the result under the Tube360 name or logo.
+
+----------------------------------------------------------------------------
+
 MIT License
 
 Copyright (c) 2026 Pedro Henrique Quadro

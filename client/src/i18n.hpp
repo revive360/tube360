@@ -79,6 +79,8 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SponsorSkip, "Skip sponsor", "Pular patrocínio", "Saltar patrocinio") \
   X(SponsorSkipped, "Sponsor skipped", "Patrocínio pulado", "Patrocinio saltado") \
   X(SponsorUndo, "Go back", "Voltar", "Volver") \
+  X(SettingDeArrow, "DeArrow titles", "Títulos do DeArrow", "Títulos de DeArrow") \
+  X(DeArrowHelp, "Replaces clickbait video titles with titles from the DeArrow community. Titles: DeArrow, sponsor.ajay.app", "Troca títulos caça-cliques pelos escritos pela comunidade do DeArrow. Títulos: DeArrow, sponsor.ajay.app", "Cambia los títulos sensacionalistas por los de la comunidad de DeArrow. Títulos: DeArrow, sponsor.ajay.app") \
   X(Exit, "Exit", "Sair", "Salir") \
   X(All, "All", "Tudo", "Todo") \
   X(ForYou, "For you", "Para você", "Para ti") \
@@ -143,6 +145,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(Q480, "480p", "480p", "480p") \
   X(Q360, "360p", "360p", "360p") \
   X(QualityPrefix, "Quality: ", "Qualidade: ", "Calidad: ") \
+  X(Video720, "720p · 30 fps", "720p · 30 fps", "720p · 30 fps") \
   X(Video480, "480p", "480p", "480p") \
   X(Video360, "360p", "360p", "360p") \
   X(Video240, "240p", "240p", "240p") \
@@ -167,6 +170,21 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(CommentsEmpty, "Comments are unavailable for this video.", "Comentários indisponíveis para este vídeo.", "Los comentarios no están disponibles para este video.") \
   X(CommentsFailed, "Could not load comments. Press A to retry.", "Não deu para carregar comentários. Aperte A para tentar de novo.", "No se pudieron cargar los comentarios. Presiona A para reintentar.") \
   X(CommentsMore, "More comments", "Mais comentários", "Más comentarios") \
+  X(CommentsNavigate, "Navigate", "Navegar", "Navegar") \
+  X(CommentsAction, "Action", "Ação", "Acción") \
+  X(CommentsSort, "Sort", "Ordenar", "Ordenar") \
+  X(CommentsTop, "Top", "Principais", "Principales") \
+  X(CommentsNewest, "Newest", "Mais recentes", "Más recientes") \
+  X(CommentsReplies, "Replies", "Respostas", "Respuestas") \
+  X(CommentsReplyOne, "reply", "resposta", "respuesta") \
+  X(CommentsReplyMany, "replies", "respostas", "respuestas") \
+  X(CommentsMoreReplies, "Show more replies", "Mostrar mais respostas", "Mostrar más respuestas") \
+  X(CommentsPinned, "Pinned", "Fixado", "Fijado") \
+  X(CommentsCreator, "Creator", "Criador", "Creador") \
+  X(CommentsAuthor, "Author", "Autor", "Autor") \
+  X(CommentsRepliesFailed, "Could not load replies. Press A to retry.", "Não deu para carregar as respostas. Aperte A para tentar de novo.", "No se pudieron cargar las respuestas. Presiona A para reintentar.") \
+  X(CommentsRepliesEmpty, "No replies to show.", "Nenhuma resposta para mostrar.", "No hay respuestas para mostrar.") \
+  X(CommentsMoreFailed, "Could not load more.", "Não deu para carregar mais.", "No se pudo cargar más.") \
   X(Scroll, "Scroll", "Rolar", "Desplazar") \
   X(PlaybackSpeed, "Playback speed", "Velocidade", "Velocidad de reproducción") \
   X(SpeedLive, "Unavailable during live broadcasts", "Indisponível em transmissões ao vivo", "No disponible en transmisiones en vivo") \
@@ -264,7 +282,12 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(Two, "2 (4:3)", "2 (4:3)", "2 (4:3)") \
   X(Language, "Language", "Idioma", "Idioma") \
   X(English, "English", "English", "English") \
-  X(KeyboardToggle, "Arabic / Latin", "Árabe / Latim", "Árabe / Latín") \
+  X(KeyboardArabic, "Arabic keyboard", "Teclado árabe", "Teclado árabe") \
+  X(KeyboardLatin, "Latin keyboard", "Teclado latino", "Teclado latino") \
+  X(SettingKeyboardLayout, "Search keyboard", "Teclado da busca", "Teclado de la búsqueda") \
+  X(KeyboardLayoutAbc, "ABC (alphabetical)", "ABC (alfabético)", "ABC (alfabético)") \
+  X(KeyboardLayoutQwerty, "QWERTY", "QWERTY", "QWERTY") \
+  X(KeyboardLayoutHelp, "Letter order of the on-screen keyboard in search. A chatpad or USB keyboard types without it.", "Ordem das letras do teclado da tela na busca. O chatpad e o teclado USB digitam sem ele.", "Orden de las letras del teclado en pantalla de la búsqueda. El chatpad y el teclado USB escriben sin él.") \
   X(ArabicFontMissing, "Arabic fonts missing. Copy noto-sans-arabic-300/400/600/700.ttf beside default.xex and tube360.xex.", "Fontes árabes ausentes. Copie noto-sans-arabic-300/400/600/700.ttf junto de default.xex e tube360.xex.", "Faltan fuentes árabes. Copia noto-sans-arabic-300/400/600/700.ttf junto a default.xex y tube360.xex.") \
   X(Arabic, "العربية", "العربية", "العربية") \
   X(Portuguese, "Português", "Português", "Português") \
@@ -274,6 +297,9 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(SignedInAs, "Connected as ", "Conectado como ", "Conectado como ") \
   X(Pending, "Waiting for sign-in", "Aguardando login", "Esperando el inicio de sesión") \
   X(SavedAutomatically, "Changes are saved automatically.", "As mudanças são salvas automaticamente.", "Los cambios se guardan automáticamente.") \
+  X(StorageFull, "Storage full. Free up space.", "Armazenamento cheio. Libere espaço.", "Almacenamiento lleno. Libera espacio.") \
+  X(StorageWriteFailed, "Could not write. Check the app drive.", "Falha ao gravar. Confira a unidade do app.", "No se pudo escribir. Revisa la unidad de la app.") \
+  X(StorageUsb, "USB writes may be slow. Use the internal drive if needed.", "Gravar no USB pode demorar. Se preciso, use o HD interno.", "Escribir en USB puede tardar. Si hace falta, usa el disco interno.") \
   X(SaveFailed, "Could not save settings on this device", "Não deu para salvar as configurações neste dispositivo", "No se pudo guardar la configuración en este dispositivo") \
   X(NoSpeaker, "No speaker configured", "Nenhuma caixa configurada", "No hay un altavoz configurado") \
   X(SpeakerChecking, "Checking for a speaker…", "Procurando uma caixa…", "Buscando un altavoz…") \
@@ -498,6 +524,10 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(TextSizeLarge, "Large", "Grande", "Grande") \
   X(TextSizeLarger, "Larger", "Maior", "Más grande") \
   X(TextSizeHelp, "Bigger text and fewer columns. SD TVs always use at least Large.", "Textos maiores e menos colunas. TVs SD usam no mínimo Grande.", "Texto más grande y menos columnas. Las TV SD usan como mínimo Grande.") \
+  X(SettingButtonIcons, "Button icons", "Ícones dos botões", "Iconos de botones") \
+  X(ButtonIconsSeries, "Xbox One / Series", "Xbox One / Series", "Xbox One / Series") \
+  X(ButtonIcons360, "Xbox 360", "Xbox 360", "Xbox 360") \
+  X(ButtonIconsHelp, "One/Series or 360 controller icons. With the 360, View and Menu become Back and Start.", "Ícones do controle One/Series ou do 360. No 360, View e Menu viram Back e Start.", "Iconos del mando One/Series o del 360. Con el 360, View y Menu pasan a Back y Start.") \
   /* */ \
   /* ---- Leva 2 (F86): telas e textos */ \
   X(QuitTitle, "Exit Tube360?", "Sair do Tube360?", "¿Salir de Tube360?") \
@@ -507,6 +537,54 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(NoLocalHistory, "Videos you watch on this console appear here.", "Os vídeos que você assistir neste console aparecem aqui.", "Los videos que veas en esta consola aparecen aquí.") \
   X(NoLocalLater, "Videos you save for later on this console appear here.", "Os vídeos que você salvar para ver depois neste console aparecem aqui.", "Los videos que guardes para ver más tarde en esta consola aparecen aquí.") \
   X(ListLoadFailed, "Could not load. Press A to retry.", "Não foi possível carregar. A para tentar de novo.", "No se pudo cargar. Pulsa A para reintentar.") \
+  /* ---- C123: capítulos, prévia ao buscar e retomada */ \
+  X(Chapters, "Chapters", "Capítulos", "Capítulos") \
+  X(ChaptersGo, "Go to chapter", "Ir ao capítulo", "Ir al capítulo") \
+  X(PlayerReconnecting, "Reconnecting…", "Reconectando…", "Reconectando…") \
+  /* ---- Frente Q (4:3): formato da tela */ \
+  X(SettingScreenShape, "Screen shape", "Formato da tela", "Formato de pantalla") \
+  X(ScreenShapeAuto, "Auto", "Auto", "Auto") \
+  X(ScreenShapeWide, "16:9", "16:9", "16:9") \
+  X(ScreenShapeStandard, "4:3", "4:3", "4:3") \
+  X(ScreenShapeHelp, "Squeezed or stretched? First turn off 16:9 Enhanced, Wide or Zoom on the TV. 480 only.", "Espremida ou esticada? Antes desligue o 16:9 Enhanced, Wide ou Zoom da TV. Só em 480.", "¿Apretada o estirada? Antes apaga el 16:9 Enhanced, Wide o Zoom de la TV. Solo en 480.") \
+  /* ---- 0.4.3 L: letra sincronizada */ \
+  X(SettingSyncedLyrics, "Synced lyrics", "Letra sincronizada", "Letra sincronizada") \
+  X(SyncedLyricsHelp, "Music highlights the line being sung. It comes from YouTube Music itself; no other server gets the title or artist.", "A Música destaca a linha que está sendo cantada. Vem do próprio YouTube Music; nenhum outro servidor recebe título ou artista.", "Música resalta la línea que se canta. Viene del propio YouTube Music; ningún otro servidor recibe el título ni el artista.") \
+  /* ---- 0.4.4 B: backlog */ \
+  X(QueueRemoveVideo, "Remove from queue", "Remover da fila", "Quitar de la cola") \
+  X(QueueRemoved, "Removed from the queue", "Removido da fila", "Quitado de la cola") \
+  X(QueueFull, "The queue is full (50 videos).", "A fila está cheia (50 vídeos).", "La cola está llena (50 videos).") \
+  X(QualitySdNote, "Your TV shows up to 480. This quality is scaled down on screen.", "Sua TV mostra até 480. Essa qualidade é reduzida na tela.", "Tu TV muestra hasta 480. Esta calidad se reduce en pantalla.") \
+  X(BadgePrivate, "Private", "Privado", "Privado") \
+  X(BadgeUnlisted, "Unlisted", "Não listado", "No listado") \
+  X(SoundFindSpeakers, "Find speakers", "Procurar caixas", "Buscar altavoces") \
+  /* ---- 0.4.4 G: volume estável */ \
+  X(SettingStableVolume, "Stable volume", "Volume estável", "Volumen estable") \
+  X(StableVolumeHelp, "Evens out loud videos and songs so you rarely reach for the volume. It only turns down what is louder than usual, never turns quiet ones up. Speakers (Nest) keep their own volume.", "Nivela vídeos e músicas altos para você quase não mexer no volume. Só abaixa o que está mais alto que o normal, nunca aumenta o baixo. As caixas (Nest) mantêm o volume próprio.", "Nivela videos y canciones fuertes para que casi no toques el volumen. Solo baja lo que suena más fuerte de lo normal, nunca sube lo bajo. Los altavoces (Nest) conservan su volumen.") \
+  /* ---- 0.4.5 L: player */ \
+  X(MiniExpand, "Expand", "Ampliar", "Ampliar") \
+  X(StatsTitle, "Stats for nerds", "Estatísticas para nerds", "Estadísticas para nerds") \
+  X(StatsResolution, "Resolution", "Resolução", "Resolución") \
+  X(StatsCodec, "Codec / itag", "Codec / itag", "Códec / itag") \
+  X(StatsFps, "Frames (source · target · shown)", "Quadros (fonte · alvo · na tela)", "Cuadros (fuente · objetivo · en pantalla)") \
+  X(StatsDropped, "Dropped / total", "Perdidos / total", "Perdidos / total") \
+  X(StatsBuffer, "Buffer · decode", "Buffer · decode", "Búfer · decodificación") \
+  X(StatsBandwidth, "Network", "Rede", "Red") \
+  X(StatsClient, "YouTube client", "Cliente do YouTube", "Cliente de YouTube") \
+  X(StatsVersion, "Version", "Versão", "Versión") \
+  X(HighlightSkip, "Skip to best moment", "Pular para o melhor momento", "Ir al mejor momento") \
+  X(SettingAmbient, "Ambient light", "Luz ambiente", "Luz ambiental") \
+  X(SettingCardPreview, "Animated preview", "Prévia animada", "Vista previa animada") \
+  /* ---- 0.4.5 M: música e podcasts */ \
+  X(MusicSpeed, "Speed", "Velocidade", "Velocidad") \
+  X(MusicSpeedHelp, "Music and podcasts play at this speed. The pitch stays the same.", "A Música e os podcasts tocam nesta velocidade. O tom não muda.", "La Música y los podcasts suenan a esta velocidad. El tono no cambia.") \
+  X(SettingCrossfade, "Crossfade", "Transição entre faixas", "Transición entre pistas") \
+  X(CrossfadeHelp, "Fades one track into the next. Off: tracks still play with no gap. Not used in albums or podcasts.", "Uma faixa se funde com a seguinte. Desligada, as faixas seguem sem pausa. Não vale em álbuns nem em podcasts.", "Una pista se funde con la siguiente. Apagada, las pistas siguen sin pausa. No se usa en álbumes ni podcasts.") \
+  X(SettingMusicQuality, "Music audio quality", "Qualidade do áudio da Música", "Calidad del audio de Música") \
+  X(MusicQualityAuto, "Automatic", "Automática", "Automática") \
+  X(MusicQualityLow, "Low (saves data)", "Baixa (economiza dados)", "Baja (ahorra datos)") \
+  X(MusicQualityHigh, "High", "Alta", "Alta") \
+  X(MusicQualityHelp, "Automatic is the standard quality. Low uses about half the data.", "Automática é a qualidade padrão. Baixa gasta cerca de metade dos dados.", "Automática es la calidad estándar. Baja gasta cerca de la mitad de los datos.") \
   /* ---- fim da lista */
 
 enum class Key {
@@ -525,6 +603,10 @@ inline constexpr const char* texts[][3] = {
 static_assert(sizeof(texts) / sizeof(texts[0]) == (size_t)Key::Count);
 #include "i18n_ar.hpp"
 inline bool rtl(Lang lang) { return lang == Lang::AR; }
+// Idioma das teclas na busca: o do app, ou o outro quando o RB alternou (em árabe o outro é o latino; nos demais, o árabe).
+inline Lang keyboardLanguage(Lang ui, bool other) { return !other ? ui : ui == Lang::AR ? Lang::EN : Lang::AR; }
+// O texto da dica do RB: para onde ele leva, vendo o teclado que está na tela.
+inline Key keyboardToggleLabel(Lang keyboard) { return keyboard == Lang::AR ? Key::KeyboardLatin : Key::KeyboardArabic; }
 inline const char* get(Lang lang, Key key) {
   if (lang == Lang::AR) { const char* ar = arabic(key); if (ar) return ar; }
   return texts[(size_t)key][lang == Lang::PT ? 1 : lang == Lang::ES ? 2 : 0]; }

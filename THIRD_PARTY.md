@@ -1,13 +1,13 @@
 # Third-party software
 
-Tube360 is MIT licensed (see `LICENSE`). It ships or depends on:
+Tube360 is under the PolyForm Strict License 1.0.0 (see `LICENSE`); versions up to v0.4.1 were also released under MIT. It ships or depends on:
 
 | Component | Where | License |
 |---|---|---|
 | [stb_image, stb_truetype](https://github.com/nothings/stb) by Sean Barrett | `client/third_party/` | MIT / Public Domain |
 | [GNU FriBidi 1.0.16](https://github.com/fribidi/fribidi/releases/tag/v1.0.16) | `client/third_party/fribidi/`, static bidi/Arabic shaping core, Unicode 16 | LGPL-2.1-or-later (`COPYING`); corresponding source is vendored |
 | [Noto Sans Arabic 2.012](https://github.com/notofonts/arabic/releases/tag/NotoSansArabic-v2.012) | `client/assets/noto-sans-arabic-*.ttf`, unmodified Light/Regular/SemiBold/Bold | SIL OFL 1.1 (`client/assets/OFL-NotoSansArabic.txt`) |
-| [Inter](https://rsms.me/inter/) typeface by Rasmus Andersson | `client/assets/inter-*.ttf`, unmodified; also embedded byte for byte in `tube360.xex` as a fallback (`tools/embed-fonts.py`) | SIL Open Font License 1.1 (`client/assets/OFL-Inter.txt`) |
+| [Inter](https://rsms.me/inter/) typeface by Rasmus Andersson | `client/assets/inter-*.ttf`, unmodified; also embedded byte for byte in `tube360.xex` as a fallback (`tools/embed-fonts.py`); also rasterized into the Aurora art (`art/aurora`, `docs/AURORA-ART.md`) | SIL Open Font License 1.1 (`client/assets/OFL-Inter.txt`) |
 | [Phosphor Icons](https://phosphoricons.com) (player controls and ratings) | `client/third_party/phosphor/`, rasterized into `client/src/icons.hpp` by `tools/gen-icons.py` | MIT (`client/third_party/phosphor/LICENSE`) |
 | [FFmpeg 7.1.5](https://ffmpeg.org/releases/ffmpeg-7.1.5.tar.xz) | H.264/AAC playback in the Xbox title (static) | LGPL-2.1-or-later |
 | [xsdk](https://github.com/xenosworks/xsdk), [vulkan4xenon](https://github.com/xenosworks/vulkan4xenon) | Xbox 360 build toolchain (not vendored) | MIT |
@@ -16,7 +16,8 @@ Tube360 is MIT licensed (see `LICENSE`). It ships or depends on:
 The Tube360 title and the standalone check both use these components.
 
 The Xenon H.264 chroma/qpel/weight additions in `tools/ffmpeg-x360/h264-vmx128.h` and
-`h264-tube360.c`, and their FFmpeg integration, are LGPL-2.1-or-later. Keep these sources and
+`h264-tube360.c`, the optional bilinear luma motion path in `tools/ffmpeg-x360/h264-fastmc.c`, and their FFmpeg
+integration (`prepare-vmx.py`, `prepare-fastmc.py`, `h264dsp.patch`), are LGPL-2.1-or-later. Keep these sources and
 the matching build recipe with the FFmpeg source/relink materials; they are not MIT application code.
 
 | Component | Where | License or provenance |
@@ -24,7 +25,7 @@ the matching build recipe with the FFmpeg source/relink materials; they are not 
 | [picojson 1.3.0](https://github.com/kazuho/picojson/tree/v1.3.0) | `client/third_party/picojson.h`, unmodified | BSD-2-Clause (notice in the header) |
 | [Mbed TLS 3.6.8](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8) | Pinned source archive, built locally for each target | Apache-2.0 OR GPL-2.0-or-later, with upstream third-party notices |
 | [curl-xenon, a6b70bd](https://github.com/xenosworks/curl-xenon/tree/a6b70bd06820e1c625f47fe0e592e08c5daaa6b4) | Static libcurl for HTTP with Mbed TLS | curl license (`COPYING` in the archive) |
-| [Google Trust Services root certificates](https://pki.goog/roots.pem) | `client/src/yt/gts.pem`, four public certificates R1–R4, embedded at build time | Retrieved 2026-11-23. SHA-256 of the PEM file: `6ba8f2f19e161f295a52b49e627796d7dbbeab3c7e60a46b07529e98e18536d7` |
+| [Google Trust Services root certificates](https://pki.goog/roots.pem) | `client/src/yt/gts.pem` (private core), four public certificates R1–R4, embedded at build time | Retrieved 2026-11-23. SHA-256 of the PEM file: `6ba8f2f19e161f295a52b49e627796d7dbbeab3c7e60a46b07529e98e18536d7` |
 | [quickjs-ng 0.18.0](https://github.com/quickjs-ng/quickjs/releases/tag/v0.18.0) | `client/third_party/quickjs-ng/`, JS engine for the YouTube `n` throttling challenge of members videos (`client/src/yt/nsig_service.cpp`, linked into the app; sources unmodified; libc, CLI and tests left out) | MIT (`client/third_party/quickjs-ng/LICENSE`) |
 
 YouTube is a trademark of Google LLC. Tube360 is an independent project, not affiliated with or endorsed by Google or Microsoft.
@@ -35,8 +36,16 @@ Segments: [SponsorBlock, sponsor.ajay.app](https://sponsor.ajay.app/), contribut
 community, under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 ([API/database license](https://github.com/ajayyy/SponsorBlock/wiki/Database-and-API-License)).
 Tube360 is a noncommercial project. This data license applies separately from the MIT application code.
-The unmodified recorded API response in `bench/sponsorblock/fixtures/public-prefix.json` is covered by the
-same license. See `bench/sponsorblock/README.md` for its origin and collection date.
+The unmodified recorded API response used by the SponsorBlock tests (in the private core) is covered by the
+same license.
+
+## DeArrow data
+
+Titles (read-only, when the optional Settings → DeArrow titles is on): [DeArrow, sponsor.ajay.app](https://sponsor.ajay.app/),
+contributed by the DeArrow community, under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+(same [API/database license](https://github.com/ajayyy/SponsorBlock/wiki/Database-and-API-License) as SponsorBlock).
+Tube360 is a noncommercial project. This data license applies separately from the MIT application code.
+The DeArrow test fixtures (in the private core) are synthetic: written by hand in the API's shape, not recorded from the service.
 
 ## Xbox release and relinking
 

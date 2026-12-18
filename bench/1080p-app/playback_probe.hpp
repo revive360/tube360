@@ -49,7 +49,8 @@ struct PlaybackProbe {
       XsdkAudioStats stats{};xsdk_audio_stats(&stats);firstSilent=stats.silent;
 #endif
     }
-    sourceOk=sourceOk && p.id==id && p.direct && p.original && !p.live && p.activeVideoItag==itag &&
+    // O player só tem a via direta; itag ativo e VOD validam a fonte medida.
+    sourceOk=sourceOk && p.id==id && !p.live && p.activeVideoItag==itag &&
         p.actualHeight==1080 && p.actualFps>=29 && p.actualFps<=30 && p.presentFps==30 && p.speed==1 && !p.adapted;
     policyOk=policyOk && p.activeH264Threads==6 && p.activeH264Spread && p.activeLoopFilter==loop;
     double queued=p.audioQueuedSec(),clock=0,age=0;

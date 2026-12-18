@@ -68,13 +68,18 @@ with tempfile.TemporaryDirectory(prefix='tube360-publisher-') as temporary:
     call(*changed, '--allow-test-url')
     call('sign', output, success=False)  # No implicit access to a maintainer key.
     # Regras com chave nova: o app mais antigo que as recusaria decide. '0.4' e '0.4.0' são a mesma versão.
-    rules = json.loads((ROOT / 'client/src/update/rules-default.json').read_text())
+    rules = json.loads((ROOT / 'client/src/yt/rules-default.json').read_text())
     rules_file = folder / 'rules.json'
     rules_file.write_text(json.dumps(rules))
     call('--key', key, 'sign', rules_file, success=False)
-    for old_app in ('0.3.3', '0.4', '0.4.0'):
+    for old_app in ('0.3.3', '0.4', '0.4.0', '0.4.1', '0.4.2'):
         call('--key', key, 'sign', rules_file, '--min-app', old_app, success=False)
-    call('--key', key, 'sign', rules_file, '--min-app', '0.4.1')
+    call('--key', key, 'sign', rules_file, '--min-app', '0.4.3')
+    for k in ('lyricsName', 'lyricsCode', 'lyricsVersion', 'lyricsAgent', 'lyricsFields'):  # identidade da letra (#80): desde a 0.4.3
+        del rules['strings'][k]
+    rules_file.write_text(json.dumps(rules))
+    for app in ('0.4.1', '0.4.2'):
+        call('--key', key, 'sign', rules_file, '--min-app', app)
     del rules['strings']['myVideosId']
     rules_file.write_text(json.dumps(rules))
     for app in ('0.4', '0.4.0', '0.4.1'):

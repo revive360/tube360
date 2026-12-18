@@ -29,11 +29,26 @@ int main(int argc,char** argv){
   a.toggle(video(1));a.record(video(1));
   check(a.save(path),"atomic initial write");auto original=read(path);
   check(b.load(path)==local::Library::Loaded && b.contains(id(1)) && b.position(id(1))==30,"roundtrip");
+  storage::Toast notice(true);
+  check(notice.update(0)==storage::None,"no warning on a healthy USB launch");
+  check(storage::usbPath("\\Device\\Mass2\\Tube360\\default.xex") && storage::usbPath("Usb:\\Tube360\\default.xex"),"USB device and alias");
+  check(!storage::usbPath("\\Device\\Harddisk0\\Partition1\\USB0\\default.xex") && !storage::usbPath("game:\\default.xex"),"HDD folder name and unresolved alias do not signal USB");
   a.toggle(video(2));failWrite=40;check(!a.save(path),"partial write then ENOSPC");failWrite=-1;
+  check(notice.update(100)==storage::Full,"disk full warning appears first");
   check(read(path)==original && !std::filesystem::exists(path+".tmp"),"ENOSPC preserves committed file and removes temp");
   failSync=true;check(!a.save(path),"sync error");failSync=false;check(read(path)==original,"sync error preserves file");
+  check(notice.update(7100)==storage::Usb,"USB advice follows a real failure");
   failRename=true;check(!a.save(path),"rename failure");failRename=false;check(read(path)==original,"rename error preserves file");
+  check(notice.update(14100)==storage::None,"repeated disk errors do not extend the toast");
+  for(uint64_t now=30000;now<=600000;now+=30000){
+    failWrite=0;check(!a.save(path),"checkpoint still hits ENOSPC");failWrite=-1;
+    check(notice.update(now)==storage::None,"persistent failure does not repeat the warning");
+  }
   check(a.save(path) && b.load(path)==local::Library::Loaded && b.contains(id(2)),"retry after space restored");
+  check(notice.update(600101)==storage::None,"successful write leaves no pending warning");
+  failRename=true;check(!a.save(path),"rename fails after recovery");failRename=false;
+  check(notice.update(600102)==storage::WriteFailed,"successful save re-arms the warning");
+  check(notice.update(607102)==storage::None,"USB advice is shown once");
   for(int i=0;i<220;++i)a.toggle(video(100+i));
   check(a.later.size()==200 && a.later.front().id==id(319) && !a.contains(id(1)),"list evicts oldest");
   for(int i=0;i<520;++i)a.record(video(1000+i));

@@ -8,10 +8,10 @@
 
 <p align="center">
   <a href="https://github.com/revive360/catalog/blob/main/generated/apps/tube360.md"><img src="https://raw.githubusercontent.com/revive360/catalog/main/generated/badges/tube360.svg" alt="Revive360 Official" height="28"></a><br>
-  <a href="https://github.com/revive360/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.4.1"></a>
+  <a href="https://github.com/revive360/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.4.5"></a>
   <img src="docs/img/badges/xbox360.svg" alt="Xbox 360">
   <img src="docs/img/badges/console-first.svg" alt="Console-first H.264">
-  <a href="LICENSE"><img src="docs/img/badges/license.svg" alt="MIT"></a>
+  <a href="LICENSE"><img src="docs/img/badges/license.svg" alt="Source-available"></a>
 </p>
 
 <p align="center">
@@ -19,39 +19,52 @@
 </p>
 
 > [!TIP]
-> **Tube360 is free and MIT licensed.** If it brought your old console back to life, **give the repo a ⭐**. It's the only thing I ask, and it's how other people find it.
+> **Tube360 is free and source-available.** If it brought your old console back to life, **give the repo a ⭐**. It's the only thing I ask, and it's how other people find it.
 
 **Tube360** is a native YouTube client for the Xbox 360. Open the `.xex` from Aurora, FSD or XeXMenu and watch YouTube **directly on the console, without a PC**. Your account, history, subscriptions, library, Music, Shorts player, phone Cast and Google Nest sound run on the Xbox too, and your phone can be the remote. v0.3.2 is the last version with a companion server.
 
-A [Revive360](https://github.com/revive360) project: open source homebrew for the Xbox 360.
+A [Revive360](https://github.com/revive360) project: homebrew for the Xbox 360.
 
 ---
 
 
 > **Privacy:** automatic error reports are on by default. After a crash or a failed start, on the next launch the launcher sends version, console model/board, screen, error and up to 300 sanitized log lines to `tube360.hypermind.space`. IPs, video IDs, Cast names and tokens are removed before upload. Turn off in **Settings → Error reports** or create `no-error-reports.txt` beside `default.xex`. [Data, retention and scrubber source](docs/PRIVACY.md).
 
-## What's new in 0.4.1
+## What's new in 0.4.5
 
-The biggest update so far: almost every screen changed.
+The first release since 0.4.1. 0.4.2, 0.4.3 and 0.4.4 never shipped on their own, so this update brings all of them.
 
-- **YouTube Music, rebuilt**: Home with Listen again, quick picks, mixes and mood chips; Explore with new releases, charts and moods & genres; Library with songs, albums and artists; search with YouTube Music's own filters and the top result ([#36](https://github.com/revive360/tube360/issues/36), [#37](https://github.com/revive360/tube360/issues/37), [#38](https://github.com/revive360/tube360/issues/38), [#39](https://github.com/revive360/tube360/issues/39))
-- **Music Now playing like YouTube Music**: previous, seek, thumbs up/down, repeat and shuffle, a Song ↔ Video toggle that stays in Music, and a queue you can scroll and jump through ([#16](https://github.com/revive360/tube360/issues/16), [#17](https://github.com/revive360/tube360/issues/17), [#18](https://github.com/revive360/tube360/issues/18), [#19](https://github.com/revive360/tube360/issues/19), [#20](https://github.com/revive360/tube360/issues/20))
-- **Shorts player**: vertical, up/down to the next Short, with like, dislike, comments and the channel ([#23](https://github.com/revive360/tube360/issues/23))
-- **Watch screen rows**: press down for Up next, From the channel and Related ([#24](https://github.com/revive360/tube360/issues/24))
-- **Channels**: header with `@handle`, subscribers, video count, bio and verified badge; Home, Videos, Shorts, Live and Playlists tabs; Latest, Trending or Oldest ([#26](https://github.com/revive360/tube360/issues/26), [#33](https://github.com/revive360/tube360/issues/33))
-- **Home**: a Live tab with the streams of your subscriptions ([#4](https://github.com/revive360/tube360/issues/4)), YouTube's own chips and shelves when signed in ([#35](https://github.com/revive360/tube360/issues/35)), views, upload date and duration on cards ([#5](https://github.com/revive360/tube360/issues/5), [#8](https://github.com/revive360/tube360/issues/8)), and a members-only line in YouTube's green ([#14](https://github.com/revive360/tube360/issues/14))
-- **Search**: channel results with avatar, date and description on video results, and Shorts and Channels filters ([#34](https://github.com/revive360/tube360/issues/34))
-- **Phone remote**: open a page on the same Wi-Fi, type the code shown on the TV, then search, pause and set the volume. No app on the phone ([#46](https://github.com/revive360/tube360/issues/46))
-- **Text size**: Normal, Large and Larger in Settings, with a larger floor for text on the 720 canvas
-- **Your videos**: a fourth Library shortcut opens the uploads of the signed-in account ([#6](https://github.com/revive360/tube360/issues/6))
-- **Settings in sections**, with the video volume in a sound panel ([#30](https://github.com/revive360/tube360/issues/30), [#9](https://github.com/revive360/tube360/issues/9))
-- **Exit confirmation**: the power icon asks "Exit Tube360?" before closing
+**New in 0.4.5**
 
-**Fixed from your reports:** the SD/480p crash that led the automatic reports ([#79](https://github.com/revive360/tube360/issues/79)); members-only videos and lives now play for members ([#11](https://github.com/revive360/tube360/issues/11)); HD thumbnails ([#15](https://github.com/revive360/tube360/issues/15)); a smoother step down from 1080p to 720p ([#45](https://github.com/revive360/tube360/issues/45)); errors that say why, and A tries again; a faster Library ([#28](https://github.com/revive360/tube360/issues/28)); one button map on every screen; the HDMI-to-VGA crash ([#7](https://github.com/revive360/tube360/issues/7)).
+- **Miniplayer**: click the left stick (L3) in a video and it keeps playing in a small frame while you browse; L3 again to expand, R3 to close
+- **Stats for nerds**: in the Quality panel (Y), resolution, codec, frames, dropped frames, buffer and network
+- **Skip to the best moment**: when the community marked one (SponsorBlock), Y jumps there in the first seconds
+- **Music speed** from 0.5x to 3x with the pitch unchanged, tracks that follow each other **with no gap**, optional **crossfade** and a Low quality that saves data
+- **Podcasts tab** in Music: shows, episodes with their length, and an episode you stopped halfway picks up where it was
+- **Smoother everywhere**: lists scroll by time with a soft start and stop, loading lists show placeholder cards, search shows the first results while you type, and the next video is ready before the current one ends
+- **Stable volume** (on by default): loud videos and songs are turned down to a common level, quiet ones are never turned up
+- **Guide button on 480i/480p**: it now opens over the app on CRT TVs and at 640x480 too (not yet confirmed on every setup)
+- **Chatpad, USB keyboard and Media Remote** ([#85](https://github.com/revive360/tube360/issues/85), [#13](https://github.com/revive360/tube360/issues/13)): new, and not tried on a real console yet. If yours does nothing, send `tube360.log`
+- **Channel pages** show views and upload date on every video, and **round avatars** are really round now
+- **Opens faster**: the last Home and its thumbnails are saved on the drive and show up right away, even with no connection
+- **Add to queue** from the View menu, your **private videos** play when you are signed in, and **Ambient light** and **Animated preview** in Settings → Video (both off by default)
+
+**Also in this update (from 0.4.3)**
+
+- **Comments, rebuilt** ([#87](https://github.com/revive360/tube360/issues/87)): beside the video, with replies, Top / Newest, and like or dislike when signed in
+- **Home made for you**: signed in, "For you" starts with your own recommendations, and watched videos get a progress bar
+- **4:3 TVs** ([#43](https://github.com/revive360/tube360/issues/43)): Settings → Video → Screen shape. If the picture still looks wide, turn off the TV's own "16:9 Enhanced", "Wide" or "Zoom" first
+- **Synced lyrics in Music** ([#80](https://github.com/revive360/tube360/issues/80)), straight from YouTube Music
+- **QWERTY search keyboard**, **Xbox 360 button icons**, the **Arabic keyboard in any language** (RB), **720p · 30 fps**, **cover art in Aurora**, **DeArrow titles** (off by default), **chapters** and a **seek preview**
+- If the connection drops mid-video, the app reconnects and keeps going
+
+**Fixed from your reports:** Shorts stopped loading after 10 to 15 videos; 720p was missing on 30 fps videos.
+
+**Known issues, fixed in the next update:** a network failure in Shorts shows a video-quality warning instead of a connection one, and in some European countries Music can stop at "No response from YouTube" ([#90](https://github.com/revive360/tube360/issues/90)).
 
 ### Updating
 
-From 0.3.2 or 0.3.3: Settings → App updates, press A, then open the app again. The update replaces the app; the full ZIP/7z also brings the new launcher.
+From 0.3.2, 0.3.3 or 0.4.1: Settings → App updates, press A, then open the app again. The update replaces the app; the full ZIP/7z also brings the new launcher.
 
 From 0.3.0 or 0.3.1: copy the whole new `Tube360` folder over the old one **once**. Your sign in and settings stay. From then on, updates come from Settings → App updates.
 
@@ -92,10 +105,11 @@ Everything was tested on the author's Xbox 360 E (Corona board) with BadUpdate. 
 | 🔊 **Google Nest / Google Cast speaker** | The console sends the selected YouTube audio URL directly to the speaker and follows its clock. No PC or Bluetooth pairing needed. Direct live streams currently use TV sound. |
 | 📱 **Official YouTube phone app** | Pair with a TV code or find Tube360 on the local network. Play, pause, seek, volume and queues use the native Xbox receiver. |
 | ⏭️ **SponsorBlock** | Skip sponsors, self promotion and subscription reminders with a button or automatically. Segments come from the SponsorBlock community and can be wrong. |
+| 🏹 **DeArrow titles** (off by default) | Settings → DeArrow titles swaps clickbait video titles for the ones the DeArrow community wrote. Read-only; the original shows wherever there is no community title. |
 | 🕒 **Watch later without an account** | Save videos and pick up where you stopped, stored on the console. |
 | 💬 **Comments and dislike counts** | Read and scroll comments while the video plays. Estimated dislike counts from Return YouTube Dislike are labeled as estimates. |
 | ⏩ **0.25×–2× and repeat** | Eight speeds preserve voice pitch; repeat the current video from the player. Changed speed uses TV sound; the sleep timer takes priority over repeat. |
-| 📺 **CRT TVs and text size** | 480 output in 4:3, safe margins and Text size (Normal, Large, Larger). Fit with letterboxing or fill by cropping; text size is also available in HD. 480i/480p follows the Xbox dashboard. |
+| 📺 **CRT TVs and text size** | 480 output in 4:3, safe margins and Text size (Normal, Large, Larger). Fit with letterboxing or fill by cropping; text size is also available in HD. 480i/480p follows the Xbox dashboard; if the picture comes out stretched, Screen shape (Auto, 16:9, 4:3) corrects it. |
 | 🔐 **Signed automatic updates** | Ed25519-verified YouTube rules at startup and periodically on Home, with automatic fallback. When YouTube changes something, a new signed rule file fixes every console without a new version. |
 | 🌙 **Sleep timer** | 15 minutes to 2 hours, or end of video. A warning 60 s before (A adds 15 min, B cancels) while the volume fades, then the console turns itself off. |
 | 🏷️ **Members-only badge** | Identifies channel members-only videos while browsing. Members-only videos and lives play for members through the TV account; a badge does not unlock paid content. |
@@ -106,9 +120,21 @@ Everything was tested on the author's Xbox 360 E (Corona board) with BadUpdate. 
 | 📡 **Unreliable networks** | Resumes interrupted connections and switches to a lighter quality when needed. |
 | ⚡ **YouTube straight to the Xbox** | HTTPS to YouTube, original H.264 video and AAC audio decoded locally with FFmpeg. No real-time PC conversion in normal use. |
 | 🛠️ **Native app** | C++20, Vulkan through [vulkan4xenon](https://github.com/xenosworks/vulkan4xenon), SDL3 and full gamepad navigation. Its own Aurora title ID: `0x58545542`. |
-| ⚙️ **Settings on the TV** | English/Portuguese/Spanish/Arabic, 2 columns in 4:3, 3/4 in HD, quality, output size, sound, sync and captions. Xbox One / Series button prompts. |
+| ⚙️ **Settings on the TV** | English/Portuguese/Spanish/Arabic, 2 columns in 4:3, 3/4 in HD, quality, output size, sound, sync and captions. Xbox One / Series or Xbox 360 button prompts. |
 
 ## Screenshots
+
+New in 0.4.5:
+
+| **Miniplayer over the Home** | **Stats for nerds** |
+|---|---|
+| ![A video keeps playing in a small frame over the Home](docs/img/miniplayer.jpg) | ![Stats for nerds panel over the player](docs/img/stats.jpg) |
+| **Music: playback speed** | **Music: Podcasts tab** |
+| ![Music Now playing with the speed panel open](docs/img/music-speed.jpg) | ![Music, Podcasts tab with popular shows and episodes](docs/img/podcasts.jpg) |
+| **Results while you type** | **Placeholder cards while loading** |
+| ![Search showing video results while typing](docs/img/search-instant.jpg) | ![Home with grey placeholder cards while it loads](docs/img/home-loading.jpg) |
+| **Round avatars in search** | **Channel cards with views and dates** |
+| ![Search with a channel result and its round avatar](docs/img/search-avatar.jpg) | ![Channel page grid with views and upload age on each card](docs/img/channel-cards.jpg) |
 
 | Home | Watch screen: Up next, From the channel, Related |
 |---|---|
@@ -126,11 +152,23 @@ Everything was tested on the author's Xbox 360 E (Corona board) with BadUpdate. 
 | **Settings in sections** | **"Exit Tube360?"** |
 | ![Settings in sections](docs/img/settings.jpg) | !["Exit Tube360?"](docs/img/exit.jpg) |
 
+| **Comments with the replies open** | **Synced lyrics in Music** |
+|---|---|
+| ![Comments panel beside the video, with the replies to a comment open (fictional comments)](docs/img/comments-replies.jpg) | ![Music Now playing with the line being sung highlighted](docs/img/lyrics.jpg) |
+| **Home with the watched bar on videos already seen** | **Screen shape: 4:3, at 640×480** |
+| ![Home on For you, with a watched-progress bar on the cards](docs/img/home-watched.jpg) | ![Settings, Video, Screen shape set to 4:3](docs/img/screen-shape.jpg) |
+| **Xbox 360 button icons** | **QWERTY search keyboard** |
+| ![Music Now playing with the Xbox 360 button icons](docs/img/icons-360.jpg) | ![Search with the QWERTY keyboard](docs/img/keyboard-qwerty.jpg) |
+
+| **Screen shape in HD (the row is greyed out: it only applies to 480 outputs)** |
+|---|
+| ![Settings, Video, Screen shape greyed out at 1280×720](docs/img/screen-shape-hd.jpg) |
+
 | **Phone remote: the phone page beside the TV** |
 |---|
 | ![Phone remote: the phone page beside the TV](docs/img/phone-remote.jpg) |
 
-<sub>Captured from the 0.4.1 desktop app in console mode, with the same app code, rendered on the PC (layout, not Xbox frame rate). A fictional Demo account runs on recorded fixtures; the public channels, videos and Music pages are real YouTube data fetched once and cached. The phone remote image places a real phone browser screenshot beside the TV capture. No personal account, token or phone was used, as documented in [capture provenance](docs/SCREENSHOTS.md). Captures do not measure Xbox performance.</sub>
+<sub>The 0.4.5 images were captured from the 0.4.5 desktop app with public YouTube data and no sign-in. The comments, lyrics, Home bar, Screen shape, button icons and QWERTY images were captured from the 0.4.3 desktop app and the others from the 0.4.1 one, in console mode, with the same app code, rendered on the PC (layout, not Xbox frame rate). A fictional Demo account runs on recorded fixtures. In all of them the public channels, videos, covers and Music pages are real YouTube data fetched once and cached; the Demo account's Home and the comment texts are fictional, and the lyrics shown are a public-domain hymn as YouTube Music provides them. The phone remote image places a real phone browser screenshot beside the TV capture. No personal account, token or phone was used, as documented in [capture provenance](docs/SCREENSHOTS.md). Captures do not measure Xbox performance.</sub>
 
 ---
 
@@ -219,7 +257,7 @@ Arabic is available in **Settings → Language** (`lang=ar`). Arabic video title
 
 ## Controls
 
-Button prompts use the Xbox One / Series style (Menu / View are Start / Back on a 360 controller).
+Button prompts use the Xbox One / Series style by default (Menu / View are Start / Back on a 360 controller); **Settings → Screen and language → Button icons** switches to the Xbox 360 style.
 
 | Where | Button | Action |
 |---|---|---|
@@ -228,6 +266,7 @@ Button prompts use the Xbox One / Series style (Menu / View are Start / Back on 
 | | View | Card actions: channel, Watch later or radio (View is the options button on every screen; Menu pauses where something plays, searches on the keyboard and checks again in the update panel) |
 | | B | Back one page |
 | Search keyboard | A · X · Y · Menu | Type · Delete · Space · Search |
+| | Chatpad or USB keyboard | Type letters, numbers, symbols and accents; Backspace deletes; Enter searches (or opens the highlighted suggestion); Esc goes back. Settings → Screen and language → Search keyboard switches the on-screen keys between ABC and QWERTY |
 | Search / results | LB | Filters; A applies, B discards changes |
 | Search keyboard | Right past the last key · Up / Down · A | Suggestions and recent searches · Choose · Search now |
 | Player | A / Menu | Pause / resume (A activates the focused option when a panel is open) |
@@ -260,16 +299,27 @@ The optional `sponsorblock=off|button|auto` setting is saved with the other pref
 
 Segments: [SponsorBlock, sponsor.ajay.app](https://sponsor.ajay.app/), by the SponsorBlock community,
 licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
-Tube360 uses the public API in this noncommercial project; these data have a separate license from the MIT
+Tube360 uses the public API in this noncommercial project; these data have a separate license from the
 app code. Requests contain only four hexadecimal characters of the video ID's SHA-256; matching happens
 locally, with a bounded session cache. Unavailable data silently leave playback unchanged.
 Lookup runs alongside player resolution without a playback startup wait. On Xbox its worker temporarily
 uses priority +3 on HW5, above the decoder/background workers; its previous priority is restored after the
 request. One recovery attempt may run after three seconds from selection, even before the first frame.
 
+**Settings → DeArrow titles** (off by default; `dearrow=on|off` in `settings.txt`) shows the title the DeArrow community
+wrote instead of the original on cards, search results, the watch screen, comments and Shorts. It is read-only (the app
+never submits or votes), changes only what is drawn (history and the library keep the original title), and the original
+stays wherever the community has nothing or the title is not trusted (negative votes without a moderator lock). Covers are
+not replaced: the DeArrow cover service returns WebP and takes the full video ID, and this app decodes neither.
+Requests are `GET https://sponsor.ajay.app/api/branding/<4 hex>`: only four hexadecimal characters of the video ID's
+SHA-256 leave the console, with no account, token or cookie of ours (the connection's in-memory cookie jar, if the server sets any, is gone when the app closes) and only the generic `User-Agent: Tube360/1.0` header, the same on every console; the answer covers every video under that prefix and matching
+happens locally. One worker asks one prefix at a time, only for cards on screen, with a cache, retries and a pause when
+the network is down; the screen never waits for it. Titles: [DeArrow, sponsor.ajay.app](https://sponsor.ajay.app/), by the
+DeArrow community under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (see `THIRD_PARTY.md`).
+
 | File | Purpose |
 |---|---|
-| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, legacy `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `text_size=0\|1\|2` (Normal, Large, Larger; the old `large_text=on` means Large), `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (default on), captions and timer target. |
+| `settings.txt` | `lang=en\|pt\|es\|ar`, `cols=3\|4`, legacy `quality=720\|480\|360`, `sound=tv\|nest`, `sync_ms`, `sponsorblock=off\|button\|auto`, `dearrow=on\|off` (default off), `video_mode=auto\|720p60\|1080p30\|480p\|360p\|240p\|144p`, `output_height=480\|720\|1080`, `text_size=0\|1\|2` (Normal, Large, Larger; the old `large_text=on` means Large), `video_fit=fit\|fill`, `h264_loop_filter=auto\|full`, `audio_preference=original\|interface`, `error_reports=on\|off` (default on), captions and timer target. |
 | `nest.txt` | Speaker host and optional port on line 1; display name on line 2. |
 | `marca.txt` | Optional custom name on line 1 and `retangulo` on line 2. |
 | `net_log.txt` | Optional debug UDP destination (`<PC-IP> <port>`). Keep it private. |
@@ -278,31 +328,14 @@ Legacy `quality.txt` / `audio.txt` are read when `settings.txt` is absent. Origi
 
 ## Building from source
 
-**PC development build**, using SDL3, Vulkan headers, `glslangValidator`, CMake, a C++20 compiler and FFmpeg development libraries (or the script's pinned local build):
+Official builds come only from this repo's [Releases](https://github.com/revive360/tube360/releases), built by CI. The part that talks to YouTube (`client/src/yt`) lives in a private core, so a clone of this repo does not build on its own: without the core, the configure step stops with a message saying so (`client/core-check.cmake`). Maintainers with access attach it with `tools/init-core.sh <core clone>`.
 
-```bash
-cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
-cmake --build client/build -j2
-XT_ASSETS="$PWD/client/assets" ./client/build/tube360
-```
-
-The default assets directory is `client/assets` when run from `client/`; from the repository root set `XT_ASSETS="$PWD/client/assets"`. For isolated testing use a separate writable copy of the fonts and settings. Arrows, Enter=A, Esc=B, Backspace=X, Tab=Y, PageUp/PageDown=LB/RB, F2=Menu, F10=View, Q/E=LT/RT; gamepads work too.
-
-**Xbox build** needs built [xsdk](https://github.com/xenosworks/xsdk), [vulkan4xenon](https://github.com/xenosworks/vulkan4xenon), [SDL-xenon](https://github.com/xenosworks/SDL-xenon), and the xsdk GCC toolchain:
-
-```bash
-export XSDK_DIR=~/src/xsdk V4X_DIR=~/src/vulkan4xenon
-export SDL3_XENON_DIR=~/src/SDL-xenon/build-xsdk XSDK_TOOLCHAIN=~/xsdk-gcc
-TUBE360_VERSION=0.4.1 TUBE360_BUILD_ID=<above the published build> TUBE360_F33_BENCH=OFF TUBE360_F40_BENCH=OFF tools/build-xbox.sh
-python3 tools/package-xbox.py --version 0.4.1
-```
-
-The build produces `client/build-x360/tube360.xex`. The packager installs the launcher as `Tube360/default.xex` and the app as `Tube360/tube360.xex` into `.work/releases/tube360-v0.4.1-xbox360.zip`, with fonts, commented examples and license notices. It copies an explicit file list, never a used app folder. It does not publish. [Build dependencies](docs/BUILD.md) · [Packaging and matching source/relink materials](docs/RELEASE.md)
+**Swapping FFmpeg or fribidi (LGPL):** every release ships `tube360-relink.tar.gz` with the prebuilt app objects, the FFmpeg and other libraries it links, the exact link commands (`commands.json`) and `relink.py`. Rebuild your own FFmpeg or fribidi and relink the app with them; no core source is needed. Steps are in the kit's `README.txt` and in [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Project layout
 
 ```text
-client/          native Xbox/PC app, UI, player, account, Music, Cast and HTTPS client
+client/          native Xbox/PC app: UI, player, account screens, Music, Cast (the YouTube core is private)
 bench/, tests/   isolated fixtures and performance checks
 docs/            architecture, protocol, build and release instructions
 tools/           builds and packaging
@@ -313,7 +346,7 @@ tools/           builds and packaging
 - Phone casting: pair with the TV code from the **Phone** panel (YouTube app → Settings → Watch on TV → Enter TV code). The console does not show up by itself in the phone's cast list yet, because it cannot join the network's discovery group. If another receiver on your network uses the same name, the phone may cast to it instead.
 - YouTube is an unofficial integration and can change or block clients. Age/region restrictions, DRM and paid content are not bypassed; account sign-in does not guarantee media access. Reload a failed feed or retry later.
 - 720p60/1080p30 are source profiles. The Xbox may lower rate or resolution under load. Check the actual player status; native 1080p needs the dashboard HDMI mode described above. No promise of 1080p60, HDR, VP9 or AV1 decoding.
-- Music tries the TV music catalogue with the existing grant before falling back to clearly labeled public browsing; account Music was validated on the owner’s Xbox on November 25, 2026; Music/TV recommendation parity is not guaranteed. [Music account behavior](docs/MUSIC-ACCOUNT.md). Lyrics are optional. Live captions and direct live Nest audio are not implemented; live uses TV sound.
+- Music tries the TV music catalogue with the existing grant before falling back to clearly labeled public browsing; account Music was validated on the owner’s Xbox on November 25, 2026; Music/TV recommendation parity is not guaranteed. [Music account behavior](docs/MUSIC-ACCOUNT.md). Lyrics are optional; synced lyrics (the line being sung is highlighted) are on by default and come from YouTube Music itself: when you open the Lyrics tab the console asks YouTube Music for the song's lyrics with the Android Music app's public identity, with no sign-in and no cookie, and nothing goes to any other server. Turn it off in **Settings → Sound → Synced lyrics**. Live captions and direct live Nest audio are not implemented; live uses TV sound.
 - Empty text or app exits at startup: copy the whole folder again (both `.xex` files). The Inter interface fonts are built into `tube360.xex` (the TTF files beside it, when present, are used first); the Arabic interface still needs the four `noto-sans-arabic-*.ttf` beside it. HTTPS failures: check the console clock and internet/DNS access.
 - Speaker unavailable or silent: check its IP, internet access and Wi-Fi; disable guest/client isolation between Xbox and speaker, then retry X. Do not use Bluetooth pairing. A missing silence confirmation can delay TV sound.
 - Speaker still playing after exit: reconnect its Wi-Fi and reopen Tube360 so its saved pending STOP can complete, or stop Cast in Google Home. Press B to leave playback before closing the app; shutdown waits up to five seconds but cannot stop an unreachable speaker.
@@ -324,8 +357,7 @@ tools/           builds and packaging
 
 Next up:
 
-- [ ] 4:3 TVs that fit the screen ([#43](https://github.com/revive360/tube360/issues/43))
-- [ ] Xbox 360 Media Remote ([#13](https://github.com/revive360/tube360/issues/13), help wanted)
+- [ ] Xbox 360 Media Remote: Play, Pause, Stop, Info and the digits, and confirming the chatpad and remote on real consoles ([#13](https://github.com/revive360/tube360/issues/13), [#85](https://github.com/revive360/tube360/issues/85), help wanted)
 - [ ] Live streams with less delay and Nest sound on lives ([#44](https://github.com/revive360/tube360/issues/44))
 - [ ] Channel banner loading late ([#25](https://github.com/revive360/tube360/issues/25))
 - [ ] Physical tests on Fat consoles, with the logs you send
@@ -333,12 +365,12 @@ Next up:
 
 Later:
 
-- [ ] DeArrow (better titles and thumbnails)
+- [ ] DeArrow thumbnails (titles shipped in 0.4.3)
 - [ ] The console listed by itself in the phone's cast list
 - [ ] Automatic speaker discovery
 - [ ] Your own YouTube Music recommendations with a Premium account
 
-Done in 0.4.1: YouTube Music rebuilt, Shorts player, watch screen rows, phone remote, members-only playback, text size and Your videos. [CHANGELOG.md](CHANGELOG.md) records every delivery.
+Done in 0.4.5: miniplayer, stats for nerds, best moment, Music speed, gapless tracks and crossfade, Podcasts, smoother lists and instant search, stable volume, Guide on 480, chatpad/keyboard/remote input (to be confirmed), channel metadata, round avatars, faster start with a saved Home, queue and private videos. Also in 0.4.5, from 0.4.3: comments with replies and votes, Home made for you, 4:3 Screen shape, synced lyrics, QWERTY and chatpad, Xbox 360 button icons, Aurora cover art and DeArrow titles. Done in 0.4.1: YouTube Music rebuilt, Shorts player, watch screen rows, phone remote, members-only playback, text size and Your videos. [CHANGELOG.md](CHANGELOG.md) records every delivery.
 
 ## AI and verification
 
@@ -354,11 +386,11 @@ Tube360 lives in the [Revive360](https://github.com/revive360) organization, a h
 
 **Privacy:** optional error reports are on by default; [see what is sent and how to disable them](docs/PRIVACY.md). Sign-in credentials and tokens stay on your console; never include them manually in issues or logs.
 
-**Responsibility:** Owner: [@PedroHenrique0713](https://github.com/PedroHenrique0713). License: MIT. Membership is not certification. Security: repository **Security → Report a vulnerability**. Bugs and ideas: [issues](https://github.com/revive360/tube360/issues).
+**Responsibility:** Owner: [@PedroHenrique0713](https://github.com/PedroHenrique0713). License: PolyForm Strict 1.0.0 ([LICENSE](LICENSE)); versions up to v0.4.1 were also released under MIT. Membership is not certification. Security: repository **Security → Report a vulnerability**. Bugs and ideas: [issues](https://github.com/revive360/tube360/issues).
 
 ## Credits & license
 
-Tube360 is [MIT licensed](LICENSE). You can use, change and share it. Keep the copyright notice, which means giving credit. Third-party parts and their licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md). Thanks to **FFmpeg** and the **xsdk / vulkan4xenon / SDL-xenon** projects, which made modern homebrew on the 360 possible.
+Tube360 is source-available under the PolyForm Strict License 1.0.0: you can read the code and use it for noncommercial purposes, but you can't redistribute it, modify it or build on it. Versions up to v0.4.1 were also released under MIT, and copies of those keep that grant. The YouTube core is private, so official builds come only from this repo's releases and tube360.hypermind.space. You're welcome to share the unmodified release packages with credit and a link back here. Modified versions and copies can't use the Tube360 name or logo. Full terms in [LICENSE](LICENSE). Third-party parts and their licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md). Thanks to **FFmpeg** and the **xsdk / vulkan4xenon / SDL-xenon** projects, which made modern homebrew on the 360 possible.
 
 Built by [@PedroHenrique0713](https://github.com/PedroHenrique0713).
 

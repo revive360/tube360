@@ -19,7 +19,7 @@ replay=work/'replay';replay.mkdir(exist_ok=True)
 def cmd(*a):subprocess.run(list(map(str,a)),check=True,cwd=ROOT)
 
 def prepare():
-    cmd('python3','bench/catalog/prepare-replay.py',replay)
+    cmd('python3','client/src/yt/bench/catalog/prepare-replay.py',replay)
     (replay/'home.html').write_text('<script>ytcfg.set({"INNERTUBE_CONTEXT":{"client":{"clientName":"WEB","clientVersion":"fixture"}}})</script>')
     (replay/'watch.html').write_text('<script>ytcfg.set({"VISITOR_DATA":"fixture","jsUrl":"/s/player/fixture/base.js"})</script>')
     (replay/'base.js').write_text('var a={signatureTimestamp:20775};')
@@ -41,7 +41,7 @@ def prepare():
     prefix += [{'url':f'https://fixture.googlevideo.com/{name}','file':name,'range':True} for name in ('local-video.mp4','local-audio.m4a')]
     # Route channel requests before the generic public Home browse reply.
     manifest=prefix+manifest+[{'url':web+'youtubei/v1/browse?prettyPrint=false','file':'home.json'}]
-    shutil.copyfile(ROOT/'bench/local-library/fixtures/channel-shorts.json',replay/'channel-shorts.json')
+    shutil.copyfile(ROOT/'client/src/yt/fixtures/bench-local-library/channel-shorts.json',replay/'channel-shorts.json')
     shorts=json.loads((replay/'channel-shorts.json').read_text())
     # Add a selected tab endpoint to the older recordings for controller navigation.
     for name in ('channel','channel-videos','channel-live','channel-playlists'):
@@ -75,7 +75,7 @@ def prepare():
 
 if not (replay/'local-player.json').exists():prepare()
 if args.prepare_only:raise SystemExit
-cmd('python3','bench/catalog/build-replay.py',work)
+cmd('python3','client/src/yt/bench/catalog/build-replay.py',work)
 results=[]
 
 def seed():

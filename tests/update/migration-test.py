@@ -49,7 +49,9 @@ def compile_probe(build,folder,ref,key):
     generated=source/'generated';generated.mkdir(exist_ok=True)
     for name in ('roots.hpp','update-roots.hpp'):
         shutil.copyfile(build/'yt'/name,generated/name)
-    default=(source/'client/src/update/rules-default.json').read_text()
+    # Até a 0.4.1 o padrão e o decodificador das regras ficavam em update/; hoje moram no núcleo (yt/).
+    rules_dir='yt' if (source/'client/src/yt/rules.cpp').exists() else 'update'
+    default=(source/'client/src'/rules_dir/'rules-default.json').read_text()
     (generated/'rules-default.hpp').write_text('namespace updates { inline constexpr const char* defaultRules=R"RULES('+default+')RULES"; }\n')
     link=shlex.split((build/'CMakeFiles/tube360.dir/link.txt').read_text())
     # Só dependências: os cinco fontes abaixo são da versão auditada, sem objetos de outra versão.
@@ -62,7 +64,9 @@ def compile_probe(build,folder,ref,key):
               '-I'+str(ROOT/'client/third_party/monocypher'),
               '-I'+str(next((ROOT/'.work/src').glob('curl-xenon-*/include')))]
     objects=[]
-    for name in ('update/common.cpp','update/app.cpp','update/rules.cpp','update/service.cpp','yt/https.cpp'):
+    names=['update/common.cpp','update/app.cpp',rules_dir+'/rules.cpp','update/service.cpp','yt/https.cpp']
+    if (source/'client/src/update/rules_envelope.cpp').exists(): names.append('update/rules_envelope.cpp')
+    for name in names:
         obj=folder/(name.replace('/','-')+'.o')
         extra=['-include',str(ROOT/'tests/update/migration-network.hpp')] if name=='yt/https.cpp' else []
         run(link[0],'-std=c++20','-O1','-DPICOJSON_USE_LOCALE=0',*includes,*extra,
@@ -153,9 +157,10 @@ def main():
     server.socket=context.wrap_socket(server.socket,server_side=True)
     server.payload=b'XEX2'+b'fixture'*(180*1024)
     server.documents={}
-    defaults=json.loads((ROOT/'client/src/update/rules-default.json').read_text());defaults['version']=2000
+    defaults=json.loads((ROOT/'client/src/yt/rules-default.json').read_text());defaults['version']=2000
     # Regras para apps antigos saem sem as chaves que eles não conhecem (tools/sign-updates.py recusa assinar com elas).
-    for sec,k in (('strings','tvPlayerPath'),('strings','myVideosId'),('limits','nsig')):defaults[sec].pop(k,None)
+    for sec,k in (('strings','tvPlayerPath'),('strings','myVideosId'),('limits','nsig'),('strings','lyricsName'),('strings','lyricsCode'),
+                  ('strings','lyricsVersion'),('strings','lyricsAgent'),('strings','lyricsFields')):defaults[sec].pop(k,None)
     def signed(name,data):
         path=out/name;path.write_bytes(data)
         run(sys.executable,ROOT/'tools/sign-updates.py','--key',key,'sign',path)

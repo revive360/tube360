@@ -3,6 +3,11 @@
 Run builds from the repository root. Development and Xbox build directories are separate. Do not copy a
 working console's configuration or account files into build outputs.
 
+The YouTube core (`client/src/yt`) is a private submodule. Without it, configure stops on purpose
+(`client/core-check.cmake`); maintainers with access attach a clone with `tools/init-core.sh <core clone>`.
+Official builds come only from the release workflow. To use a modified FFmpeg or fribidi, use the
+`tube360-relink.tar.gz` attached to each release ([RELEASE.md](RELEASE.md)).
+
 ## Xbox prerequisites
 
 - A built [xsdk](https://github.com/xenosworks/xsdk), its PowerPC GCC/newlib toolchain,

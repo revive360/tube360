@@ -49,19 +49,38 @@ jobs:
       IMAGE: ${{ needs.inputs.outputs.image }}
       VERSION: ${{ needs.inputs.outputs.version }}
     steps:
+      - name: Release secrets are present
+        env:
+          CORE_TOKEN: ${{ secrets.TUBE360_CORE_TOKEN }}
+          RULES_KEY: ${{ secrets.TUBE360_RULES_KEY_HEX }}
+        run: |
+          test -n "$CORE_TOKEN" || { echo "secret TUBE360_CORE_TOKEN is missing" >&2; exit 1; }
+          test -n "$RULES_KEY" || { echo "secret TUBE360_RULES_KEY_HEX is missing" >&2; exit 1; }
+      # O núcleo (client/src/yt) é o submódulo privado revive360/tube360-core.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          submodules: true
+          token: ${{ secrets.TUBE360_CORE_TOKEN || github.token }}
       - name: Trust the checkout inside the container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Number the build above every earlier release
         run: echo "TUBE360_BUILD_ID=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Build and test without PR caches
+        env:
+          # Só este passo vê a chave das regras v2 (cifra o pacote remoto, o cache e as regras embutidas); o configure falha sem ela.
+          TUBE360_RULES_KEY_HEX: ${{ secrets.TUBE360_RULES_KEY_HEX }}
+          TUBE360_REQUIRE_RULES_KEY: '1'
+          TUBE360_STRIP_ELF: '1'
         run: tools/ci/build.sh
       - name: Package exact app and launcher
+        env:
+          RULES_KEY: ${{ secrets.TUBE360_RULES_KEY_HEX }}
         run: |
           python3 tools/package-xbox.py --version "$VERSION" --output-dir out
           python3 tests/update/package-test.py "out/tube360-v$VERSION-xbox360.zip"
+          # A chave das regras não pode ser achada por texto nem por bytes contíguos nos executáveis publicados.
+          TUBE360_RULES_KEY_HEX="$RULES_KEY" python3 tools/ci/scan-key.py out/*.xex
           python3 tools/ci/source-kit.py out
           python3 - <<'PY'
           import json, os, pathlib

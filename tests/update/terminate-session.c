@@ -12,7 +12,9 @@
 
 static char image[2048],expected[2048];
 const char* const ExLoadedImageName=image;
-static int callback,raw=-1,create_fail,write_fail,io_write_fail,short_write;
+// O host mantém as outras threads ativas enquanto simula a notificação.
+static _Thread_local int callback;
+static int raw=-1,create_fail,write_fail,io_write_fail,short_write;
 static int prefix_fail,prefix_short,flush_fail;
 static EX_TITLE_TERMINATE_REGISTRATION* registration;
 static unsigned registrations,removals;

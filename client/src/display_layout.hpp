@@ -1,7 +1,22 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 
 namespace display {
+// Formato da tela (Configurações): Auto segue o que o painel do console informa; Wide e Standard valem quando o painel mente
+// (a TV mostra o quadro 640x480 numa janela 16:9, ou o painel diz widescreen numa tela 4:3).
+enum class AspectMode { Auto = 0, Wide = 1, Standard = 2 };
+inline AspectMode aspectMode(int value) { return value == 1 ? AspectMode::Wide : value == 2 ? AspectMode::Standard : AspectMode::Auto; }
+// Proporção física (largura/altura) da tela em que o framebuffer `width`x`height` aparece. `panel` é o que o console informa (0 = nada).
+// A escolha manual só vale em SD (até 576 linhas): em HD o xsdk já escolhe o quadro e a barra de acordo com o painel.
+inline float effectiveAspect(AspectMode mode, float panel, unsigned width, unsigned height) {
+  if (mode != AspectMode::Auto && width && height && height <= 576) return mode == AspectMode::Wide ? 16.f / 9 : 4.f / 3;
+  return panel;
+}
+// Largura/altura física de um pixel do framebuffer (1 = quadrado) para uma tela de proporção `aspect`.
+inline float pixelAspectOf(float aspect, unsigned width, unsigned height) {
+  return aspect > 0 && width && height ? aspect * height / width : 1.f;
+}
 struct Layout {
   float width = 1280, scale = 1, scaleX = 1, insetX = 0, insetY = 0;
   bool sd = false, narrow = false, large = false;
@@ -32,18 +47,28 @@ inline Layout layout(unsigned width, unsigned height, int textSize = 0,float out
   return out;
 }
 struct VideoRect { float x, y, w, h, u0 = 0, v0 = 0, u1 = 1, v1 = 1; };
-struct CommentsPanel {
-  float x, y = 58, w, h = 536, metaY, bodyY, lineH;
-  int lines;
+// Painel de comentários à direita (ou à esquerda no árabe) e o vídeo encolhido ao lado: o Short inteiro em 9:16, o vídeo normal em 16:9.
+// Tudo em coordenadas lógicas do canvas de 720 (o recuo de overscan da TV SD já está em `Layout`). O vídeo normal recebe `vy` ao ser
+// desenhado, porque a altura do título embaixo dele muda com o tamanho do texto.
+struct CommentsLayout {
+  float x = 0, y = 24, w = 0, h = 672;  // painel
+  float vx = 0, vy = 0, vw = 0, vh = 0;  // vídeo (Short: caixa 9:16; vídeo normal: caixa 16:9)
+  bool shortForm = false;
 };
-inline CommentsPanel commentsPanel(float width, float authorLine, float metaLine, float bodyLine) {
-  CommentsPanel p;
-  p.w = std::min(1080.f,width-80); p.x = (width-p.w)/2;
-  p.metaY = 86+std::max(33.f,authorLine);
-  p.bodyY = p.metaY+std::max(38.f,metaLine+12);
-  p.lineH = std::max(27.f,bodyLine+4);
-  p.lines = std::max(1,std::min(10,int((p.h-70-p.bodyY)/p.lineH)));
-  return p;
+inline CommentsLayout commentsLayout(float width, bool shortForm, bool rtl = false) {
+  constexpr float M = 24;
+  const bool narrow = width < 1100;
+  CommentsLayout c; c.shortForm = shortForm;
+  if (shortForm) {
+    c.vh = narrow ? 560 : 720; c.vw = std::floor(c.vh * 9 / 16); c.vy = (720 - c.vh) / 2;
+    c.w = std::min(735.f, width - c.vw - 3 * M); c.x = width - M - c.w;
+    c.vx = std::max(M, c.x - (narrow ? M : 32) - c.vw);
+  } else {
+    c.w = narrow ? 560.f : 600.f; c.x = width - M - c.w;
+    c.vx = 32; c.vw = c.x - M - c.vx; c.vh = std::floor(c.vw * 9 / 16); c.vy = (720 - c.vh) / 2;
+  }
+  if (rtl) { c.x = width - c.x - c.w; c.vx = width - c.vx - c.vw; }
+  return c;
 }
 // Afastamento, em texels da fonte, das quatro leituras bilineares da luma ao reduzir `ratio` (fonte/saída) vezes.
 // 1:1 fica em bilinear puro; em 1,5 (1080p→720p) são 0,45 (eram 0,375 fixos); acima disso cresce 0,3 por vez, até 0,9.

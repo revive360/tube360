@@ -307,6 +307,7 @@ def finish_display_fix_v9(sdk,v4x):
     stamp=sdk/'tube360-video-policy-v9'
     if stamp.exists():
         if not (v4x/'tube360-video-policy-v9').exists():raise RuntimeError('SDK/V4X v9 copies do not match')
+        finish_guide_kernel(sdk,v4x)
         return
     path=v4x/'src/swapchain.c';text=path.read_text()
     before='''\t\tif (NT_SUCCESS(status))
@@ -328,6 +329,38 @@ def finish_display_fix_v9(sdk,v4x):
     path.write_text(text.replace(before,after))
     stamp.write_text('swapchain returns OUT_OF_DATE when the display opened at an extent other than the chosen one and the output now agrees\n')
     (v4x/'tube360-video-policy-v9').write_text(stamp.read_text())
+    finish_guide_kernel(sdk,v4x)
+
+# Modo kernel (SD/entrelaçado): sem scaler nosso, a superfície do XAM só pode ser exibida se tiver o tamanho do quadro do app (mesma largura, altura e pitch);
+# então basta trocar o endereço, como no ramo escalado. Qualquer outra medida mantém o aviso e o Guide não aparece.
+GUIDE_KERNEL_HELPER='''static bool tube360_kernel_shown_logged;  // uma flag por linha de log: a primeira superficie do XAM nao cala a outra linha
+
+static inline bool tube360_kernel_can_show(uint32_t system_width, uint32_t system_height, uint32_t system_pitch, uint32_t width, uint32_t height)
+{
+	return system_width == width && system_height == height && system_pitch == width;
+}
+
+'''
+
+def finish_guide_kernel(sdk,v4x):
+    """Guide com o app aberto no modo kernel (480i/480p/576): mostra a superfície do XAM trocando só o endereço exibido."""
+    stamp=sdk/'tube360-video-policy-v10'
+    if stamp.exists():
+        if not (v4x/'tube360-video-policy-v10').exists():raise RuntimeError('SDK/V4X v10 copies do not match')
+        return
+    path=sdk/'src/present.c';text=path.read_text()
+    anchor="// Runs in the kernel's interrupt handling, twice a frame; it only reads registers, flips and counts.\nstatic void on_interrupt("
+    before='\t\t} else if (!present.unshown_logged) {\n\t\t\tpresent.unshown_logged = true;'
+    after=('\t\t} else if (tube360_kernel_can_show(system.width, system.height, system.pitch, present.width, present.height)) {\n'
+           '\t\t\tshown->address = system.address;\n\t\t\tshown->system = true;\n\t\t\tpresent.system_frames = present.system_frames + 1;\n'
+           '\t\t\tif (!tube360_kernel_shown_logged) {\n\t\t\t\ttube360_kernel_shown_logged = true;\n'
+           '\t\t\t\txsdk_log_write("present: XAM\'s %ux%u surface shown on the kernel\'s display mode over the app\'s %ux%u (Guide or another system surface)", (unsigned)system.width, (unsigned)system.height, (unsigned)present.width, (unsigned)present.height);\n'
+           '\t\t\t}\n'
+           '\t\t} else if (!present.unshown_logged) {\n\t\t\tpresent.unshown_logged = true;')
+    if text.count(anchor)!=1 or text.count(before)!=1:raise RuntimeError('Incompatible Guide kernel hook')
+    path.write_text(text.replace(anchor,GUIDE_KERNEL_HELPER+anchor).replace(before,after))
+    stamp.write_text('Guide on the kernel display mode: an XAM surface of the same size is shown by address swap; other sizes keep the log line\n')
+    (v4x/'tube360-video-policy-v10').write_text(stamp.read_text())
 
 def finish_sim_display_v5(sdk,v4x):
     stamp=sdk/'tube360-video-policy-v5'

@@ -10,7 +10,7 @@ work.mkdir(parents=True, exist_ok=True)
 library = work / 'libtube360-yt-fixture.a'
 shutil.copyfile(ROOT / 'client/build/yt/libtube360-yt.a', library)
 subprocess.run(['ar', 'd', str(library), 'https.cpp.o'], check=True)
-script = ROOT / 'bench/catalog/check-oauth-tls.py'
+script = ROOT / 'client/src/yt/bench/catalog/check-oauth-tls.py'
 source = script.read_text()
 anchor = 'args[1:1] = objects'
 assert source.count(anchor) == 1

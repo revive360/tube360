@@ -8,6 +8,13 @@ namespace audio {
 inline constexpr double speeds[] = {.25,.5,.75,1,1.25,1.5,1.75,2};
 inline constexpr const char* speedLabels[] = {"0.25x","0.5x","0.75x","1x","1.25x","1.5x","1.75x","2x"};
 inline int speedIndex(double speed) { for (int i=0;i<8;++i) if (speed==speeds[i]) return i; return 3; }
+// Música e podcast: nove degraus como no YouTube Music (0,5x a 3x), o mesmo esticador de tempo. O vídeo continua nos oito acima.
+inline constexpr double musicSpeeds[] = {.5,.8,1,1.2,1.5,1.8,2,2.5,3};
+inline constexpr const char* musicSpeedLabels[] = {"0.5x","0.8x","1x","1.2x","1.5x","1.8x","2x","2.5x","3x"};
+inline constexpr int musicSpeedCount = 9, musicSpeedNormal = 2;
+// -1 quando o valor não é um dos nove degraus
+inline int musicSpeedStep(double speed) { for (int i=0;i<musicSpeedCount;++i) if (std::fabs(speed-musicSpeeds[i])<1e-6) return i; return -1; }
+inline bool videoSpeed(double speed) { for (double s : speeds) if (speed==s) return true; return false; }
 
 // WSOLA estéreo, 20 ms de janela e 5 ms de busca a 44,1 kHz. Memória fixa, só no worker de áudio.
 class Tempo {
@@ -21,7 +28,7 @@ class Tempo {
     return frame<base || frame<0 || frame>=received ? 0 : input[size_t(frame%capacity)*2+channel];
   }
 public:
-  void reset(double speed) { base=received=emitted=0; next=0; rate=std::clamp(speed,.25,2.0); first=true; }
+  void reset(double speed) { base=received=emitted=0; next=0; rate=std::clamp(speed,.25,3.0); first=true; }
   template<class Sink> bool push(const float* pcm, int count, Sink sink, bool finish=false) {
     if (count<0 || count>capacity-window-search || received-base+count>capacity) return false;
     for (int i=0;i<count;++i) for (int c=0;c<2;++c) input[size_t((received+i)%capacity)*2+c]=pcm[i*2+c];

@@ -140,6 +140,12 @@ static void f86ReviewContract() {
     const std::string s=pageErrorText(l);
     require(s.find(want)!=s.npos && s.find(other)==s.npos && s.find('{')==s.npos,"page error: the 'load more' notice names the button that opens the page menu");
   }
+  ui::buttons360=true;  // Configurações → Ícones dos botões = Xbox 360: a dica desenhada é Back/Start, o aviso tem de dizer o mesmo
+  for (L l:{L::EN,L::PT,L::ES,L::AR}) {
+    const std::string s=pageErrorText(l);
+    require(s.find(b==ctl::Btn::View ? "Back" : "Start")!=s.npos && s.find("View")==s.npos && s.find("Menu")==s.npos,"page error: with the Xbox 360 icons the notice says Back/Start, like the hint");
+  }
+  ui::buttons360=false;
   std::cout<<"PASS review: footer A follows what A does; the page error names the mapped button\n";
 }
 

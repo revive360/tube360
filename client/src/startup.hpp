@@ -3,6 +3,11 @@
 #include "i18n.hpp"
 #include "boot_log.h"
 #include "font_source.hpp"
+#include "storage_notice.hpp"
+#include <fcntl.h>
+#include <memory>
+#include <sys/statvfs.h>
+#include <unistd.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -59,11 +64,31 @@ inline std::string missingFonts(const std::string& dir) {
   }
   return result;
 }
-inline bool writable() {
-  FILE* f=std::fopen((directory+".startup-write-test").c_str(),"wb");
-  if(!f)return false;
-  bool ok=std::fputc('1',f)!=EOF; if(std::fclose(f))ok=false;
-  std::remove((directory+".startup-write-test").c_str()); return ok;
+// Roda numa thread própria: só fase info, porque o relatório culpa o último `begin` gravado, de qualquer thread.
+inline int checkStorage(void* arg) {
+  std::unique_ptr<std::string> dir(static_cast<std::string*>(arg));
+  boot_event("info","storage.volume","state=begin; worker, title directory");
+  struct statvfs volume{};
+  int result=statvfs(dir->empty()?".":dir->c_str(),&volume), error=result?errno:0;
+  if(!result && volume.f_frsize && !volume.f_bavail) storage::writeFailed(ENOSPC);
+  boot_event("info","storage.volume","state=end result=%d errno=%d block_bytes=%lu available_blocks=%llu name_max=%lu",
+             result,error,(unsigned long)volume.f_frsize,(unsigned long long)volume.f_bavail,(unsigned long)volume.f_namemax);
+  if(!result && volume.f_frsize && !volume.f_bavail)return 0;
+  boot_event("info","storage.writable","state=begin; worker, title directory");
+  auto probe=*dir+".startup-write-test";
+  int fd=::open(probe.c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);
+  if(fd<0 && errno==EEXIST && (!::unlink(probe.c_str()) || errno==ENOENT))
+    fd=::open(probe.c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);
+  error=fd<0?errno:0;
+  if(fd>=0) {
+    auto written=::write(fd,"1",1);
+    if(written!=1)error=written<0?errno:EIO;
+    if(::close(fd) && !error)error=errno;
+    if(::unlink(probe.c_str()) && !error)error=errno;
+  }
+  if(error)storage::writeFailed(error);
+  boot_event("info","storage.writable","state=%s ok=%d errno=%d",error?"failed":"end",!error,error);
+  return 0;
 }
 // Mesma quebra UTF-8 para o texto embutido do xsdk e a prova desktop.
 inline std::string wrap(const std::string& text,size_t columns) {

@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='tube360-screen-') as temp:
             shutil.copy(font, assets / font.name)
         (assets / 'settings.txt').write_text(f'lang={lang}\ncols=4\nquality=720\nsound=tv\nlarge_text={"on" if large else "off"}\n')
         (assets / 'nest.txt').unlink(missing_ok=True)
-        env = {**os.environ, 'SDL_VIDEO_DRIVER': 'offscreen', 'SDL_AUDIO_DRIVER': 'dummy', 'XT_ASSETS': str(assets) + '/', 'XT_NEST_NETWORK': network, 'XT_YT_REPLAY': str(root / 'bench/standalone/fixtures'), 'XT_CAST_DISABLE': '1', 'XT_SHOT': str(work / (name + '.ppm')), 'XT_SHOT_MS': str(ms), 'XT_KEYS_MS': '110', 'XT_KEYS': keys}
+        env = {**os.environ, 'SDL_VIDEO_DRIVER': 'offscreen', 'SDL_AUDIO_DRIVER': 'dummy', 'XT_ASSETS': str(assets) + '/', 'XT_NEST_NETWORK': network, 'XT_YT_REPLAY': str(root / 'client/src/yt/fixtures/bench-standalone'), 'XT_CAST_DISABLE': '1', 'XT_SHOT': str(work / (name + '.ppm')), 'XT_SHOT_MS': str(ms), 'XT_KEYS_MS': '110', 'XT_KEYS': keys}
         with (work / (name + '.log')).open('w') as log:
             subprocess.run([str(root / 'client/build/tube360')], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=25)
         subprocess.run(['magick', str(work / (name + '.ppm')), str(work / (name + '.png'))], check=True)

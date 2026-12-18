@@ -18,6 +18,7 @@ struct NavItem {
   std::vector<std::string> titleLines; std::string byline;
   bool shortForm = false, verified = false, listStyle = false;  // listStyle: linha de lista da Música (Escolhas rápidas)
   std::string date, views, description;
+  std::string privacy;  // "private" | "unlisted": selo dos cartões de "Seus vídeos" (campo 14 da linha da lista)
   // Convenção de duração (CONTRATO): 0 = ao vivo, -1 = desconhecida, > 0 = segundos.
   Video video() const { Video v; v.id = id; v.title = title; v.channel = channel; v.dur = std::max(0,duration); v.live = duration == 0; v.members = members; v.shortForm = shortForm; return v; }
   bool pill() const { return type == "chip" && image.empty(); }  // chip de clima ou botão do Explorar (os atalhos da Biblioteca são "chip" com capa)
@@ -46,6 +47,7 @@ struct NavPage : ItemGrid {
   int gridPosition() const { return ItemGrid::gridPosition(sel); }
   bool moveGrid(int horizontal, int vertical) { return ItemGrid::moveGrid(sel,horizontal,vertical); }
   float scroll = 0;
+  ui::Glide scrollGlide;
   uint64_t stamp = 0;
   std::string path() const {
     return "/api/nav?kind=" + kind + "&id=" + net::urlEncode(id) + "&q=" + net::urlEncode(query) + "&tab=" + tab + "&sort=" + std::to_string(sort) + "&filter=" + std::to_string(tabSel) + (kind=="search" ? "&params="+net::urlEncode(filters.params()) : "");
@@ -61,6 +63,7 @@ struct NavDraw {
 struct Navigation {
   int columnsSetting = 4;  // Configurações > colunas; a grade das páginas de navegação segue o mesmo ajuste da Home
   local::Library* local = nullptr;
+  const local::Marks* marks = nullptr;  // "já vi" da conta e do console (a barra dos cartões)
   bool signedIn = false;
   uint64_t localRevision = 0;
   i18n::Lang localLang = i18n::Lang::Count;
@@ -76,6 +79,11 @@ struct Navigation {
   int nowSel = 0, nowZone = 0, menuSel = 0;
   bool menu = false;
   NavItem menuItem;
+  bool menuMusic = false;            // o menu abriu numa página de Música: lá a fila é a da Música (X), não a de vídeos
+  std::vector<NavItem> videoQueue;   // "Adicionar à fila" nas listas de vídeo: toca depois do vídeo atual, antes do "a seguir" do YouTube
+  static constexpr size_t videoQueueLimit = 50;
+  int queuedAt(const std::string& id) const { for (size_t i = 0; i < videoQueue.size(); ++i) if (videoQueue[i].id == id) return (int)i; return -1; }
+  bool queueable(const NavItem& item) const { return item.type == "video" && !item.shortForm && item.duration != 0 && !menuMusic; }
   NavPage& page() { return pages.back(); }
   void load(Worker& worker, i18n::Lang lang, bool fresh = false, bool append = false) {
     auto& p = page(); p.loading = true; p.error.clear(); p.stamp = ++serial;
@@ -90,7 +98,7 @@ struct Navigation {
     // As telas guardam seleção e rolagem; B não refaz a consulta de onde o usuário veio.
     if (pages.size() >= 12) pages.erase(pages.begin() + 1);
     NavPage p; p.kind = kind; p.id = id; if (kind == "channel") p.tab = "home"; p.query = query; p.music = music; p.filters=filters;
-    if (kind == "music") p.tabSel = query == "explore" || query == "charts" ? 1 : query == "library" ? 2 : 0;
+    if (kind == "music") p.tabSel = query == "explore" || query == "charts" ? 1 : query == "library" ? 2 : query == "podcasts" ? 3 : 0;
     pages.push_back(std::move(p)); load(worker, lang);
   }
   void channelFromVideo(Worker& worker, i18n::Lang lang, const std::string& id) {
@@ -115,6 +123,7 @@ struct Navigation {
       if (f.size() > 11) item.verified = f[11] == "1";
       if (f.size() > 12) item.views = f[12];
       if (f.size() > 13) item.description = f[13];
+      if (f.size() > 14 && (f[14] == "private" || f[14] == "unlisted")) item.privacy = f[14];
       p.offset++;
       if ((p.kind == "subscriptions" || (p.kind == "search" && !p.music && !append && p.channels.empty())) && item.type == "channel") p.channels.push_back(item);
       else p.items.push_back(item);
@@ -144,13 +153,14 @@ struct Navigation {
       if (first && p.kind == "music" && p.query == "library" && p.error.empty() && (p.musicSource=="web" || p.musicSource=="tv")) {
         std::vector<NavItem> shortcuts;
         for (auto entry : {std::pair<const char*,K>{"music_recent",K::MusicRecent},{"music_library",K::Playlists},{"music_playlist",K::MusicLiked},
-                           {"music_songs",K::Songs},{"music_albums",K::Albums},{"music_artists",K::Artists}}) {
+                           {"music_songs",K::Songs},{"music_albums",K::Albums},{"music_artists",K::Artists},{"music_podcasts",K::Podcasts}}) {
           NavItem item; item.type=entry.first; item.id=item.type=="music_playlist" ? "VLLM" : "ACCOUNT";
           // Biblioteca (músicas, álbuns, artistas): páginas do tipo chip, com o browseId da conta e o rótulo no id
           const std::string label=i18n::get(lang,entry.second);
           if (item.type=="music_songs") { item.type="chip"; item.id="FEmusic_liked_videos||"+label; }
           else if (item.type=="music_albums") { item.type="chip"; item.id="FEmusic_liked_albums||"+label; }
           else if (item.type=="music_artists") { item.type="chip"; item.id="FEmusic_library_corpus_track_artists||"+label; }
+          else if (item.type=="music_podcasts") { item.type="chip"; item.id="FEmusic_non_music_audio||"+label; }
           item.image="local:"+std::string(entry.first);
           item.title=label; item.section=i18n::get(lang,K::YourMusic);
           shortcuts.push_back(std::move(item));
@@ -214,6 +224,8 @@ struct Navigation {
     bool list=p.kind=="local_later" || p.kind=="local_history", library=p.kind=="library";
     if ((!list && !library) || (localRevision==local->revision && localLang==lang)) return;
     localRevision=local->revision; localLang=lang;
+    int shortcutsBefore = 0;
+    if (library) for (const auto& i : p.items) if (i.type == "local_later" || i.type == "local_history") ++shortcutsBefore;
     if (list) {
       p.items.clear(); p.loading=p.more=false; p.direct=true; p.image.clear();
       p.subtitle=i18n::get(lang,K::LocalOnly);
@@ -224,7 +236,12 @@ struct Navigation {
       history.type="local_history";history.id="LOCAL_HISTORY";history.title=i18n::get(lang,K::LocalHistory);
       if(!local->later.empty())later.image=local->later.front().id;
       if(!local->history.empty())history.image=local->history.front().id;
-      p.items.insert(p.items.begin(),{later,history});
+      // Com a conta, o atalho da lista local some enquanto ela está vazia (sem conta a lista local é a única e fica sempre)
+      std::vector<NavItem> shortcuts;
+      if(!signedIn || !local->later.empty())shortcuts.push_back(later);
+      if(!signedIn || !local->history.empty())shortcuts.push_back(history);
+      p.items.insert(p.items.begin(),shortcuts.begin(),shortcuts.end());
+      if (p.sel >= shortcutsBefore) p.sel += (int)shortcuts.size() - shortcutsBefore;  // o foco acompanha o cartão em que estava, não o índice
       if(!signedIn){p.loading=p.more=false;p.direct=true;p.error.clear();p.subtitle=i18n::get(lang,K::LocalOnly);}
     }
     if(!p.items.empty())p.sel=std::clamp(p.sel,0,int(p.items.size())-1);else p.sel=0;
@@ -249,6 +266,10 @@ struct Navigation {
   // O que o A do rodapé diz nesta página (K::None: sem dica do A). ui_shell.hpp
   static K footerA(const NavPage& p, i18n::Lang lang);
   // páginas cujo botão do cabeçalho é "Reproduzir tudo"
+  // Página de podcast do YouTube Music: a aba Podcasts (e o atalho da Biblioteca) e a página de um programa (MPSPP...). A fila que sai dela é de episódios.
+  static bool podcastPage(const NavPage& p) {
+    return (p.kind == "music" && p.query == "podcasts") || (p.kind == "chip" && p.id.rfind("FEmusic_non_music_audio", 0) == 0) || (p.kind == "album" && p.id.rfind("MPSPP", 0) == 0);
+  }
   static bool playlistKind(const NavPage& p) { return p.kind == "playlist" || p.kind == "album" || p.kind == "music_playlist" || p.kind == "music_recent" || p.kind == "later" || p.kind == "radio"; }
   static K titleKey(const NavPage& p) {
     if (p.kind == "local_later") return K::LocalLater;
@@ -289,7 +310,7 @@ struct Navigation {
   void drawMenu(gfx::Gfx& g, i18n::Lang lang);
 
   // Linhas do Menu: as do vídeo em foco (se houver) e, sempre por último, "Atualizar" a página.
-  enum class MenuKind { Channel, Later, Radio, Local, Refresh };
+  enum class MenuKind { Channel, Later, Radio, Local, Queue, Refresh };
   struct MenuEntry { MenuKind kind; K label; };
   bool pageMenu() const { return menuItem.id.empty(); }
   std::vector<MenuEntry> menuEntries() const {
@@ -298,6 +319,7 @@ struct Navigation {
       const bool saved = local && local->contains(menuItem.id);
       const K localLabel = saved ? K::RemoveLocalLater : K::LocalLater;
       list.push_back({MenuKind::Channel, K::GoChannel});
+      if (queueable(menuItem)) list.push_back({MenuKind::Queue, queuedAt(menuItem.id) >= 0 ? K::QueueRemoveVideo : K::CtlAddQueue});
       if (signedIn) { list.push_back({MenuKind::Later, K::WatchLater}); list.push_back({MenuKind::Radio, K::Radio}); list.push_back({MenuKind::Local, localLabel}); }
       else { list.push_back({MenuKind::Local, localLabel}); list.push_back({MenuKind::Radio, K::Radio}); }
     }

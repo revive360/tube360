@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "board_sim.h"
 #include "display_layout.hpp"
 #include "text_layout.hpp"
+#include "fill_cull.hpp"
 
 #ifdef __XSDK__
 #include "xsdk/log.h"
@@ -55,7 +57,7 @@ struct Buf { VkBuffer b = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE; voi
 struct Tex { VkImage img = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkImageView view = VK_NULL_HANDLE; VkDescriptorSet set = VK_NULL_HANDLE; int w = 0, h = 0; VkFormat fmt = VK_FORMAT_UNDEFINED; };
 struct Vtx { float x, y, u, v, r, g, b, a; };
 enum Pipe { SHAPE, IMAGE, TEXT, VIDEO, ISLAND, PIPE_COUNT };
-struct Cmd { Pipe pipe; VkDescriptorSet set; float params[4]; uint32_t first, count; };
+struct Cmd { Pipe pipe; VkDescriptorSet set; float params[4]; uint32_t first, count; uint32_t sc[4]; };  // sc: recorte em pixels (x, y, w, h); w == 0: a tela toda
 
 struct Color { float r, g, b, a; };
 inline Color rgb(unsigned hex, float a = 1) { return {((hex >> 16) & 255) / 255.f, ((hex >> 8) & 255) / 255.f, (hex & 255) / 255.f, a}; }
@@ -95,6 +97,7 @@ struct Gfx {
   Video* video = nullptr;
   float videoFilter[2] = {};
   float pixelAspect = 1; // largura/altura física de um pixel do framebuffer; ≠ 1 em 5:4 e em 16:9 anamórfico (outputAspect)
+  display::AspectMode aspectMode = display::AspectMode::Auto;  // Configurações → Formato da tela (só em SD)
   SDL_Window* win = nullptr;
   float clip[4] = {-1e9f, -1e9f, 1e9f, 1e9f};
   int videoMetrics = 0;
@@ -104,6 +107,11 @@ struct Gfx {
   struct VideoSample { bool pending = false; double pts = 0, copyMs = 0; int w = 0, h = 0; } samples[2];
   uint64_t uploadAt = 0, uploadCount = 0, uploadBytes = 0, uploadNs = 0, uploadMaxNs = 0, submitNs = 0, presentNs = 0;
   uint64_t fenceNs = 0, acquireNs = 0, recordNs = 0, directCount = 0;
+  // Preenchimento: cor de limpeza do render pass (o fundo sai por ela, sem retângulo) e a poda do que fica coberto (fill_cull.hpp).
+  // XT_FILL_OPT=0 (só no PC) volta ao desenho antigo; XT_FILL_STATS=1 (só no PC) imprime pixels escritos e draws na captura.
+  Color clearColor = {0.055f, 0.055f, 0.063f, 1};
+  bool fillOpt = true, fillStats = false, fillStatsTop = false;
+  uint32_t scissor[4] = {0, 0, 0, 0};  // recorte dos próximos desenhos (só o fundo usa: gfx::backdrop)
 };
 
 inline Gfx* emergencyGraphics=nullptr;
@@ -171,7 +179,7 @@ inline void bindImage(Gfx& g, VkDescriptorSet set, uint32_t binding, VkImageView
 }
 
 // Imagem amostrada vazia (layout de leitura), com descritor próprio quando withSet.
-inline Tex makeImage(Gfx& g, int w, int h, VkFormat fmt, bool withSet) {
+inline Tex makeImage(Gfx& g, int w, int h, VkFormat fmt, bool withSet, bool transition = true) {
   Tex t; t.w = w; t.h = h; t.fmt = fmt;
   VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO}; ii.imageType = VK_IMAGE_TYPE_2D; ii.format = fmt; ii.extent = {(uint32_t)w, (uint32_t)h, 1};
   ii.mipLevels = 1; ii.arrayLayers = 1; ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -182,7 +190,8 @@ inline Tex makeImage(Gfx& g, int w, int h, VkFormat fmt, bool withSet) {
   VK(vkAllocateMemory(g.dev, &ai, nullptr, &t.mem)); VK(vkBindImageMemory(g.dev, t.img, t.mem, 0));
   VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO}; vi.image = t.img; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = fmt; vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
   VK(vkCreateImageView(g.dev, &vi, nullptr, &t.view));
-  oneShot(g, [&](VkCommandBuffer c) {
+  // transition=false: a imagem fica UNDEFINED e a primeira cópia (uploadMany, from=UNDEFINED) faz a transição na mesma submissão.
+  if (transition) oneShot(g, [&](VkCommandBuffer c) {
     barrier(c, t.img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
   });
   if (withSet) { t.set = allocSet(g, g.texLayout); bindImage(g, t.set, 0, t.view); }
@@ -191,12 +200,35 @@ inline Tex makeImage(Gfx& g, int w, int h, VkFormat fmt, bool withSet) {
 
 // Copia pixels (tamanho exato da imagem) para a imagem já criada, esperando a GPU (uso: carga de miniatura e fonte).
 inline void upload(Gfx& g, Tex& t, const void* data, size_t bytes) {
-  Buf st = makeBuf(g, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT); std::memcpy(st.map, data, bytes);
+  // O-boot: no V4X o R8 é ladrilhado pela CPU, como os planos de vídeo.
+  Buf st = makeBuf(g, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, t.fmt == VK_FORMAT_R8_UNORM); std::memcpy(st.map, data, bytes);
   oneShot(g, [&](VkCommandBuffer c) {
     barrier(c, t.img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
     VkBufferImageCopy r{}; r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; r.imageExtent = {(uint32_t)t.w, (uint32_t)t.h, 1};
     vkCmdCopyBufferToImage(c, st.b, t.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
     barrier(c, t.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  });
+  freeBuf(g, st);
+}
+
+// Várias imagens de cor (RGBA) numa só submissão e uma só espera da fila, com um só staging: a miniatura nova custava duas esperas
+// (transição e cópia) e uma alocação por imagem, e cada espera drena o quadro em voo. `fromUndefined`: imagem criada sem transição.
+struct UploadItem { Tex* tex; const void* data; size_t bytes; bool fromUndefined; };
+inline void uploadMany(Gfx& g, const UploadItem* items, size_t count) {
+  if (!count) return;
+  size_t total = 0; for (size_t i = 0; i < count; i++) total += (items[i].bytes + 255) & ~size_t(255);
+  Buf st = makeBuf(g, total, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false);
+  size_t at = 0; std::vector<size_t> offsets(count);
+  for (size_t i = 0; i < count; i++) { offsets[i] = at; std::memcpy(static_cast<uint8_t*>(st.map) + at, items[i].data, items[i].bytes); at += (items[i].bytes + 255) & ~size_t(255); }
+  oneShot(g, [&](VkCommandBuffer c) {
+    for (size_t i = 0; i < count; i++) {
+      Tex& t = *items[i].tex;
+      if (items[i].fromUndefined) barrier(c, t.img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+      else barrier(c, t.img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+      VkBufferImageCopy r{}; r.bufferOffset = offsets[i]; r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; r.imageExtent = {(uint32_t)t.w, (uint32_t)t.h, 1};
+      vkCmdCopyBufferToImage(c, st.b, t.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+      barrier(c, t.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    }
   });
   freeBuf(g, st);
 }
@@ -272,50 +304,65 @@ inline void quiesce(Gfx& g,const char* reason) {
   boot_event("end","settings.commands-reset","ready");
 }
 struct FontSpec { const char* file; float px; };
-inline bool loadFonts(Gfx& g, const std::string& dir, const std::vector<FontSpec>& specs) {
-  if(tube360_board_sim_step(TUBE360_SIM_FONTS))return false;
-  boot_event("begin","fonts.pack","build replacement without retiring the current atlas");
+// O-boot: o worker prepara pixels e métricas; só a apresentação toca em Vulkan.
+struct FontAtlas {
+  static constexpr int width = 2048;
+  int height = 0;
   std::vector<Font> fonts;
   std::vector<std::string> fontFiles;
-  const int AW = 2048, AH = g.scale > 1 ? 4096 : 2048;
-  std::vector<unsigned char> pix((size_t)AW * AH, 0);
+  std::vector<unsigned char> pixels;
+};
+inline bool packFonts(const std::string& dir, const std::vector<FontSpec>& specs, float atlasScale, FontAtlas& atlas, bool background = false) {
+  // O relatório usa as etapas da thread principal para localizar travamentos.
+  boot_event(background?"info":"begin","fonts.pack","state=begin; build replacement without retiring the current atlas");
+  const int AW = FontAtlas::width, AH = atlasScale > 1 ? 4096 : 2048;
+  atlas.height = AH;
+  atlas.pixels.assign((size_t)AW * AH, 0);
   stbtt_pack_context pc;
-  if (!stbtt_PackBegin(&pc, pix.data(), AW, AH, 0, 1, nullptr)) return false;
+  if (!stbtt_PackBegin(&pc, atlas.pixels.data(), AW, AH, 0, 1, nullptr)) return false;
+  struct PackGuard { stbtt_pack_context& context; ~PackGuard() { stbtt_PackEnd(&context); } } guard{pc};
   std::map<std::string, std::vector<unsigned char>> files;
   const int ranges[][2] = {{32, 126}, {160, 255}, {0x2010, 0x2026}, {0x2190, 0x2193}, {0x25B6, 0x25C0}};
   for (auto& s : specs) {
-    fontFiles.push_back(s.file);
+    atlas.fontFiles.push_back(s.file);
     auto& data = files[s.file];
     if (data.empty()) {
-      boot_event("begin","fonts.read","file=%s",s.file);
+      boot_event(background?"info":"begin","fonts.read","state=begin file=%s",s.file);
       bool embedded = false;
       // O TTF ao lado do xex vale primeiro; ausente ou inválido, a cópia embutida no executável.
-      if (!fontsrc::load(dir, s.file, data, &embedded)) { stbtt_PackEnd(&pc); LOG("fonte ausente: %s%s", dir.c_str(), s.file); return false; }
-      boot_event("end","fonts.read","file=%s bytes=%zu expected=%zu embedded=%d",s.file,data.size(),data.size(),embedded);
+      if (!fontsrc::load(dir, s.file, data, &embedded)) { LOG("fonte ausente: %s%s", dir.c_str(), s.file); return false; }
+      boot_event(background?"info":"end","fonts.read","state=end file=%s bytes=%zu expected=%zu embedded=%d",s.file,data.size(),data.size(),embedded);
       if (embedded) LOG("fonte embutida: %s (ausente ou inválida em %s)", s.file, dir.c_str());
     }
-    stbtt_fontinfo info; if(!stbtt_InitFont(&info, data.data(), 0)){stbtt_PackEnd(&pc);return false;}
+    stbtt_fontinfo info; if(!stbtt_InitFont(&info, data.data(), 0))return false;
     int asc, desc, gap; stbtt_GetFontVMetrics(&info, &asc, &desc, &gap);
     float scale = stbtt_ScaleForPixelHeight(&info, s.px);
     Font font; font.size = s.px; font.ascent = asc * scale; font.lineH = (asc - desc + gap) * scale;
     for (auto& r : ranges) {
       int n = r[1] - r[0] + 1;
       std::vector<stbtt_packedchar> pcs((size_t)n);
-      if (!stbtt_PackFontRange(&pc, data.data(), 0, s.px * g.scale, r[0], n, pcs.data())) { stbtt_PackEnd(&pc); LOG("atlas de fontes cheio"); return false; }
+      if (!stbtt_PackFontRange(&pc, data.data(), 0, s.px * atlasScale, r[0], n, pcs.data())) { LOG("atlas de fontes cheio"); return false; }
       for (int i = 0; i < n; i++) {
         auto& q = pcs[(size_t)i];
         if (!stbtt_FindGlyphIndex(&info,r[0]+i) || (q.x1 == 0 && q.y1 == 0 && q.xadvance == 0)) continue;
-        font.glyphs[(uint32_t)(r[0] + i)] = {q.xoff / g.scale, q.yoff / g.scale, q.xoff2 / g.scale, q.yoff2 / g.scale, q.x0 / (float)AW, q.y0 / (float)AH, q.x1 / (float)AW, q.y1 / (float)AH, q.xadvance / g.scale};
+        font.glyphs[(uint32_t)(r[0] + i)] = {q.xoff / atlasScale, q.yoff / atlasScale, q.xoff2 / atlasScale, q.yoff2 / atlasScale, q.x0 / (float)AW, q.y0 / (float)AH, q.x1 / (float)AW, q.y1 / (float)AH, q.xadvance / atlasScale};
       }
     }
-    fonts.push_back(std::move(font));
+    atlas.fonts.push_back(std::move(font));
   }
-  stbtt_PackEnd(&pc);
-  boot_event("end","fonts.pack","ready; fonts=%zu",fonts.size());
+  boot_event(background?"info":"end","fonts.pack","state=end; ready; fonts=%zu",atlas.fonts.size());
+  return true;
+}
+inline bool loadFonts(Gfx& g, const std::string& dir, const std::vector<FontSpec>& specs, FontAtlas* prepared = nullptr) {
+  if(tube360_board_sim_step(TUBE360_SIM_FONTS))return false;
+  FontAtlas built;
+  if (!prepared && !packFonts(dir,specs,g.scale,built))return false;
+  auto& atlas = prepared ? *prepared : built;
+  const int AW = FontAtlas::width, AH = atlas.height;
   quiesce(g,"font atlas replacement");
   boot_event("begin","fonts.upload","atlas=%dx%d",AW,AH);
   Tex next = makeImage(g, AW, AH, VK_FORMAT_R8_UNORM, true);
-  upload(g, next, pix.data(), pix.size());
+  upload(g, next, atlas.pixels.data(), atlas.pixels.size());
   boot_event("end","fonts.upload","ready");
   boot_event("begin","fonts.retire","old atlas after idle and replacement upload");
   if(g.atlas.img) {
@@ -327,8 +374,8 @@ inline bool loadFonts(Gfx& g, const std::string& dir, const std::vector<FontSpec
     vkDestroyImageView(g.dev,g.arabicAtlas.view,nullptr);vkDestroyImage(g.dev,g.arabicAtlas.img,nullptr);vkFreeMemory(g.dev,g.arabicAtlas.mem,nullptr);
     g.arabicAtlas={};
   }
-  g.textCache={};g.fitCache={};g.fontDir=dir;g.fontFiles=std::move(fontFiles);g.arabicAttempted=false;
-  g.atlas=next;g.fonts=std::move(fonts);++g.fontRevision;
+  g.textCache={};g.fitCache={};g.fontDir=dir;g.fontFiles=std::move(atlas.fontFiles);g.arabicAttempted=false;
+  g.atlas=next;g.fonts=std::move(atlas.fonts);++g.fontRevision;
   boot_event("end","fonts.retire","revision=%llu",(unsigned long long)g.fontRevision);
   return true;
 }
@@ -454,8 +501,8 @@ inline const std::vector<std::string>& wrap(Gfx& g, int font, const std::string&
 inline void push(Gfx& g, Pipe p, VkDescriptorSet set, const float params[4], const Vtx* v, int n) {
   if (g.verts.size() + (size_t)n > g.vcap) return;
   bool merge = !g.cmds.empty() && g.cmds.back().pipe == p && g.cmds.back().set == set && std::memcmp(g.cmds.back().params, params, 16) == 0
-               && g.cmds.back().first + g.cmds.back().count == g.verts.size();
-  if (!merge) { Cmd c{p, set, {params[0], params[1], params[2], params[3]}, (uint32_t)g.verts.size(), 0}; g.cmds.push_back(c); }
+               && g.cmds.back().first + g.cmds.back().count == g.verts.size() && std::memcmp(g.cmds.back().sc, g.scissor, 16) == 0;
+  if (!merge) { Cmd c{p, set, {params[0], params[1], params[2], params[3]}, (uint32_t)g.verts.size(), 0, {g.scissor[0], g.scissor[1], g.scissor[2], g.scissor[3]}}; g.cmds.push_back(c); }
   for (int i=0;i<n;++i) { Vtx pixel=v[i]; pixel.x=pixel.x*g.scaleX+g.insetX; pixel.y=pixel.y*g.scale+g.insetY; g.verts.push_back(pixel); }
   g.cmds.back().count += (uint32_t)n;
 }
@@ -481,6 +528,35 @@ inline void rect(Gfx& g, float x, float y, float w, float h, Color c, float radi
   float m = std::max(feather, 1.f) - 1;
   float p[4] = {w + 2 * m, h + 2 * m, std::min(radius, std::min(w, h) * 0.5f), feather};
   quad(g, SHAPE, g.white.set, p, x - m, y - m, w + 2 * m, h + 2 * m, c);
+}
+// Fundo da tela inteira (o retângulo `bg` de w x h unidades de desenho): sai pela cor de limpeza do render pass em vez de um retângulo opaco.
+// O retângulo antigo tinha borda esfumada (distância assinada em unidades de desenho): em 1080p o pixel da borda saía misturado com a limpeza
+// antiga, e fora dele (margem de overscan) ficava a limpeza antiga. Para os pixels não mudarem em NENHUMA GPU, a faixa da borda e o que fica
+// fora levam a cor antiga opaca e o MESMO retângulo de antes (mesmos vértices, mesma distância assinada) por cima, recortado à faixa; o miolo fica na limpeza.
+inline void backdrop(Gfx& g, float w, float h, Color bg) {
+  if (!g.fillOpt) { rect(g, 0, 0, w, h, bg); return; }
+  const float ux = g.scaleX, uy = g.scale, fw = (float)g.extent.width, fh = (float)g.extent.height;
+  const float x0 = g.insetX, y0 = g.insetY, x1 = w * ux + x0, y1 = h * uy + y0;
+  g.clearColor = bg;
+  if (x0 <= 0 && y0 <= 0 && x1 >= fw && y1 >= fh && ux <= 1 && uy <= 1) return;  // a borda também é opaca: a limpeza basta
+  const float band = std::ceil(0.5f * std::max(ux, uy)) + 2;
+  const float cx0 = std::max(std::ceil(x0 + band), 0.f), cy0 = std::max(std::ceil(y0 + band), 0.f), cx1 = std::min(std::floor(x1 - band), fw), cy1 = std::min(std::floor(y1 - band), fh);
+  struct R { float x, y, w, h; };
+  R zones[4];
+  if (cx1 <= cx0 || cy1 <= cy0) { zones[0] = {0, 0, fw, fh}; zones[1] = zones[2] = zones[3] = {0, 0, 0, 0}; }
+  else { zones[0] = {0, 0, fw, cy0}; zones[1] = {0, cy1, fw, fh - cy1}; zones[2] = {0, cy0, cx0, cy1 - cy0}; zones[3] = {cx1, cy0, fw - cx1, cy1 - cy0}; }
+  const float solid[4] = {1e6f, 1e6f, 0, 1};
+  const Color old = {0.055f, 0.055f, 0.063f, 1};
+  const float scale = g.scale, scaleX = g.scaleX, insetX = g.insetX, insetY = g.insetY;
+  g.scaleX = g.scale = 1; g.insetX = g.insetY = 0;
+  for (const R& z : zones) if (z.w > 0 && z.h > 0) quad(g, SHAPE, g.white.set, solid, z.x, z.y, z.w, z.h, old);
+  g.scale = scale; g.scaleX = scaleX; g.insetX = insetX; g.insetY = insetY;
+  for (const R& z : zones) {
+    if (!(z.w > 0 && z.h > 0)) continue;
+    g.scissor[0] = (uint32_t)z.x; g.scissor[1] = (uint32_t)z.y; g.scissor[2] = (uint32_t)z.w; g.scissor[3] = (uint32_t)z.h;
+    rect(g, 0, 0, w, h, bg);
+  }
+  g.scissor[0] = g.scissor[1] = g.scissor[2] = g.scissor[3] = 0;
 }
 // Sombra suave embaixo de uma forma.
 inline void shadow(Gfx& g, float x, float y, float w, float h, float radius, float blur, float alpha) {
@@ -564,7 +640,10 @@ inline float textGrad(Gfx& g, int font, const std::string& s, float x, float y, 
 
 inline void videoQuad(Gfx& g, float x, float y, float w, float h, float alpha = 1, bool fill = false) {
   if (!g.video || !g.video->ready) return;
-  auto r = display::videoRect(w,h,g.video->w,g.video->h,fill,g.pixelAspect);
+  // Proporção física de uma unidade de desenho: o pixel do framebuffer quando o player zera a escala; no canvas (comentários, Short
+  // compacto, Music) scaleX já compensa o pixel e a unidade é quadrada.
+  const float unitAspect = g.scale > 0 ? g.pixelAspect * g.scaleX / g.scale : g.pixelAspect;
+  auto r = display::videoRect(w,h,g.video->w,g.video->h,fill,unitAspect);
   x += r.x; y += r.y; w = r.w; h = r.h;
   bool hd = g.video->bt709, full = g.video->fullRange;
   float c = full ? 1.f : 255.f / 224.f;
@@ -603,19 +682,26 @@ inline void playerIsland(Gfx& g, float x, float w, float h = 52) {
   rect(g, x, y, w, h, {0,0,0,160.f/255}, h / 2);
 }
 
-// Onde Cb e Cr começam no staging. O V4X só copia buffer para imagem em offsets múltiplos de 4 e o YUV chega colado: numa fonte 854x468
-// o Cr cairia no byte 499590 e o vkEndCommandBuffer falharia no primeiro quadro (um relatório da 0.3.3, caminho safe).
-struct VideoPlanes { size_t cb, cr, bytes; };
+// O-boot: o xsdk ladrilha por palavras quando o início e o pitch de cada linha estão alinhados.
+struct VideoPlanes { size_t yPitch, cPitch, cb, cr, bytes; };
 inline VideoPlanes videoPlanes(int w, int h) {
-  size_t y = (size_t)w * h, c = (size_t)((w + 1) / 2) * ((h + 1) / 2);
-  size_t cb = (y + 3) & ~size_t(3), cr = (cb + c + 3) & ~size_t(3);
-  return {cb, cr, cr + c};
+  size_t yPitch = (size_t(w) + 15) & ~size_t(15), cPitch = (size_t((w + 1) / 2) + 15) & ~size_t(15);
+  size_t cb = yPitch * h, c = cPitch * ((h + 1) / 2);
+  return {yPitch, cPitch, cb, cb + c, cb + 2 * c};
 }
-// Y, Cb e Cr colados (como o decodificador entrega) para os offsets alinhados do staging; false se `size` não é um quadro w x h inteiro.
+// Y, Cb e Cr chegam colados do decodificador. O padding fica só no staging.
 inline bool videoCopyPlanes(uint8_t* to, const uint8_t* from, size_t size, int w, int h) {
-  VideoPlanes planes = videoPlanes(w, h); size_t ySize = (size_t)w * h, cSize = planes.bytes - planes.cr;
+  int cw = (w + 1) / 2, ch = (h + 1) / 2;
+  size_t ySize = size_t(w) * h, cSize = size_t(cw) * ch;
   if (size != ySize + 2 * cSize) return false;
-  std::memcpy(to, from, ySize); std::memcpy(to + planes.cb, from + ySize, cSize); std::memcpy(to + planes.cr, from + ySize + cSize, cSize);
+  VideoPlanes planes = videoPlanes(w, h);
+  auto copy = [](uint8_t* dst, const uint8_t* src, size_t pitch, size_t width, int height) {
+    if (pitch == width) { std::memcpy(dst, src, width * height); return; }
+    for (int row = 0; row < height; ++row) std::memcpy(dst + row * pitch, src + row * width, width);
+  };
+  copy(to, from, planes.yPitch, w, h);
+  copy(to + planes.cb, from + ySize, planes.cPitch, cw, ch);
+  copy(to + planes.cr, from + ySize + cSize, planes.cPitch, cw, ch);
   return true;
 }
 inline void videoCreate(Gfx& g, Video& v, int w, int h) {
@@ -641,12 +727,12 @@ inline void videoDestroy(Gfx& g, Video& v) {
   for (auto& s : v.staging) freeBuf(g, s);
   v.ready = false; v.pending[0] = v.pending[1] = false;
 }
-// Ponteiro para o staging do quadro da vez: o app escreve Y, Cb e Cr colados e chama videoCommit.
+// Ponteiro para o staging do quadro da vez; a cópia usa os pitches de videoPlanes.
 inline uint8_t* videoStaging(Gfx& g, Video& v) { return (uint8_t*)v.staging[g.fi].map; }
 inline void videoCommit(Gfx& g, Video& v) { v.pending[g.fi] = true; v.ready = true; }
 inline void videoUpload(Gfx& g, Video& v, const void* bytes, size_t size, double pts) {
   uint64_t began = SDL_GetTicksNS();
-  if (!videoCopyPlanes(videoStaging(g,v), static_cast<const uint8_t*>(bytes), size, v.w, v.h)) std::memcpy(videoStaging(g,v), bytes, size);
+  if (!videoCopyPlanes(videoStaging(g,v), static_cast<const uint8_t*>(bytes), size, v.w, v.h)) return;
   v.copiedNs = SDL_GetTicksNS() - began; v.pts = pts;
   ++g.uploadCount; g.uploadBytes += size; g.uploadNs += v.copiedNs; g.uploadMaxNs = std::max(g.uploadMaxNs,v.copiedNs);
   uint64_t now = SDL_GetTicks();
@@ -706,15 +792,20 @@ inline void makeSwapchain(Gfx& g, int w, int h) {
 }
 
 inline float outputAspect();
+// Proporção física da tela: o painel (outputAspect()) ou, em SD, a escolha manual de Configurações. Layout e vídeo usam este valor.
+inline float outputAspect(const Gfx& g) { return display::effectiveAspect(g.aspectMode, outputAspect(), g.extent.width, g.extent.height); }
 inline void updatePixelAspect(Gfx& g) {
-  float aspect = outputAspect();
-  g.pixelAspect = aspect > 0 && g.extent.height ? aspect * g.extent.height / g.extent.width : 1.f;
+  float aspect = outputAspect(g);
+  g.pixelAspect = display::pixelAspectOf(aspect, g.extent.width, g.extent.height);
   if (std::fabs(g.pixelAspect - 1.f) > .01f) LOG("saida: pixel %.3f:1 (aspecto fisico %.3f, framebuffer %ux%u)",g.pixelAspect,aspect,g.extent.width,g.extent.height);
 }
-inline bool init(Gfx& g, int W, int H, const char* title) {
+inline bool init(Gfx& g, int W, int H, const char* title, const std::function<void(int)>& prepareFonts = {}) { // O-boot
   tube360_video_policy_init();
   g.simFrameDelay=tube360_board_sim_frame_delay();
 #ifndef __XSDK__
+  if(const char* o=std::getenv("XT_FILL_OPT"))g.fillOpt=std::strcmp(o,"0")!=0;
+  g.fillStats=std::getenv("XT_FILL_STATS")!=nullptr;
+  g.fillStatsTop=std::getenv("XT_FILL_STATS")&&std::atoi(std::getenv("XT_FILL_STATS"))>=2;
   if(tube360_board_sim_step(TUBE360_SIM_DISPLAY) || tube360_board_sim_extent(H,tube360_native_video(),&W,&H)<0) {
     SDL_SetError("board-sim: display-open rejected (injected failure or safe interlaced viewport)");
     return false;
@@ -724,6 +815,7 @@ inline bool init(Gfx& g, int W, int H, const char* title) {
   int requested=H; H=tube360_set_output(H); W=H*16/9;
   LOG("saida: solicitada %dp, altura selecionada %d; framebuffer real na extensao display",requested,H);
 #endif
+  if (prepareFonts) prepareFonts(H); // O-boot: a política de saída já escolheu a altura.
   boot_event("begin","gpu.instance","Vulkan instance and surface");
   VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO}; app.pApplicationName = title; app.apiVersion = VK_API_VERSION_1_0;
   VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; ici.pApplicationInfo = &app;
@@ -880,6 +972,7 @@ inline void begin(Gfx& g) {
     sample.pending = false;
   }
   g.verts.clear(); g.cmds.clear();
+  g.clearColor = {0.055f, 0.055f, 0.063f, 1};
 }
 
 // Grava e apresenta. Se shotPath, copia a imagem para um PPM (só no PC, para conferir a interface).
@@ -917,6 +1010,7 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
       off = t == &v.y ? 0 : t == &v.cb ? planes.cb : planes.cr;
       barrier(c, t->img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
       VkBufferImageCopy r{}; r.bufferOffset = off; r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; r.imageExtent = {(uint32_t)t->w, (uint32_t)t->h, 1};
+      r.bufferRowLength = uint32_t(t == &v.y ? planes.yPitch : planes.cPitch); // O-boot: R8, um byte por texel.
       vkCmdCopyBufferToImage(c, v.staging[g.fi].b, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
       barrier(c, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     }
@@ -924,14 +1018,44 @@ inline void end(Gfx& g, const char* shotPath = nullptr) {
   }
   if (measure) vkCmdWriteTimestamp(c,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,g.videoQueries,query+1);
   if (!g.verts.empty()) std::memcpy(g.vbuf[g.fi].map, g.verts.data(), g.verts.size() * sizeof(Vtx));
-  VkClearValue clear{}; clear.color = {{0.055f, 0.055f, 0.063f, 1}};
+  if (g.fillOpt && !g.cmds.empty()) {
+    fillcull::Result cut = fillcull::run(g.cmds, g.verts, (int)SHAPE, g.white.set, (float)g.extent.width, (float)g.extent.height);
+    if (cut.cover) g.clearColor = {cut.clear[0], cut.clear[1], cut.clear[2], 1};
+  }
+#ifndef __XSDK__
+  if (g.fillStats && shotPath) {
+    fillcull::Stats st = fillcull::measure(g.cmds, g.verts, (float)g.extent.width, (float)g.extent.height);
+    const double fb = (double)g.extent.width * g.extent.height;
+    LOG("fill: opt=%d fb=%ux%u draws=%u tris=%u px=%.0f camadas=%.3f shape=%.0f image=%.0f text=%.0f video=%.0f island=%.0f clear=%.3f,%.3f,%.3f",
+        (int)g.fillOpt, g.extent.width, g.extent.height, st.draws, st.tris, st.px, st.px / fb, st.byPipe[SHAPE], st.byPipe[IMAGE], st.byPipe[TEXT], st.byPipe[VIDEO], st.byPipe[ISLAND],
+        g.clearColor.r, g.clearColor.g, g.clearColor.b);
+    if (g.fillStatsTop) {  // XT_FILL_STATS=2: os maiores retângulos desenhados (caixa de cada grupo de 6 vértices, recortada à tela)
+      struct Top { double area; int pipe; float x0, y0, x1, y1, a; }; std::vector<Top> tops;
+      for (const Cmd& c : g.cmds)
+        for (uint32_t k = c.first; k + 6 <= c.first + c.count; k += 6) {
+          float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+          for (int i = 0; i < 6; ++i) { x0 = std::min(x0, g.verts[k + i].x); x1 = std::max(x1, g.verts[k + i].x); y0 = std::min(y0, g.verts[k + i].y); y1 = std::max(y1, g.verts[k + i].y); }
+          double w = std::max(0.f, std::min(x1, (float)g.extent.width) - std::max(x0, 0.f)), h = std::max(0.f, std::min(y1, (float)g.extent.height) - std::max(y0, 0.f));
+          if (w * h > 0.02 * fb) tops.push_back({w * h, (int)c.pipe, x0, y0, x1, y1, g.verts[k].a});
+        }
+      std::sort(tops.begin(), tops.end(), [](const Top& a, const Top& b) { return a.area > b.area; });
+      for (size_t i = 0; i < tops.size() && i < 14; ++i)
+        LOG("fill-top: pipe=%d area=%.3f camadas box=%.0f,%.0f-%.0f,%.0f alfa=%.2f", tops[i].pipe, tops[i].area / fb, tops[i].x0, tops[i].y0, tops[i].x1, tops[i].y1, tops[i].a);
+    }
+  }
+#endif
+  VkClearValue clear{}; clear.color = {{g.clearColor.r, g.clearColor.g, g.clearColor.b, 1}};
   VkRenderPassBeginInfo rb{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO}; rb.renderPass = g.pass; rb.framebuffer = g.fbs[g.img]; rb.renderArea = {{0, 0}, g.extent}; rb.clearValueCount = 1; rb.pClearValues = &clear;
   vkCmdBeginRenderPass(c, &rb, VK_SUBPASS_CONTENTS_INLINE);
   VkRect2D sc{{0, 0}, g.extent}; vkCmdSetScissor(c, 0, 1, &sc);
   VkDeviceSize zero = 0; vkCmdBindVertexBuffers(c, 0, 1, &g.vbuf[g.fi].b, &zero);
   float screen[4] = {2.f / g.extent.width, 2.f / g.extent.height, -1, -1};
-  int bound = -1; VkDescriptorSet boundSet = VK_NULL_HANDLE;
+  int bound = -1; VkDescriptorSet boundSet = VK_NULL_HANDLE; uint32_t boundScissor[4] = {0, 0, 0, 0};
   for (auto& cmd : g.cmds) {
+    if (std::memcmp(cmd.sc, boundScissor, 16)) {
+      VkRect2D r = cmd.sc[2] ? VkRect2D{{(int32_t)cmd.sc[0], (int32_t)cmd.sc[1]}, {cmd.sc[2], cmd.sc[3]}} : sc;
+      vkCmdSetScissor(c, 0, 1, &r); std::memcpy(boundScissor, cmd.sc, 16);
+    }
     VkPipelineLayout layout = (cmd.pipe == VIDEO || cmd.pipe == ISLAND) ? g.vidPL : g.texPL;
     if ((int)cmd.pipe != bound) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g.pipes[cmd.pipe]); bound = (int)cmd.pipe; boundSet = VK_NULL_HANDLE; }
     if (cmd.set != boundSet) { vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &cmd.set, 0, nullptr); boundSet = cmd.set; }

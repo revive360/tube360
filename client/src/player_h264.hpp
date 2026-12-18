@@ -1,6 +1,7 @@
 // Implementação de Player para o stream negociado com codec=h264.
 #pragma once
 #include "quality_recovery.hpp"
+#include "parallel_open.hpp"
 #include <array>
 #include "yt/live_seq.hpp"
 namespace player {
@@ -59,6 +60,7 @@ inline void Player::decodeOriginal() {
   double aheadMin = 1e9; std::array<double,6> aheadHistory; int aheadSamples = 0;   // menor reserva (s) por segundo, últimos 6 s
   struct LiveInput { Player* player; yt::LiveFile* file; std::deque<std::string> audio; } source{this,nullptr,{}};
   yt::PackedAudio packed;
+  player::ParallelOpen earlyAudioOpen;  // O-player; declarado depois de separate/audioFile, destruído antes
   SDL_Thread* reader = nullptr;
   double origin = 0;
   int r = 0;
@@ -80,23 +82,28 @@ inline void Player::decodeOriginal() {
   }
   const int sourceLimit = playback::sourceCeiling(quality, videoMode, outputHeight);
   // O teto da saída SD corta a escada pedida com o teto normal: um pedido só, e vídeo sem fonte até o teto toca a escada inteira.
-  auto capSource = [&]() {
-    if (sourceLimit >= quality || media.status != "OK" || media.muxed || media.videoLadder.empty()) return;
-    auto& ladder = media.videoLadder;
-    auto first = std::find_if(ladder.begin(), ladder.end(), [&](const yt::Format& f) { return playback::withinCeiling(f.width, f.height, sourceLimit); });
-    if (first == ladder.end()) { LOG("qualidade: saida %dp sem fonte ate %dp neste video; teto %dp", outputHeight.load(), sourceLimit, quality); return; }
-    ladder.erase(ladder.begin(), first);
-    media.video = ladder.front();
-    media.lowerVideo.assign(ladder.begin() + 1, ladder.end());
-    media.fallbackVideo = media.lowerVideo.empty() ? yt::Format{} : media.lowerVideo.front();
+  auto capSource = [&]() { player::capLadder(media, quality, sourceLimit, outputHeight.load()); };
+  // O próximo vídeo pré-carregado (preload_next.hpp): o pedido do player já foi feito e o começo do vídeo e do áudio já está na memória.
+  std::unique_ptr<Preload::Ready> warm = memberVideo ? nullptr : preload.take({id, audioSelection, quality, videoMode, outputHeight.load(), stableOn.load()});
+  if (warm) {
+    media = std::move(warm->media); capSource();
+    validUntil = warm->validUntil; cachedQuality = sourceLimit; cachedVideoMode = videoMode; cachedAudio = audioSelection; cachedStable = stableOn;
+    LOG("preload: %s adotado (resolucao %llu ms e %llu bytes de antecedencia)", id.c_str(), (unsigned long long)warm->resolveMs, (unsigned long long)warm->bytes);
+  }
+  // Os arquivos de faixa já abertos só servem se a escolha final (depois do teto da saída) caiu na mesma URL.
+  auto warmFile = [&](std::unique_ptr<yt::RangeFile>& slot, const std::string& url) -> std::unique_ptr<yt::RangeFile> {
+    if (!slot || slot->lanes[0].url != url) return nullptr;
+    auto file = std::move(slot); file->received = &netBytes;
+    for (int i = 0; i < file->laneCount; ++i) file->lanes[i].net->rebind(&stop);
+    return file;
   };
-  if (media.id != id || sourceLimit != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || SDL_GetTicks() >= validUntil) {
+  if (media.id != id || sourceLimit != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || cachedStable != stableOn || SDL_GetTicks() >= validUntil) {
     youtube->setLanguage(requestLanguage);
-    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
+    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse(),stableOn);
     capSource();
     validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
     cachedQuality = sourceLimit;
-    cachedVideoMode=videoMode; cachedAudio=audioSelection;
+    cachedVideoMode=videoMode; cachedAudio=audioSelection; cachedStable=stableOn;
   }
   if (stop) return;
   if (media.status == "ERROR" && !stop && (media.failure==yt::Failure::NETWORK || media.failure==yt::Failure::SESSION)) {
@@ -106,9 +113,24 @@ inline void Player::decodeOriginal() {
     transport = yt::https(&stop);
     youtube = std::make_unique<yt::Client>(*transport, cacheBase);
     youtube->setLanguage(requestLanguage);
-    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse());
+    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse(),stableOn);
     capSource();
     validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
+  }
+  if (stop) return;
+  // Vídeo privado do próprio dono: só quando o público recusou POR PRIVADO ou IDADE (pelo texto real da recusa; "confirm you're not a bot" e
+  // qualquer outro motivo seguem o caminho de sempre) e há conta de verdade conectada (token na sessão; `active()` é sempre verdadeiro).
+  // O link vem do player da conta, que enxerga o que ela enxerga. Sem resposta da conta (volta vazia) não repete a cadeia pública.
+  if (media.status != "OK" && !memberVideo && !stop && (media.reason == "private" || media.reason == "age") && memberAccount && !memberAccount->accessToken().empty()) {
+    const std::string refused = media.reason;
+    const std::string viaAccount = memberResponse2(refused);
+    if (!viaAccount.empty()) {
+      LOG("console: player recusou (%s/%s); tentando pelo player da conta", media.status.c_str(), refused.c_str());
+      media = youtube->player(id, quality, nullptr,videoMode,audioSelection,viaAccount,stableOn);
+      capSource();
+      validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
+      if (media.status != "OK" && media.reason != "age" && media.reason != "private") media.reason = refused;
+    }
   }
   if (stop) return;
   if (sourceLimit < quality) LOG("qualidade: saida SD %dp, teto automatico da fonte %dp (sem subir acima)", outputHeight.load(), sourceLimit);
@@ -116,7 +138,7 @@ inline void Player::decodeOriginal() {
   if (media.status != "OK") {
     LOG("console: player %s, classe %s, cliente %s, %u pedidos: %s", media.status.c_str(), yt::failureName(media.failure),
         media.playerClient.c_str(), media.playerAttempts, media.reason.c_str());
-    if (media.reason == "members") { error = "members"; state = FAILED; return; }
+    if (media.reason == "members" || media.reason == "private" || media.reason == "age") { error = media.reason; state = FAILED; return; }
     failureKind = failureKindOf(media.failure, media.status);
     directFailed(); return;
   }
@@ -124,7 +146,7 @@ inline void Player::decodeOriginal() {
       (unsigned long long)(SDL_GetTicks()-openedMs));
   if (memberVideo && media.hls.empty() && media.video.url.empty()) {
     LOG("console: video de membros sem HLS ou URL de video; encerrando sem renovar URL");
-    error = "members_unsupported"; renew = consoleFailure = false; state = FAILED; return;
+    error = accountRefusal.empty() ? "members_unsupported" : "console"; renew = consoleFailure = false; state = FAILED; return;
   }
   live = !media.hls.empty() && (media.live || media.video.url.empty() || !media.duration);
   // Live de membros sem HLS: segmentos &sq=N, uma faixa de vídeo e uma de áudio, `n` já resolvido pelo cliente.
@@ -133,7 +155,9 @@ inline void Player::decodeOriginal() {
   if (stop) return;
   if (live) { speed=1; loop=false; tempo.reset(1); }
   castMediaReady = true;
+  useLoudness(media.hasLoudness, media.loudnessDb, media.loudnessSource.c_str());
   state = BUFFERING;
+  statMedia.publish({media.playerClient, media.video.itag, media.audio.itag});
   mediaReady = true;
   if(playback::manual(videoMode) && (media.video.url.empty() || !(media.qualityModes&(1u<<videoMode))) && !live){error="manual_quality_unavailable";state=FAILED;return;}
   if (seqLive) {
@@ -222,19 +246,39 @@ inline void Player::decodeOriginal() {
     // A lista original sobrevive ao cache de Media: seek/pausa não podem apagar o caminho de volta.
     qualityLadder=media.videoLadder;
     if(qualityLadder.empty()) {qualityLadder.push_back(media.video);qualityLadder.insert(qualityLadder.end(),media.lowerVideo.begin(),media.lowerVideo.end());}
-    videoFile = std::make_unique<yt::RangeFile>(yt::https(&stop), media.video.url, &netBytes, yt::https(&stop));
-    s.source(media.video.height,media.video.fps,fullFilter);
+    // O-player: cabeçalho do áudio em paralelo ao do vídeo (medido: 562 ms p50, antes em série); 1º range de 128 KiB.
+    bool earlyAudio = audio && !media.muxed && !media.audio.url.empty();
+    if (earlyAudio) {
+      if (warm) audioFile = warmFile(warm->sound, media.audio.url);
+      if (!audioFile) audioFile = std::make_unique<yt::RangeFile>(yt::https(&stop), media.audio.url, &netBytes);
+      audioFile->firstChunk = 128 * 1024;
+      earlyAudio = earlyAudioOpen.start([&]() { return openRange(separate,*audioFile,true,false,startAt); },
+                                        [&]() { audioFile->lanes[0].net->cancel(); });
+      if (!earlyAudio) audioFile.reset();
+    }
+    if (warm) videoFile = warmFile(warm->video, media.video.url);
+    if (!videoFile) videoFile = std::make_unique<yt::RangeFile>(yt::https(&stop), media.video.url, &netBytes, yt::https(&stop));
+    s.source(media.video.height,media.video.fps,fullFilter,presentFps.load());  // O-player
     r = media.video.url.empty() ? AVERROR_STREAM_NOT_FOUND :
         openRange(s,*videoFile,media.muxed && audio,true,startAt);
     while (r<0 && !playback::manual(videoMode) && !stop && !media.muxed && videoFile->status!=403 && !media.lowerVideo.empty()) {
       auto next=media.lowerVideo.front(); media.lowerVideo.erase(media.lowerVideo.begin());
       LOG("qualidade: abertura direta %dp%.3f -> %dp%.3f, motivo=abertura anterior falhou",media.video.height,media.video.fps,next.height,next.fps);
       s.reset(); videoFile=std::make_unique<yt::RangeFile>(yt::https(&stop),next.url,&netBytes,yt::https(&stop));
-      s.source(next.height,next.fps,fullFilter);
+      s.source(next.height,next.fps,fullFilter,30);  // O-player: a descida fixa 30 fps (presentFps=30 abaixo)
       r=openRange(s,*videoFile,false,true,startAt);
       media.video=next; presentFps=30; adapted=true;
     }
-    if (r >= 0 && audio && !media.muxed) {
+    const uint64_t videoDoneMs = SDL_GetTicks();
+    if (earlyAudio) {
+      // O-player: se o vídeo falhou de vez, a abertura do áudio em curso é abortada e o estado volta ao de antes.
+      if (r < 0) { earlyAudioOpen.abort(); separate.reset(); audioFile.reset(); }
+      else {
+        r = earlyAudioOpen.join();
+        LOG("abertura: audio em paralelo, resultado=%d, audio_menos_video_ms=%lld",r,
+            (long long)earlyAudioOpen.finishedMs-(long long)videoDoneMs);
+      }
+    } else if (r >= 0 && audio && !media.muxed) {
       audioFile = std::make_unique<yt::RangeFile>(yt::https(&stop), media.audio.url, &netBytes);
       r = media.audio.url.empty() ? AVERROR_STREAM_NOT_FOUND :
           openRange(separate,*audioFile,true,false,startAt);
@@ -343,12 +387,13 @@ inline void Player::decodeOriginal() {
         ++decoded;
         if (alternate(f->best_effort_timestamp, input.fmt->streams[input.vi]->time_base) ||
             (last >= 0 && pts <= last + .00001) || pts < handoffFloor - .00001) { ++filtered; continue; }
+        if (reopening.load()) { reopening=false; LOG("som: reabertura: primeiro quadro novo aceito em %.3f s", pts); }
         if (pts < -0.0001) continue;
         pts = std::max(0.0, pts);
         if (queueHeight != f->height) {
           queueHeight = f->height;
           size_t available = video::titleFreeBytes();
-          auto budget = video::decodeQueue(f->height,sourceRate,available);
+          auto budget = video::decodeQueue(f->height,sourceRate,available,presentFps.load());  // O-player
           SDL_LockMutex(mu);
           maxFrames = budget.capacity; startupFrames = budget.startup; queueMin = (int)frames.size();
           spare.reserve(size_t(maxFrames)+2);
@@ -399,11 +444,13 @@ inline void Player::decodeOriginal() {
     double resume=origin+std::max(0.0,handoffFloor);
     LOG("qualidade: fonte %dp%.3f -> %dp%.3f, itag %d -> %d em %.3f; motivo=%s; mantendo AAC e fila",
         media.video.height,media.video.fps,next.height,next.fps,media.video.itag,next.itag,resume,reason);
+    reopening=true;
     s.reset();
     videoFile=std::make_unique<yt::RangeFile>(yt::https(&stop),next.url,&netBytes,yt::https(&stop));
-    s.source(next.height,next.fps,fullFilter);
+    s.source(next.height,next.fps,fullFilter,up?std::min(playback::rate(videoMode),std::max(1,int(std::lround(next.fps)))):30);  // O-player
     uint64_t began=SDL_GetTicks();
     r=openRange(s,*videoFile,false,true,resume);
+    if(r<0)reopening=false;  // com a fonte aberta ele só cai no primeiro quadro novo aceito (a decodificação de recuperação também para a imagem)
     media.video=next;
     publishPolicy();
     media.lowerVideo.assign(qualityLadder.begin()+index+1,qualityLadder.end());
@@ -476,9 +523,13 @@ inline void Player::decodeOriginal() {
       int minimum = queueMin; queueMin = (int)frames.size(); long long lost = droppedFrames, shown = shownFrames;
       SDL_UnlockMutex(mu);
       double avg = count ? ns / 1e6 / count : 0.0;
+      statBufferMs = int(audioQueuedSec() * 1000); statDecodeX10 = stats::decodeX10(count, avg);
+      statMedia.publish({media.playerClient, media.video.itag, media.audio.itag});
       if (liveSeq) { const uint64_t total = liveSeq->bytes.load(); SDL_AddAtomicInt(&netBytes, int(total - seqBytesSeen)); seqBytesSeen = total; }
+      const double mbit = SDL_SetAtomicInt(&netBytes, 0) * 0.008 / (now - since);
+      statKbps = int(mbit * 1000);
       LOG("decod: H.264 %dt, %d quadros, %.2f ms/quadro, fila mín %d, perdidos %lld, PCM %.0f ms, rede %.2f Mbit/s",
-          threads, count, avg, minimum, lost, audioQueuedSec() * 1000, SDL_SetAtomicInt(&netBytes, 0) * 0.008 / (now - since));
+          threads, count, avg, minimum, lost, audioQueuedSec() * 1000, mbit);
       double displayRate = (shown - previousShown) * 1000.0 / (now - since);
       LOG("qualidade: %s %dp %.3f fps, alvo %d, %.1f fps na TV, pacotes %d, decodificados %d, filtrados %d, decode %.1f ms/s de video, copia %.2f ms/quadro, perdidos +%lld",
           broadcast || liveSeq ? "live" : "VOD", actualHeight.load(), sourceRate, presentFps.load(), displayRate, packets, decoded, filtered,
@@ -665,7 +716,7 @@ inline void Player::decodeOriginal() {
   }
   if (memberVideo && forbidden) {
     LOG("console: video de membros HTTP=403; encerrando sem renovar URL");
-    error = "members_unsupported"; renew = consoleFailure = false; state = FAILED; return;
+    error = accountRefusal.empty() ? "members_unsupported" : "console"; renew = consoleFailure = false; state = FAILED; return;
   }
   if ((forbidden || ((media.ttl || media.expiresAt) && SDL_GetTicks() >= validUntil))) { renew = true; return; }
   if (r < 0) {

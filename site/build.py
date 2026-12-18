@@ -232,6 +232,13 @@ RELEASE_TOPICS = (
     ("now_playing", r"^Music Now playing like"),
     ("text_size", r"^Text size in Settings"),
     ("sd_fix", r"^SD output: Automatic stops"),
+    ("miniplayer", r"^Miniplayer: click the left stick"),
+    ("stats_nerds", r"^Stats for nerds: Quality panel"),
+    ("music_speed", r"^Music: \*\*Speed\*\* from 0\.5x"),
+    ("podcasts", r"^Music: new \*\*Podcasts\*\* tab"),
+    ("smooth_lists", r"^Lists and grids now scroll by time"),
+    ("stable_volume", r"^Stable volume \(Settings"),
+    ("comments_replies", r"^Comments, rebuilt"),
 )
 
 

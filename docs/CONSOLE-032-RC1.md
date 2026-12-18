@@ -72,7 +72,7 @@ python3 "$F41_XBDM" "$F41_IP" run "$F41_REMOTE\\default.xex"
    fixture é 7,775–20,877 s; dados públicos podem mudar. Verificar fases DNS/TCP/TLS e tempos,
    sem interpretar `-1` como duração negativa. Repetir com `sponsor-off` e `sponsor-auto`, mesma
    posição e qualidade. O primeiro quadro não deve esperar a consulta. Mais detalhes no
-   [roteiro TLS](../bench/sponsorblock/tls/CONSOLE.md).
+   roteiro TLS (`bench/sponsorblock/tls/CONSOLE.md`, hoje no núcleo privado).
 5. **Placas:** começar em HD sem simulação. Depois, em pastas temporárias separadas, aplicar
    exemplos de `.work/f41/profiles/board-*`. Exigir modelo físico e perfil simulado separados,
    safe sem mapped, native com gate real, logs de saída/fontes completos e B funcionando em falha

@@ -60,6 +60,13 @@ def prepare(directory):
             output.truncate(len(prefix) + count * stride)
         print(f'{name}: duration=10800 fps={fps} HDR_metadata={int(hdr)} '
               f'sidx_entries={count} bytes={len(prefix) + count * stride}', flush=True)
+    audio = directory / 'audio'
+    audio.mkdir(exist_ok=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100',
+                    '-t', '4', '-vn', '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
+                    '-movflags', '+dash+default_base_moof+skip_trailer', '-frag_duration', '2000000',
+                    str(audio / 'source.mp4')], check=True)
+    print(f'audio: AAC 128 kbit/s, 4 s, bytes={(audio / "source.mp4").stat().st_size}', flush=True)
     return directory
 
 

@@ -1,0 +1,29 @@
+ 12.68%     5230  biweight_h264_pixels16_8_c
+ 12.33%     5084  put_h264_chroma_mc8_8_c
+  9.53%     3932  weight_h264_pixels16_8_c
+  6.93%     2860  put_h264_qpel8_v_lowpass_8
+  6.69%     2761  biweight_h264_pixels8_8_c
+  5.85%     2414  put_h264_qpel8_h_lowpass_8
+  4.82%     1986  ff_h264_decode_mb_cabac
+  4.25%     1752  put_h264_qpel8_hv_lowpass_8
+  3.70%     1526  mc_part_420_simple_8
+  3.05%     1259  hl_decode_mb_simple_8
+  2.82%     1161  put_h264_qpel16_mc00_8_c
+  2.62%     1080  get_cabac_noinline
+  2.55%     1052  fill_decode_caches
+  2.11%      872  get_cabac
+  2.01%      831  ff_h264_idct_add_8_c
+  1.82%      751  ff_h264_pred_direct_motion
+  1.59%      654  avg_h264_chroma_mc8_8_c
+  1.17%      482  ff_h264_idct8_add_8_c
+amostras 41243
+--- categorias
+ 29.69%  pesos (weight/biweight)
+ 24.24%  MC luma (qpel)
+ 19.05%  entropia (CABAC, parse, caches)
+ 14.50%  MC croma
+  4.52%  IDCT e resíduo
+  3.70%  despacho de MB (mc_part, hl_decode_mb, direct)
+  2.63%  predição intra
+  1.62%  outros (memcpy, DPB, runtime)
+  0.05%  loop filter

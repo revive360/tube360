@@ -45,8 +45,9 @@ inline void UiContext::railDraw(bool remoteOnline) {
 }
 
 // Tudo o que desenha por cima das telas, na ordem do quadro: menu de vídeo, painéis (celular, conta, timer), avisos e atualização.
-inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, double sleepLeft) {
+inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, double sleepLeft, const char* storageNotice) {
   if (nav.menu) nav.drawMenu(g, settings.lang);
+  if (speakerPicker.open && screen != SETTINGS) { gfx::rect(g, 0, 0, ui::W, ui::H, ui::BG); speakerPicker.draw(g, settings.lang, speakerChoice); }
   localUI.draw(g,settings.lang);
   if (nav.unsubscribe) {
     gfx::rect(g, 0, 0, ui::W, 720, {0,0,0,0.8f}); gfx::rect(g, (ui::W-780)/2, 250, 780, 210, ui::SURFACE, 24);
@@ -119,13 +120,6 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
   }
   if (searchUI.filterOpen) searchUI.drawFilters(g,settings.lang);
   playerNoticeDraw(now);
-  if (!toast.empty() && now < toastUntil) {
-    std::string shown = gfx::ellipsize(g, ui::F_BODY, toast, ui::W - 100);
-    float w = gfx::textWidth(g, ui::F_BODY, shown) + 52;
-    gfx::rect(g, ui::W / 2 - w / 2, 24, w, 46, ui::SURFACE2, 23);
-    gfx::text(g, ui::F_BODY, shown, ui::W / 2, 36, ui::TEXT, 1);
-  }
-
   if (sleepPanel || sleepWarning || shutdownAt) {
     gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.65f});
     float x = (ui::W-720)/2, y = sleepPanel && !sleepWarning && !shutdownAt ? 190 : 242, w = 720;
@@ -156,6 +150,27 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
     float fy=18;
     for (const auto& line:gfx::wrap(g,ui::F_SMALL,i18n::get(settings.lang==i18n::Lang::AR ? i18n::Lang::EN : settings.lang,K::ArabicFontMissing),ui::W-ui::X0-64,2)) {
       gfx::text(g,ui::F_SMALL,line,ui::X0+16,fy,ui::TEXT); fy+=g.fonts[ui::F_SMALL].lineH+2;
+    }
+  }
+  if (remotePanelOpen) remoteDraw(now);
+  float toastY = 24;
+  if (!toast.empty() && now < toastUntil) {
+    std::string shown = gfx::ellipsize(g, ui::F_BODY, toast, ui::W - 100);
+    float w = gfx::textWidth(g, ui::F_BODY, shown) + 52;
+    gfx::rect(g, ui::W / 2 - w / 2, toastY, w, 46, ui::SURFACE2, 23);
+    gfx::text(g, ui::F_BODY, shown, ui::W / 2, toastY + 12, ui::TEXT, 1);
+    toastY += 54;
+  }
+  if (storageNotice) {
+    auto lines = gfx::wrap(g, ui::F_BODY, storageNotice, ui::W - 100, 2);
+    float w = 0, lineH = std::max(24.f, g.fonts[ui::F_BODY].lineH);
+    for (const auto& line : lines) w = std::max(w, gfx::textWidth(g, ui::F_BODY, line));
+    w += 52;
+    gfx::rect(g, (ui::W - w) / 2, toastY, w, 22 + lineH * lines.size(), ui::SURFACE2, 23);
+    float y = toastY + 11;
+    for (const auto& line : lines) {
+      gfx::text(g, ui::F_BODY, line, ui::W / 2, y, ui::TEXT, 1);
+      y += lineH;
     }
   }
 }
@@ -210,7 +225,7 @@ inline void UiContext::localInput(uint64_t now) {
   if(in.hit(Input::B)){localUI.resume=false;localUI.clear=-1;}
   else if(in.hit(Input::A)){
     if(localUI.resume){auto v=localUI.pending;double pos=localUI.selected?0:localUI.resumeAt;localUI.resume=false;startVideo(v,pos,false);}
-    else {if(localUI.selected){localUI.library.clear(localUI.clear==0);toast=tr(K::LocalSaving);toastUntil=now+2500;}localUI.clear=-1;}
+    else {if(localUI.selected){localUI.clearCollection(localUI.clear==0);toast=tr(K::LocalSaving);toastUntil=now+2500;}localUI.clear=-1;}
   }
 }
 
@@ -229,11 +244,19 @@ inline void UiContext::videoMenuInput(uint64_t now) {
         else openChannelForVideo(item.id);
         break;
       case Navigation::MenuKind::Local:
-        localUI.library.toggle(LocalLibraryUI::entry(item.video())); nav.menu = false; toast = tr(K::LocalSaving); toastUntil = now + 2500;
+        localUI.toggle(item.video()); nav.menu = false; toast = tr(K::LocalSaving); toastUntil = now + 2500;
         break;
       case Navigation::MenuKind::Later:
         nav.action(navWorker, "/api/nav/action?action=later&id=" + item.id + "&lang=" + i18n::code(settings.lang));
         break;
+      case Navigation::MenuKind::Queue: {
+        const int at = nav.queuedAt(item.id);
+        if (at >= 0) { nav.videoQueue.erase(nav.videoQueue.begin() + at); toast = tr(K::QueueRemoved); }
+        else if (nav.videoQueue.size() >= Navigation::videoQueueLimit) toast = tr(K::QueueFull);
+        else { nav.videoQueue.push_back(item); toast = tr(K::MusicAddedQueue); }
+        toastUntil = now + 2500; nav.menu = false;
+        break;
+      }
       case Navigation::MenuKind::Radio: nav.menu = false; openNav("radio", item.id, "", true); break;
       case Navigation::MenuKind::Refresh: nav.menu = false; refreshPage(now); break;
     }
@@ -241,11 +264,14 @@ inline void UiContext::videoMenuInput(uint64_t now) {
 }
 
 // "Atualizar" não é mais um botão: vive nas opções, no View (#40). Reproduz o que o X fazia no Início e nas páginas de navegação.
-inline void UiContext::refreshPage(uint64_t now) {
+inline void UiContext::refreshPage(uint64_t now, bool quiet) {
   if (screen == HOME) {
     Shelf& cur = inResults ? results : cats[(size_t)cat];
-    cur.feed = Feed{}; requestFeed(cur, inResults ? 1 : cat == 0 ? 0 : 3, true, 0, true);
-    cur.sel = 0; scroll = 0; zone = 0; toast = tr(K::Refreshing); toastUntil = now + 2500;
+    // Com itens na tela a lista fica até a nova chegar (o resultado trata falha e troca por id); só lista vazia começa do zero.
+    if (cur.feed.items.empty()) cur.feed = Feed{}; else cur.feed.cached = true;
+    requestFeed(cur, inResults ? 1 : cat == 0 ? 0 : 3, true, 0, true);
+    if (cur.feed.items.empty() || !cur.feed.cached) { cur.sel = 0; scroll = 0; }  // com a lista mantida o foco fica (a troca é por id); só lista nova começa do topo
+    if (!quiet) { zone = 0; toast = tr(K::Refreshing); toastUntil = now + 2500; }
   } else if (screen == NAV && !nav.pages.empty()) {
     nav.page().sel = 0; nav.page().scroll = 0; nav.load(navWorker, settings.lang, true);
   }
@@ -299,6 +325,11 @@ inline void Navigation::drawBanner(NavDraw& d) {
 inline void Navigation::drawEmpty(NavDraw& d, float top) {
   auto& g = d.g; auto& p = d.p;
   bool home = p.musicHome(), channel = p.kind == "channel";
+  if ((home ? p.items.empty() : p.rows.empty()) && p.loading && p.error.empty()) {  // carregando uma página ainda sem itens: esqueleto no molde do cartão
+    const int cols = ui::columns(d.nav.columnsSetting);
+    const float cw = std::floor((ui::W - 200 - (cols - 1) * 24) / cols), art = p.music ? std::min(cw, 246.f) : cw, th = p.music ? art : cw * 9 / 16;
+    skeletonGrid(g, cols, 136, top + 6, art, th, 24 + (cw - art), th + (p.kind == "library" ? 28.f : navTextBlock(g)), d.now / 1000.0, 646);
+  }
   if ((home ? p.items.empty() : p.rows.empty()) && !p.loading && !p.more) {
     std::string msg = !p.error.empty() ? p.error : d.tr(channel && p.tab == "live" ? K::NoLive : p.kind == "uploads" ? K::NoUploads :
         p.kind == "local_history" ? K::NoLocalHistory : p.kind == "local_later" ? K::NoLocalLater : K::Empty);
@@ -312,7 +343,7 @@ inline void Navigation::drawFooter(NavDraw& d) {
   auto tr = [&](K k) { return d.tr(k); };
   bool home = p.musicHome(), channel = p.kind == "channel", playlist = playlistKind(p);
   gfx::rect(g, 96, 646, ui::W-96, 74, ui::BG);
-  if (p.loading) { spinner(g, ui::W-64, 146, 12, d.now / 1000.0); gfx::text(g, ui::F_CHAN, tr(p.offset ? K::MoreLoading : K::Loading), ui::W-324, 130, ui::MUTED); }
+  if (p.loading && !((home ? p.items.empty() : p.rows.empty()) && p.error.empty())) { spinner(g, ui::W-64, 146, 12, d.now / 1000.0); gfx::text(g, ui::F_CHAN, tr(p.offset ? K::MoreLoading : K::Loading), ui::W-324, 130, ui::MUTED); }
   const ctl::Ctx ctx = p.music || home ? ctl::Ctx::MusicPage : channel ? ctl::Ctx::Channel : p.kind == "search" ? ctl::Ctx::Search : ctl::Ctx::Collection;
   // As dicas encaixam por prioridade: A e B sempre; depois X (assistir mais tarde), Menu, Buscar (já está no trilho) e, por último, as abas. A de menor prioridade que não couber sai
   // INTEIRA (nunca cortada no meio). Em 4:3 o rodapé tem menos de 800 px.
@@ -364,18 +395,19 @@ inline void Navigation::drawMenu(gfx::Gfx& g, i18n::Lang lang) {
   auto tr = [&](K k) { return i18n::get(lang, k); };
   const auto entries = menuEntries();
   const bool page = pageMenu();
-  const float rowTop = page ? 236.f : 320.f, rowEnd = rowTop + (entries.size() - 1) * 60 + 50, boxH = rowEnd + 64 - 150, left = (ui::W-740)/2;
+  const float pitch = entries.size() > 5 ? 54.f : 60.f;  // com a conta o menu do vídeo tem 6 linhas (fila): o passo menor mantém a caixa dentro dos 720
+  const float rowTop = page ? 236.f : 320.f, rowEnd = rowTop + (entries.size() - 1) * pitch + 50, boxH = rowEnd + 64 - 150, left = (ui::W-740)/2;
   gfx::rect(g, 0, 0, ui::W, 720, {0,0,0,0.8f});
   gfx::rect(g, left, 150, 740, boxH, ui::SURFACE, 28);
   gfx::text(g, ui::F_BIG, tr(page ? K::PageMenu : K::CardMenu), left+38, 180, ui::TEXT);
   if (!page) {
-    gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, menuItem.title, 662), left+38, 235, ui::TEXT);
+    gfx::text(g, ui::F_KEY, gfx::ellipsize(g, ui::F_KEY, menuItem.type == "video" ? dearrow::title(menuItem.id, menuItem.title) : menuItem.title, 662), left+38, 235, ui::TEXT);
     gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, menuMeta(menuItem), 662), left+38, 272, ui::MUTED);
   }
   // Maiúsculas centradas na pílula de 50: no Normal dá os 14 px de sempre; no Maior da TV SD o texto descia até a borda de baixo.
   const float ty = std::round(25 - g.fonts[ui::F_KEY].ascent + 0.3f * g.fonts[ui::F_KEY].size);
   for (size_t i = 0; i < entries.size(); i++) {
-    const float y = rowTop + i * 60;
+    const float y = rowTop + i * pitch;
     gfx::rect(g, left+34, y, 672, 50, (int)i == menuSel ? ui::TEXT : ui::SURFACE2, 16);
     gfx::text(g, ui::F_KEY, tr(entries[i].label), left+58, y + ty, (int)i == menuSel ? ui::INK : ui::TEXT);
   }

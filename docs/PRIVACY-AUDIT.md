@@ -1,5 +1,7 @@
 # v0.3.0 privacy audit
 
+> Since 0.4.3 the YouTube core (`client/src/yt`) and its fixtures and benches (`bench/catalog`, `bench/search*`, `bench/nsig`, `bench/sponsorblock`, `bench/standalone/fixtures`) are private. Commands below that use them need the core attached (`tools/init-core.sh`).
+
 Scope: tracked files at the release branch, all objects introduced by `89a7158..HEAD`, build output and the
 Xbox app ZIP. Local `.git` worktree pointers, build caches and the private audit evidence are not distribution
 inputs. History was inspected without rewriting it. This is a bounded review, not a claim that arbitrary

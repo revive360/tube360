@@ -3,20 +3,12 @@
 #pragma once
 #include "ui_context.hpp"
 
-inline void UiContext::playerPanelInput(uint64_t now, const display::CommentsPanel& commentPanel) {
-  if (in.hit(Input::B)) playerUI.panel = PlayerUI::NONE;
-  else if (playerUI.panel == PlayerUI::COMMENTS_PANEL) {
-    int count=(int)extras.page.items.size();
-    if (in.hit(Input::DOWN)) {
-      if (extras.selected<count && extras.line+commentPanel.lines<(int)commentLines.size()) ++extras.line;
-      else if (extras.selected+1<count || !extras.page.continuation.empty()) { extras.selected=std::min(count,extras.selected+1); extras.line=0; }
-    }
-    if (in.hit(Input::UP)) {
-      if (extras.line>0) --extras.line;
-      else { extras.selected=std::max(0,extras.selected-1); extras.line=0; }
-    }
-    if (in.hit(Input::A) && !extras.loading && (!extras.page.error.empty() || extras.selected>=count)) extras.request(!extras.page.continuation.empty());
-  } else if (playerUI.panel == PlayerUI::SPEED_PANEL) {
+inline void UiContext::playerPanelInput(uint64_t now) {
+  if (playerUI.panel == PlayerUI::COMMENTS_PANEL) commentsInput(now);  // B e as ações dos comentários seguem o mapa do contexto Comments
+  else if (in.hit(Input::B)) playerUI.panel = PlayerUI::NONE;
+  else if (playerUI.panel == PlayerUI::CHAPTERS) p123ChaptersInput(now);  // C1
+  else if (playerUI.panel == PlayerUI::STATS) {}  // só leitura; B fecha (acima)
+  else if (playerUI.panel == PlayerUI::SPEED_PANEL) {
     if (in.hit(Input::UP) || in.hit(Input::LEFT)) playerUI.panelSel=(playerUI.panelSel+7)%8;
     if (in.hit(Input::DOWN) || in.hit(Input::RIGHT)) playerUI.panelSel=(playerUI.panelSel+1)%8;
     if (in.hit(Input::A) && !pl.live && !pl.waiting()) {
@@ -51,6 +43,9 @@ inline void UiContext::playerPanelInput(uint64_t now, const display::CommentsPan
     soundPanelInput(sound, now);
     playerUI.panelSel = sound.sel;
     if (!sound.open) { playerUI.options = true; playerUI.panel = PlayerUI::NONE; }
+  } else if (playerUI.panel == PlayerUI::QUALITY && ctl::hit(in, ctl::Ctx::Panel, ctl::Act::Search)) {  // Y do contexto Painel (o mapa único), aqui abre as estatísticas
+    playerUI.panel = PlayerUI::STATS;
+    for (const auto& line : stats::logLines(statsSample())) LOG("%s", line.c_str());
   } else {
     int count = playerUI.panel == PlayerUI::QUALITY ? offeredQualities.count : playerUI.panel==PlayerUI::TRACKS ? (int)audioTracks.size() : 2;
     if (in.hit(Input::UP) || in.hit(Input::LEFT)) playerUI.panelSel = (playerUI.panelSel + count - 1) % count;
@@ -90,9 +85,9 @@ inline void UiContext::soundPanelInput(SoundPanel& p, uint64_t now) {
   if (in.hit(Input::B)) { p.open = false; return; }
   if (in.hit(Input::A) && p.sel < 2) {
     bool change = false;
-    if (p.sel && pl.speed != 1) { toast = tr(K::SpeedNest); toastUntil = now + 3500; }
+    if (p.sel && !nestAvailable) { speakerPicker.begin(pl.directSpeaker.finder()); LOG("som: sem caixa configurada, procurando pelo painel"); }  // "Procurar caixas", mesmo com velocidade diferente de 1
+    else if (p.sel && pl.speed != 1) { toast = tr(K::SpeedNest); toastUntil = now + 3500; }
     else if (!p.sel || nestAvailable) { bool speaker = p.sel == 1; change = speaker != pl.nest; nestOut = speaker; nestSkip = false; }
-    else { toast = tr(K::NoSpeaker); toastUntil = now + 3000; }
     if (change) { bool paused = pl.paused; startVideo(playing, pl.live ? 0 : pl.position(), playerFromRemote); pl.setPaused(paused); saveSettings(); }
     p.open = false;
   }
@@ -107,11 +102,11 @@ inline void UiContext::soundPanelDraw(const SoundPanel& p, uint64_t now) {
   gfx::text(g, ui::F_BIG, tr(K::Sound), x + 36, y + 28, ui::TEXT);
   for (int i = 0; i < 3; ++i) {
     float ry = y + 90 + (float)i * 58;
-    bool focused = p.sel == i, disabled = i == 1 && !nestAvailable;
+    bool focused = p.sel == i, disabled = false;
     gfx::rect(g, x + 30, ry, w - 60, 50, focused ? ui::TEXT : ui::SURFACE2, 10);
     Color ink = disabled ? ui::FAINT : focused ? ui::INK : ui::TEXT;
     if (i < 2) {
-      gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, i ? nestName : std::string(tr(K::TV)), w - 132), x + 50, ry + 14, ink);
+      gfx::text(g, ui::F_BODY, gfx::ellipsize(g, ui::F_BODY, i ? (nestAvailable ? nestName : std::string(tr(K::SoundFindSpeakers))) : std::string(tr(K::TV)), w - 132), x + 50, ry + 14, ink);
       // a saída em uso fica marcada
       if ((i == 1) == pl.nest) gfx::rect(g, x + w - 62, ry + 19, 12, 12, rgb(0x22c55e), 6);
     } else {
@@ -146,6 +141,7 @@ inline void UiContext::playerInput(uint64_t now, int optionCount) {
   // Na opção 1 aprovada os ícones ficam ABAIXO da barra: ↓ leva aos ícones, ↑ volta para a trilha.
   int vertical = in.hit(Input::DOWN) ? 1 : in.hit(Input::UP) ? -1 : 0;
   double jump = 0;
+  if (vertical < 0 && !horizontal && p123OpenChapters(now)) { vertical = 0; any = true; }  // C1: ↑ na barra abre os capítulos
   // ↓ na linha de ícones abre "a seguir e relacionados" sem parar o vídeo; sem lista, nada acontece.
   if (vertical > 0 && !horizontal && playerUI.visible(now) && playerUI.options && shelfFirstTab() >= 0 && !seekHold.active) {
     shelf.open = true; shelf.tab = shelfFirstTab(); shelf.sel = 0; vertical = 0; any = true; shelfAskChannel();
@@ -187,8 +183,7 @@ inline void UiContext::playerInput(uint64_t now, int optionCount) {
       playerUI.panel=PlayerUI::TRACKS;
       for (int i=0;i<(int)audioTracks.size();++i) if (audioTracks[i].code==selectedAudio) playerUI.panelSel=i;
     } else if (playerUI.selected == PlayerUI::COMMENTS) {
-      playerUI.panel=PlayerUI::COMMENTS_PANEL;
-      if (!extras.loaded) extras.request();
+      playerUI.panel=PlayerUI::COMMENTS_PANEL;  // os comentários vêm no primeiro quadro do painel (commentsInput)
     } else if (playerUI.selected == PlayerUI::SPEED) {
       if (pl.live) { toast=tr(K::SpeedLive); toastUntil=now+3000; }
       else if (!pl.waiting()) { playerUI.panel=PlayerUI::SPEED_PANEL; playerUI.panelSel=audio::speedIndex(pl.speed); }
@@ -206,6 +201,7 @@ inline void UiContext::playerInput(uint64_t now, int optionCount) {
   if (((pressA && (!open || playerUI.selected == PlayerUI::TRANSPORT)) || pressStart) && togglePause()) any = true;
   if (ctl::hit(in, ctl::Ctx::Player, ctl::Act::Quality)) {
     auto action=(!pl.live && pl.state!=player::FAILED && (pl.state==player::PLAYING || sponsors.canUndo(now))) ? sponsors.press(pl.position(),pl.duration,now,settings.sponsorBlock) : sponsorblock::Action{};
+    if (!action && !pl.live && pl.state==player::PLAYING) action=sponsors.jumpHighlight(pl.position(),pl.duration,settings.sponsorBlock);
     if (action) sponsorSeek(action);
     else { LOG("player: Y qualidade pos=%.3f modo=%d menu=1 SponsorBlock_ativo=0",pl.position(),settings.videoMode); openQuality(); }
     any=true;
@@ -253,7 +249,7 @@ inline void UiContext::playerWatchLater(uint64_t now) {
   if (playing.id.empty()) return;
   if (account.signedIn()) { nav.action(navWorker, "/api/nav/action?action=later&id=" + playing.id + "&lang=" + i18n::code(settings.lang)); return; }
   bool had = localUI.library.contains(playing.id);
-  localUI.library.toggle(LocalLibraryUI::entry(playing));
+  localUI.toggle(playing);
   toast = tr(had ? K::PlayerLaterRemoved : K::PlayerLaterAdded); toastUntil = now + 2500;
 }
 
@@ -312,6 +308,11 @@ inline std::vector<Video> UiContext::shelfItems(int tab) {
   std::vector<Video> shelfScratch;
   if (tab == 0) {
     if (!upNext.id.empty()) shelfScratch.push_back(upNext);
+    if (!nav.localQueue && !playing.shortForm && !nav.videoQueue.empty()) {
+      for (const auto& q : nav.videoQueue) if (q.id != upNext.id && shelfScratch.size() < 24) {
+        Video v = q.video(); v.views = q.views; v.date = q.date; shelfScratch.push_back(std::move(v));
+      }
+    }
     if (nav.localQueue) for (size_t i = nav.queueIndex + 1; i < nav.queue.size() && shelfScratch.size() < 24; ++i) {
       Video v = nav.queue[i].video(); v.views = nav.queue[i].views; v.date = nav.queue[i].date; shelfScratch.push_back(std::move(v));
     }
@@ -361,7 +362,7 @@ inline void UiContext::playerShelfInput(uint64_t now) {
     if (shelf.sel < (int)items.size()) {
       const Video& v = items[(size_t)shelf.sel];
       if (account.signedIn()) nav.action(navWorker, "/api/nav/action?action=later&id=" + v.id + "&lang=" + i18n::code(settings.lang));
-      else { bool had = localUI.library.contains(v.id); localUI.library.toggle(LocalLibraryUI::entry(v)); toast = tr(had ? K::PlayerLaterRemoved : K::PlayerLaterAdded); toastUntil = now + 2500; }
+      else { bool had = localUI.library.contains(v.id); localUI.toggle(v); toast = tr(had ? K::PlayerLaterRemoved : K::PlayerLaterAdded); toastUntil = now + 2500; }
     }
   } else if (ctl::hit(in, ctl::Ctx::PlayerShelf, ctl::Act::Open)) {
     const auto& items = shelfItems(shelf.tab);
@@ -409,7 +410,8 @@ inline void UiContext::playerShelfDraw(uint64_t now) {
   int first = std::clamp(shelf.sel - cols + 1, 0, std::max(0, count - cols));
   for (int i = first; i < std::min(count, first + cols + 1); ++i) {
     float slot = (float)(i - first) * (cw + gap), x = rtl ? ui::W - left - cw - slot : left + slot;
-    homeCard(g, thumbs, thumbsWorker, frame, settings.lang, items[(size_t)i], true, items[(size_t)i].shortForm, i == shelf.sel, x, rowY, cw, ch, i == shelf.sel ? 1.f : 0.f, nullptr);
+    homeCard(g, thumbs, thumbsWorker, frame, settings.lang, items[(size_t)i], true, items[(size_t)i].shortForm, i == shelf.sel, x, rowY, cw, ch, i == shelf.sel ? 1.f : 0.f,
+             local::progress(&localUI.library, &localUI.marks, items[(size_t)i].id, items[(size_t)i].pos, items[(size_t)i].dur, items[(size_t)i].shortForm));
   }
   // linha fina de progresso colada na borda
   double dur = pl.duration, pos = pl.position();
@@ -437,14 +439,77 @@ inline void UiContext::playerShelfDraw(uint64_t now) {
   ctlHint(g, hx, hy, C, Act::Back, settings.lang, K::PlayerShelfBack);
 }
 
+// Luz ambiente: degradê da cor das bordas do quadro para o preto, só nas barras que sobram em volta do vídeo (laterais do Short e do 4:3,
+// topo e base do filme largo). Em unidades físicas, com a escala zerada, como o próprio quadro de vídeo.
+inline bool UiContext::ambientActive() const {
+  return settings.ambient && !settings.videoFill && ambientLight && ambientLight->primed && g.video && g.video->ready;
+}
+inline void UiContext::ambientDraw() {
+  if (!ambientActive()) return;
+  const float W = (float)g.extent.width, H = (float)g.extent.height;
+  const float unitAspect = g.scale > 0 ? g.pixelAspect * g.scaleX / g.scale : g.pixelAspect;
+  const auto r = display::videoRect(W, H, (float)g.video->w, (float)g.video->h, false, unitAspect);
+  const auto& e = ambientLight->shown.c;
+  auto col = [&](int i) { return Color{std::min(1.f, e[i].r * .85f), std::min(1.f, e[i].g * .85f), std::min(1.f, e[i].b * .85f), 1.f}; };
+  const Color black{0, 0, 0, 1};
+  using namespace ambientlight;
+  // A luz é uma faixa de até 96 px (em 720 linhas) colada ao vídeo; o resto da barra fica no preto da limpeza do quadro, que não custa pixel.
+  const float band = 96.f * H / 720.f;
+  if (r.x > 1) {  // laterais: a borda do vídeo tem a cor, o fundo da tela é preto
+    const float lw = std::min(band, r.x), rw = std::min(band, W - r.x - r.w);
+    gfx::rectGrad(g, r.x - lw, 0, lw, H, black, col(LeftTop), col(LeftBottom), black);
+    gfx::rectGrad(g, r.x + r.w, 0, rw, H, col(RightTop), black, black, col(RightBottom));
+  }
+  if (r.y > 1) {  // topo e base
+    const float th = std::min(band, r.y), bh = std::min(band, H - r.y - r.h);
+    gfx::rectGrad(g, 0, r.y - th, W, th, black, black, col(TopRight), col(TopLeft));
+    gfx::rectGrad(g, 0, r.y + r.h, W, bh, col(BottomLeft), col(BottomRight), black, black);
+  }
+}
+
+// Estatísticas para nerds: lê o que o player já mede (nada novo por quadro); "na tela" é o ritmo real de quadros mostrados no último segundo.
+inline stats::Sample UiContext::statsSample() {
+  static int64_t lastShown = 0; static uint64_t lastAt = 0; static double shownFps = -1; static std::string lastId;
+  const uint64_t t = SDL_GetTicks();
+  if (lastId != playing.id || pl.shownFrames < lastShown) { lastId = playing.id; lastShown = pl.shownFrames; lastAt = t; shownFps = -1; }
+  else if (t - lastAt >= 1000) { shownFps = (pl.shownFrames - lastShown) * 1000.0 / double(t - lastAt); lastShown = pl.shownFrames; lastAt = t; }
+  stats::Sample s;
+  s.width = videoTex.w; s.height = videoTex.h; s.outputWidth = (int)g.extent.width; s.outputHeight = (int)g.extent.height;
+  s.sourceFps = pl.actualFps.load(); s.presentFps = pl.presentFps.load(); s.shownFps = shownFps;
+  s.shown = pl.shownFrames; s.dropped = pl.droppedFrames;
+  const auto media = pl.statMedia.read();
+  s.videoItag = media.videoItag; s.audioItag = media.audioItag; s.client = media.client;
+  s.bufferMs = pl.statBufferMs.load(); s.decodeMs = pl.statDecodeX10.load() >= 0 ? pl.statDecodeX10.load() / 10.0 : -1;
+  s.mbps = pl.statKbps.load() >= 0 ? pl.statKbps.load() / 1000.0 : -1;
+  s.version = std::string(updates::appVersion) + " #" + std::to_string(updates::buildId);
+  return s;
+}
+
+inline void UiContext::statsDraw() {
+  const auto rows = stats::rows(statsSample());
+  const float w = 720, h = 90 + (float)rows.size() * 42 + 70, x = (ui::W - w) / 2, y = std::max(30.f, (ui::H - h) / 2);
+  gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.55f});
+  gfx::shadow(g, x, y + 10, w, h, 24, 32, 0.6f);
+  gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
+  gfx::text(g, ui::F_BIG, tr(K::StatsTitle), x + 36, y + 28, ui::TEXT);
+  float ry = y + 90;
+  for (const auto& row : rows) {
+    gfx::text(g, ui::F_SMALL, tr(row.label), x + 36, ry + 6, ui::MUTED);
+    gfx::text(g, ui::F_SMALL, gfx::ellipsize(g, ui::F_SMALL, row.value, w * 0.5f), x + w - 36, ry + 6, ui::TEXT, 2);
+    ry += 42;
+  }
+  hint(g, x + 36, y + h - 46, "B", XB, tr(K::Back));
+}
+
 inline void UiContext::playerUpdate(uint64_t now) {
-  if (shelf.video != playing.id || screen != PLAYER) { shelf.video = playing.id; shelf.open = false; shelf.sel = 0; shelf.shortsFocus = 0; shelf.tab = 0; shelf.shortOpenedAt = SDL_GetTicks(); if (shelfChannel.id != captions.channelId) shelfChannel = NavPage{}; }
+  if (shelf.video != playing.id || (screen != PLAYER && !miniOn)) { shelf.video = playing.id; shelf.open = false; shelf.sel = 0; shelf.shortsFocus = 0; shelf.tab = 0; shelf.shortOpenedAt = SDL_GetTicks(); if (shelfChannel.id != captions.channelId) shelfChannel = NavPage{}; }
+  if (screen != PLAYER && !miniOn) p123.recovery = playback::Recovery{};  // C3: sair do player zera as tentativas (o quadro do miniplayer segue no player)
   if(pl.qualityModesReady.exchange(false)) {
       qualityKnown=true;
       offeredQualities.assign(pl.qualityAvailable.load());
       if(playerUI.panel==PlayerUI::QUALITY)playerUI.panelSel=offeredQualities.index(settings.videoMode);
   }
-  if (screen == PLAYER) {
+  if (screen == PLAYER || miniOn) {
     if(pl.manualQualityWarning.exchange(false)){manualNoticeUntil=now+10000;manualNoticeLines.clear();}
     if (pl.speakerLiveOnTv.exchange(false)) { toast = tr(K::LiveOnTv); toastUntil = now + 5000; }
     if (pl.speakerFallback.exchange(false)) {
@@ -464,25 +529,33 @@ inline void UiContext::playerUpdate(uint64_t now) {
         captions = {}; captionIndex = -1; captionLines.clear();
         captionLoader.request(i18n::code(settings.lang), settings.captionLang, &pl.media);
       }
+      p123MediaReady();  // C1 C2
     }
     if (captionLoader.pop(captions)) {
       captionIndex = -1; captionLines.clear();
       LOG("legendas: %s %s, %u frases, %u idiomas", captionVideo.c_str(), captions.selected.c_str(), (unsigned)captions.cues.size(), (unsigned)captions.tracks.size());
     }
+    p123Update(now);  // C1 C2 C3
 
   }
 }
 
-inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool behindLive, const display::CommentsPanel& commentPanel,
-                                  bool sleepWarning, double sleepLeft) {
+inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool behindLive, bool sleepWarning, double sleepLeft) {
   // Short: tela vertical própria; o painel de comentários (ou outro) desenha por cima dela, sem trocar para o player horizontal.
   const bool shortScene = playing.shortForm && !(ratePanel || sleepPanel || sleepWarning || shutdownAt || nextAt);
+  // Comentários: o vídeo (ou o Short) encolhe para a esquerda e segue tocando, e o painel fica à direita; não há controles do player por cima.
+  if (playerUI.panel == PlayerUI::COMMENTS_PANEL && pl.state != player::FAILED && !(ratePanel || sleepPanel || sleepWarning || shutdownAt || nextAt)) {
+    if (playing.shortForm) shortsDraw(now, t); else commentsScene(now, t);
+    commentsDraw(now);
+    return;
+  }
   if (shortScene) { shortsDraw(now, t); if (playerUI.panel == PlayerUI::NONE) return; }
   else {
     gfx::rect(g, 0, 0, ui::W, ui::H, rgb(0x000000), 0);
     float scale=g.scale, scaleX=g.scaleX, insetX=g.insetX, insetY=g.insetY;
     g.scaleX=g.scale=1; g.insetX=g.insetY=0;
     gfx::rect(g,0,0,g.extent.width,g.extent.height,rgb(0x000000));
+    ambientDraw();
     gfx::videoQuad(g,0,0,g.extent.width,g.extent.height,1,settings.videoFill);
     g.scale=scale; g.scaleX=scaleX; g.insetX=insetX; g.insetY=insetY;
   }
@@ -525,7 +598,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     const float pauseTipW = gfx::textWidth(g, ui::F_CARD, tr(pl.paused ? K::Resume : K::Pause)) + 24;
     const bool pauseTipBeside = 32 + 78 * k + clockText + 12 + pauseTipW + 12 <= ui::W - 32 - (8 + slots * 48) * k;
     const float metaShift = transportFocus && !pauseTipBeside ? pauseTipW + 4 : 0;
-    const std::string& title = !captions.title.empty() ? captions.title : pl.title.empty() ? playing.title : pl.title;
+    const std::string& title = dearrow::title(playing.id, !captions.title.empty() ? captions.title : pl.title.empty() ? playing.title : pl.title, !nav.musicNow);
     const std::string& channel = captions.channel.empty() ? playing.channel : captions.channel;
     if (metaChannel != channel || metaShift != metaShiftDrawn || metaDate != captions.date || metaLang != settings.lang) {
       metaChannel = channel; metaDate = captions.date; metaLang = settings.lang; metaShiftDrawn = metaShift;
@@ -588,11 +661,13 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     if (currentChapter && !options && !panelOpen) {
       overlayChapter.update(g, ui::F_META, currentChapter->title.c_str(), 430 * k);
       gfx::text(g, ui::F_META, overlayChapter.text, 46 + leftW, cy - g.fonts[ui::F_META].lineH / 2 + 1, ui::TEXT);
+      p123ChapterHint(46 + leftW + overlayChapter.width + 18, cy, ui::W - 32 - (8 + slots * 48) * k - 12);  // C1
     }
 
     if(seekHold.active) {
       if(seekSecond!=int(seekHold.target)){seekSecond=int(seekHold.target);seekLabel=std::string(tr(K::SeekTarget))+fmtTime(seekHold.target);}
       gfx::text(g,ui::F_H2,seekLabel,ui::W/2,std::min(490.f,hintY-8-g.fonts[ui::F_H2].lineH),ui::TEXT,1);
+      p123SeekPreview(std::min(490.f,hintY-8-g.fonts[ui::F_H2].lineH)-10,bx,bw);  // C2
     }
     constexpr icons::PlayerIcon symbols[] = {icons::CLOSED_CAPTIONING, icons::GEAR, icons::SPEAKER_HIGH, icons::TRANSLATE_PLAYER,
                                              icons::MOON, icons::THUMBS_UP, icons::THUMBS_DOWN, icons::CHAT_CIRCLE_TEXT, icons::GAUGE, icons::REPEAT, icons::USER_CIRCLE, icons::BROADCAST};
@@ -699,38 +774,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
       }
     }
   }
-  if (playerUI.panel==PlayerUI::COMMENTS_PANEL) {
-    float x=commentPanel.x,y=commentPanel.y,w=commentPanel.w,h=commentPanel.h;
-    gfx::rect(g,0,0,ui::W,ui::H,{0,0,0,.35f});
-    gfx::shadow(g,x,y+10,w,h,24,32,.6f); gfx::rect(g,x,y,w,h,ui::SURFACE,24);
-    gfx::text(g,ui::F_BIG,tr(K::Comments),x+36,y+26,ui::TEXT);
-    int count=(int)extras.page.items.size();
-    if (extras.loading || !extras.page.error.empty() || (!count && extras.page.continuation.empty())) {
-      const char* message=tr(extras.loading ? K::Loading : !extras.page.error.empty() ? K::CommentsFailed : K::CommentsEmpty);
-      static const char* previous=nullptr; static float previousWidth=0, previousLineH=0;
-      static std::vector<std::string> lines;
-      if (message!=previous || previousWidth!=w || previousLineH!=commentPanel.lineH) {
-        lines=gfx::wrap(g,ui::F_BODY,message,w-72,3); previous=message; previousWidth=w; previousLineH=commentPanel.lineH;
-      }
-      for (size_t i=0;i<lines.size();++i) gfx::textBox(g,ui::F_BODY,lines[i],x+36,y+120+i*commentPanel.lineH,w-72,ui::MUTED);
-    } else if (extras.selected<count) {
-      const auto& comment=extras.page.items[extras.selected];
-      if (commentIndex!=extras.selected) {
-        commentIndex=extras.selected; commentLines=gfx::wrap(g,ui::F_BODY,comment.text,w-90,500);
-        commentAuthor.update(g,ui::F_H2,comment.author.c_str(),w-100);
-        commentMeta.update(g,ui::F_SMALL,(comment.time+"   ·   "+comment.likes+" "+tr(K::Like)).c_str(),w-100);
-        commentPosition=std::to_string(extras.selected+1)+" / "+std::to_string(count);
-      }
-      gfx::textBox(g,ui::F_H2,commentAuthor.text,x+36,y+86,w-100,ui::TEXT);
-      gfx::textBox(g,ui::F_SMALL,commentMeta.text,x+36,y+commentPanel.metaY,w-100,ui::MUTED);
-      for (int i=extras.line;i<std::min((int)commentLines.size(),extras.line+commentPanel.lines);++i)
-        gfx::textBox(g,ui::F_BODY,commentLines[i],x+36,y+commentPanel.bodyY+(i-extras.line)*commentPanel.lineH,w-90,ui::TEXT);
-      gfx::text(g,ui::F_SMALL,commentPosition,x+w-36,y+36,ui::MUTED,2);
-    } else gfx::text(g,ui::F_H2,tr(K::CommentsMore),x+36,y+130,ui::TEXT);
-    float hx=hint(g,x+36,y+h-44,tr(K::BtnVertical),XG,tr(K::Scroll));
-    if (!extras.page.error.empty() || extras.selected>=count) hx=hint(g,hx,y+h-44,"A",XA,tr(K::Open));
-    hint(g,hx,y+h-44,"B",XB,tr(K::Back));
-  } else if (playerUI.panel==PlayerUI::SPEED_PANEL) {
+  if (playerUI.panel==PlayerUI::SPEED_PANEL) {
     float w=ui::large ? std::min(760.f,ui::W-80) : 580, x=(ui::W-w)/2, y=155, h=370, step=(w-72)/4;
     gfx::rect(g,0,0,ui::W,ui::H,{0,0,0,.55f}); gfx::shadow(g,x,y+10,w,h,24,32,.6f);
     gfx::rect(g,x,y,w,h,ui::SURFACE,24); gfx::text(g,ui::F_BIG,tr(K::PlaybackSpeed),x+36,y+26,ui::TEXT);
@@ -744,6 +788,10 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     hx=hint(g,hx,y+h-44,"A",XA,tr(K::SleepApply)); hint(g,hx,y+h-44,"B",XB,tr(K::Back));
   } else if (playerUI.panel == PlayerUI::SOUND) {
     soundPanelDraw(SoundPanel{true, playerUI.panelSel}, now);
+  } else if (playerUI.panel == PlayerUI::CHAPTERS) {
+    p123ChaptersDraw(now);  // C1
+  } else if (playerUI.panel == PlayerUI::STATS) {
+    statsDraw();
   } else if (playerUI.panel != PlayerUI::NONE) {
     bool list=playerUI.panel==PlayerUI::TRACKS || playerUI.panel==PlayerUI::QUALITY;
     float w = 720, h = playerUI.panel==PlayerUI::QUALITY?490:list?430:330, x = (ui::W - w) / 2, y = playerUI.panel==PlayerUI::QUALITY?100:list?140:190;
@@ -788,7 +836,8 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     }
     float hx = hint(g, x + 36, y + h - 42, tr(K::BtnVertical), XG, tr(K::ChooseRow));
     hx = hint(g, hx, y + h - 42, "A", XA, tr(K::SleepApply));
-    hint(g, hx, y + h - 42, "B", XB, tr(K::Back));
+    hx = hint(g, hx, y + h - 42, "B", XB, tr(K::Back));
+    if (playerUI.panel == PlayerUI::QUALITY) hint(g, hx, y + h - 42, "Y", XY, tr(K::StatsTitle));
   }
   if (ratePanel) {
     // dois botões redondos com o joinha, como no YouTube: aceso (cheio, na cor de destaque) o que está marcado
@@ -822,7 +871,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     gfx::rect(g, tx, ty, tw, th, ui::SURFACE2, 12);
     if (const Thumbs::Slot* s = thumbs.get(thumbsWorker, upNext.id, frame, true)) gfx::image(g, s->tex, tx, ty, tw, th, 12);
     float cx = tx + tw + 28, cw = x + w - 32 - cx, cy = ty + 2;
-    for (auto& line : gfx::wrap(g, ui::F_H2, upNext.title, cw, 2)) { gfx::textBox(g, ui::F_H2, line, cx, cy, cw, ui::TEXT); cy += 30; }
+    for (auto& line : gfx::wrap(g, ui::F_H2, dearrow::title(upNext.id, upNext.title, !nav.musicNow), cw, 2)) { gfx::textBox(g, ui::F_H2, line, cx, cy, cw, ui::TEXT); cy += 30; }
     if (!upNext.channel.empty()) gfx::text(g, ui::F_CHAN, gfx::ellipsize(g, ui::F_CHAN, upNext.channel, cw), cx, cy + 8, ui::MUTED);
     float hx = hint(g, x + 32, y + h - 52, "A", XA, tr(K::WatchNow));
     hint(g, hx, y + h - 52, "B", XB, tr(K::Cancel));
@@ -831,7 +880,8 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     spinner(g, ui::W / 2, ui::H / 2, 26, t);
     gfx::text(g, ui::F_BODY, tr(K::Loading), ui::W / 2, ui::H / 2 + 46, ui::TEXT, 1);
   }
-  if (pl.state == player::FAILED && !panelOpen) {
+  if (!panelOpen) p123RecoveryDraw(now, t);  // C3: enquanto retoma, sem o cartão de falha
+  if (pl.state == player::FAILED && !panelOpen && !p123.recovery.active(now)) {  // C3
     float w=std::min(900.f,ui::W-100);
     const auto lines=gfx::wrap(g,ui::F_BODY,tr(i18n::playerError(pl.error)),w-64,3);
     const float lineH=g.fonts[ui::F_BODY].lineH+4, h=std::max(190.f,76+lineH*(float)lines.size()+74), y=(ui::H-h)/2;

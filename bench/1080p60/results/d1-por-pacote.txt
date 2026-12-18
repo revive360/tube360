@@ -1,0 +1,42 @@
+== ref137s LF=48
+frames 601 loops 1 skip_loop 48 mean_ms 41.244 p50 41.656 p95 55.778 adler cb5e7090 samples 24995
+instr_por_quadro 95.197 M  ciclos_por_quadro 54.746 M  ipc 1.74
+por_pacote: pacotes_decodificados 601 quadros_entregues 601 mean_cpu_ms_por_pacote 41.252 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+por_pacote: pacotes_decodificados 601 quadros_entregues 601 mean_cpu_ms_por_pacote 41.252 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+== ref137s LF=0
+frames 601 loops 1 skip_loop 0 mean_ms 63.737 p50 63.703 p95 87.064 adler 202dc353 samples 38591
+instr_por_quadro 139.499 M  ciclos_por_quadro 80.949 M  ipc 1.72
+por_pacote: pacotes_decodificados 601 quadros_entregues 601 mean_cpu_ms_por_pacote 63.746 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+por_pacote: pacotes_decodificados 601 quadros_entregues 601 mean_cpu_ms_por_pacote 63.746 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+== ref137s LF=48 FASTNR
+frames 601 loops 1 skip_loop 48 mean_ms 35.682 p50 36.442 p95 49.921 adler cc014111 samples 21544
+instr_por_quadro 89.528 M  ciclos_por_quadro 48.405 M  ipc 1.85
+por_pacote: pacotes_decodificados 601 quadros_entregues 601 mean_cpu_ms_por_pacote 35.690 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+== bbb299 LF=48
+frames 1255 loops 1 skip_loop 48 mean_ms 33.450 p50 30.621 p95 47.777 adler e9118441 samples 40132
+instr_por_quadro 72.241 M  ciclos_por_quadro 40.290 M  ipc 1.79
+por_pacote: pacotes_decodificados 1255 quadros_entregues 1201 mean_cpu_ms_por_pacote 32.020 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+por_pacote: pacotes_decodificados 1255 quadros_entregues 1201 mean_cpu_ms_por_pacote 32.020 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+== bbb299 LF=0
+frames 1255 loops 1 skip_loop 0 mean_ms 37.676 p50 32.855 p95 58.403 adler 4a56d58c samples 45567
+instr_por_quadro 88.419 M  ciclos_por_quadro 48.560 M  ipc 1.82
+por_pacote: pacotes_decodificados 1255 quadros_entregues 1201 mean_cpu_ms_por_pacote 36.063 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+por_pacote: pacotes_decodificados 1255 quadros_entregues 1201 mean_cpu_ms_por_pacote 36.063 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+== bbb299 LF=48 FASTNR
+frames 1255 loops 1 skip_loop 48 mean_ms 29.368 p50 27.590 p95 40.232 adler f2bbda02 samples 35437
+instr_por_quadro 67.901 M  ciclos_por_quadro 38.146 M  ipc 1.78
+por_pacote: pacotes_decodificados 1255 quadros_entregues 1201 mean_cpu_ms_por_pacote 28.112 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+== live299 LF=48
+frames 1479 loops 1 skip_loop 48 mean_ms 33.552 p50 28.432 p95 35.871 adler 12fe7e13 samples 40490
+instr_por_quadro 64.927 M  ciclos_por_quadro 36.349 M  ipc 1.79
+por_pacote: pacotes_decodificados 1479 quadros_entregues 1200 mean_cpu_ms_por_pacote 27.230 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+por_pacote: pacotes_decodificados 1479 quadros_entregues 1200 mean_cpu_ms_por_pacote 27.230 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+== live299 LF=0
+frames 1479 loops 1 skip_loop 0 mean_ms 56.258 p50 41.982 p95 68.488 adler 064c2d09 samples 68299
+instr_por_quadro 110.228 M  ciclos_por_quadro 59.452 M  ipc 1.85
+por_pacote: pacotes_decodificados 1479 quadros_entregues 1200 mean_cpu_ms_por_pacote 45.653 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+por_pacote: pacotes_decodificados 1479 quadros_entregues 1200 mean_cpu_ms_por_pacote 45.653 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)
+== live299 LF=48 FASTNR
+frames 1479 loops 1 skip_loop 48 mean_ms 29.902 p50 23.064 p95 36.507 adler 17124bfa samples 36294
+instr_por_quadro 53.760 M  ciclos_por_quadro 31.198 M  ipc 1.72
+por_pacote: pacotes_decodificados 1479 quadros_entregues 1200 mean_cpu_ms_por_pacote 24.268 (instr e ciclos acima tambem sao por PACOTE: o pre-roll do edit list e decodificado e nao entregue)

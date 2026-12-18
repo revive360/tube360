@@ -1,5 +1,40 @@
 # Screenshot notes
 
+## 0.4.5 captures
+
+The 0.4.5 images come from the desktop app of this release (`lanc-045`, version string 0.4.5), with the production UI, captured at 1920×1080 and saved for the README at 1280×720 (JPEG, no metadata). The app is the normal PC build relinked with the same development-only capture transport as 0.4.1 and 0.4.3 (kept outside the repository): it only reaches the network for public YouTube data, without any sign-in, and refuses any request that carries an Authorization header. Offscreen SDL, dummy audio. No account is connected in these images (guest mode); the Home, search, channel, video, Music and Podcasts content is public YouTube data as it was on 2026-12-17. SponsorBlock data is the public community database.
+
+| File in `docs/img/` | Content |
+|---|---|
+| `miniplayer.jpg` | Home with a video playing in the miniplayer (Veritasium, public) |
+| `stats.jpg` | Stats for nerds over the player |
+| `music-speed.jpg` | Music Now playing with the speed panel open |
+| `podcasts.jpg` | Music, Podcasts tab scrolled to the Outer space and Cold cases rows (public shows) |
+| `home-loading.jpg` | Home while loading: placeholder cards |
+| `search-instant.jpg` | Search showing results while typing |
+| `search-avatar.jpg` | Search with a channel result: round avatar, verified badge, views and dates |
+| `channel-cards.jpg` | Channel page: subscribers and videos in the header, views and age on every card |
+
+The site uses the miniplayer and speed-panel captures in `site/src/assets/v045/{en,pt-BR}/` (WebP). They illustrate layout on the PC renderer; they do not measure Xbox frame rate.
+
+## 0.4.3 captures
+
+Six README images come from the 0.4.3 desktop app (tree `lanc-043`), with the production UI at 1280×720 (640×480 for the 4:3 settings one), saved as JPEG without metadata. The app is the normal PC build relinked with a development-only capture transport (the same `capture-transport.cpp` the 0.4.1 captures used, kept outside the repository): it answers from a local cache of public YouTube responses and only goes to the network, without any sign-in, for what the cache lacks. It refuses any request that carries an Authorization header, so no real account can be reached. Offscreen SDL, dummy audio.
+
+The account is the fictional "Demo" one, driven through recorded fixtures: its Home lists real public videos (the same set as the 0.4.1 Home) and the watched bars come from a seeded local history of those public ids. The comment texts are fictional ("Demo viewer N"; no creator, pinned or heart badge) and appear beside a real public video fetched live (Veritasium, WbM7GP7QoEM, one frame). The names, the Pinned, Creator and Author badges, the creator heart, likes, reply counts and dates all come from the fixture: Veritasium did not write, pin or heart any of these comments. The lyrics are the public-domain hymn "Amazing Grace" on the track by Sissel (YouTube Music video `RvEt0cBxhGE`), with the timed text YouTube Music itself serves (source line "Musixmatch" visible on screen); no lyrics were written for the capture. The cover, thumbnails and titles are the real public ones.
+
+| File in `docs/img/` | Content |
+|---|---|
+| `comments-replies.jpg` | Comments panel beside the video, replies to a comment open (fictional comments, no badges) |
+| `lyrics.jpg` | Music Now playing, Lyrics tab, the line being sung highlighted |
+| `home-watched.jpg` | Home on For you, with the watched-progress bar on the cards |
+| `screen-shape.jpg` | Settings, Video, Screen shape: 4:3, at 640×480, with the help line of 0.4.3 |
+| `screen-shape-hd.jpg` | The same row in HD (1280×720), greyed out because the option only applies to 480 outputs |
+| `icons-360.jpg` | Music Now playing with Button icons set to Xbox 360 |
+| `keyboard-qwerty.jpg` | Search with the QWERTY keyboard, real public suggestions |
+
+The site uses the same captures in `site/src/assets/v043/{en,pt-BR}/` (WebP, the pt-BR ones with the app in Portuguese; the 4:3 one there is the same Settings capture at 640×480). Card stats on the Home (views, "months ago") stay in English in the Portuguese capture because the fixture carries them as text, as in 0.4.1. They illustrate layout on the PC renderer; they do not measure Xbox frame rate.
+
 ## 0.4.1 captures
 
 The README table uses the 0.4.1 images below. They were captured from the 0.4.1 desktop app (commit 229f6af plus the Music Home fix 709e05c) with the production UI, at 1920×1080 and downscaled to 1280×720, saved as JPEG without metadata.

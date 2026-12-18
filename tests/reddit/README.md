@@ -17,7 +17,7 @@ python3 tests/reddit/ui.py .work/f32/ui
 ```bash
 cmake --build client/build -j2 --target tube360 tube360-quality-fixture manual-quality-test display-layout-test
 client/build/manual-quality-test .work/f32/item14/contracts
-client/build/display-layout-test bench
+client/build/display-layout-test client/src/yt
 python3 tests/reddit/manual_quality.py .work/f32/item14/manual .work/f32/media sources
 python3 tests/reddit/manual_quality.py .work/f32/item14/manual .work/f32/media ui
 python3 tests/reddit/manual_quality.py .work/f32/item14/manual .work/f32/media warnings

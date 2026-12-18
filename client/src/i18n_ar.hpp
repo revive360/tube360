@@ -23,7 +23,12 @@ inline const char* arabic(Key key) {
     case Key::SearchApply: return "تطبيق";
     case Key::SearchClear: return "مسح الفلاتر";
     case Key::SearchAny: return "أي مدة أو تاريخ";
-    case Key::KeyboardToggle: return "عربي / لاتيني";
+    case Key::KeyboardArabic: return "لوحة عربية";
+    case Key::KeyboardLatin: return "لوحة لاتينية";
+    case Key::SettingKeyboardLayout: return "لوحة مفاتيح البحث";
+    case Key::KeyboardLayoutAbc: return "ABC (أبجدي)";
+    case Key::KeyboardLayoutQwerty: return "QWERTY";
+    case Key::KeyboardLayoutHelp: return "ترتيب حروف لوحة المفاتيح على الشاشة في البحث. يمكن الكتابة أيضاً بلوحة Chatpad أو بلوحة مفاتيح USB.";
     case Key::ArabicFontMissing: return "خطوط العربية مفقودة. انسخ ملفات noto-sans-arabic بجانب default.xex وtube360.xex.";
     case Key::None: return "";
     case Key::LauncherOpening: return "Tube360 – جارٍ الفتح…";
@@ -127,6 +132,21 @@ inline const char* arabic(Key key) {
     case Key::CommentsEmpty: return "التعليقات غير متاحة لهذا الفيديو.";
     case Key::CommentsFailed: return "تعذّر تحميل التعليقات. اضغط A للمحاولة.";
     case Key::CommentsMore: return "المزيد من التعليقات";
+    case Key::CommentsNavigate: return "تنقّل";
+    case Key::CommentsAction: return "إجراء";
+    case Key::CommentsSort: return "ترتيب";
+    case Key::CommentsTop: return "الأبرز";
+    case Key::CommentsNewest: return "الأحدث";
+    case Key::CommentsReplies: return "الردود";
+    case Key::CommentsReplyOne: return "ردّ";
+    case Key::CommentsReplyMany: return "ردود";
+    case Key::CommentsMoreReplies: return "عرض المزيد من الردود";
+    case Key::CommentsPinned: return "مثبّت";
+    case Key::CommentsCreator: return "صاحب القناة";
+    case Key::CommentsAuthor: return "الكاتب";
+    case Key::CommentsRepliesFailed: return "تعذّر تحميل الردود. اضغط A للمحاولة.";
+    case Key::CommentsRepliesEmpty: return "لا توجد ردود لعرضها.";
+    case Key::CommentsMoreFailed: return "تعذّر تحميل المزيد.";
     case Key::Scroll: return "تمرير";
     case Key::PlaybackSpeed: return "سرعة التشغيل";
     case Key::SpeedLive: return "غير متاح أثناء البث المباشر";
@@ -232,6 +252,9 @@ inline const char* arabic(Key key) {
     case Key::SignedInAs: return "متصل باسم ";
     case Key::Pending: return "بانتظار الدخول";
     case Key::SavedAutomatically: return "تُحفظ التغييرات تلقائيًا.";
+    case Key::StorageFull: return "مساحة التخزين ممتلئة. حرّر بعض المساحة.";
+    case Key::StorageWriteFailed: return "تعذّرت الكتابة. تحقق من وحدة تخزين التطبيق.";
+    case Key::StorageUsb: return "قد تتأخر الكتابة على USB. استخدم القرص الداخلي عند الحاجة.";
     case Key::SaveFailed: return "تعذّر حفظ الإعدادات على هذا الجهاز";
     case Key::NoSpeaker: return "لا توجد سماعة مُعدّة";
     case Key::SpeakerChecking: return "جارٍ البحث عن سماعة…";
@@ -320,6 +343,8 @@ inline const char* arabic(Key key) {
     case Key::SponsorSkip: return "تخطي الرعاية";
     case Key::SponsorSkipped: return "تم تخطي الرعاية";
     case Key::SponsorUndo: return "العودة";
+    case Key::SettingDeArrow: return "عناوين DeArrow";
+    case Key::DeArrowHelp: return "يستبدل عناوين الفيديو المضلِّلة بعناوين كتبها مجتمع DeArrow. العناوين: DeArrow، sponsor.ajay.app";
     case Key::ClockWrong: return "اضبط تاريخ الجهاز ووقته";
     case Key::ConsoleClock: return "ساعة الجهاز: ";
     case Key::TLSFailed: return "فشل الاتصال الآمن. تحقق من تحديثات التطبيق.";
@@ -338,6 +363,7 @@ inline const char* arabic(Key key) {
     case Key::StartupTimeout: return "لم يبدأ التطبيق خلال 20 ثانية.";
     case Key::StartupExit: return "خروج";
     case Key::SeekTarget: return "الانتقال إلى ";
+    case Key::Video720: return "720p · 30 fps";
     case Key::Video480: return "480p";
     case Key::Video360: return "360p";
     case Key::Video240: return "240p";
@@ -469,6 +495,10 @@ inline const char* arabic(Key key) {
     case Key::TextSizeLarge: return "كبير";
     case Key::TextSizeLarger: return "أكبر";
     case Key::TextSizeHelp: return "نص أكبر وأعمدة أقل. شاشات SD تستخدم حجم كبير على الأقل.";
+    case Key::SettingButtonIcons: return "أيقونات الأزرار";
+    case Key::ButtonIconsSeries: return "Xbox One / Series";
+    case Key::ButtonIcons360: return "Xbox 360";
+    case Key::ButtonIconsHelp: return "أيقونات ذراع One/Series أو 360. مع 360 يتحول View وMenu إلى Back وStart.";
 
     case Key::QuitTitle: return "الخروج من Tube360؟";
     case Key::AnswerYes: return "نعم";
@@ -477,6 +507,55 @@ inline const char* arabic(Key key) {
     case Key::NoLocalHistory: return "ستظهر هنا الفيديوهات التي تشاهدها على هذا الجهاز.";
     case Key::NoLocalLater: return "ستظهر هنا الفيديوهات التي تحفظها للمشاهدة لاحقًا على هذا الجهاز.";
     case Key::ListLoadFailed: return "تعذّر التحميل. اضغط A للمحاولة.";
+
+    case Key::Chapters: return "الفصول";
+    case Key::ChaptersGo: return "الانتقال إلى الفصل";
+    case Key::PlayerReconnecting: return "جارٍ إعادة الاتصال…";
+
+    case Key::SettingScreenShape: return "شكل الشاشة";
+    case Key::ScreenShapeAuto: return "تلقائي";
+    case Key::ScreenShapeWide: return "16:9";
+    case Key::ScreenShapeStandard: return "4:3";
+    case Key::ScreenShapeHelp: return "مضغوطة أو ممدودة؟ أوقف أولًا 16:9 Enhanced أو Wide أو Zoom في التلفاز. لمخرج 480 فقط.";
+    case Key::SettingSyncedLyrics: return "الكلمات المتزامنة";
+    case Key::SyncedLyricsHelp: return "تُبرز الموسيقى السطر الذي يُغنّى الآن. تأتي الكلمات من YouTube Music نفسه، ولا يستلم أي خادم آخر العنوان أو الفنان.";
+
+    case Key::SettingStableVolume: return "مستوى صوت ثابت";
+    case Key::StableVolumeHelp: return "يوازن الفيديوهات والأغاني العالية الصوت فلا تحتاج لتعديل الصوت كثيرًا. يخفض فقط ما هو أعلى من المعتاد ولا يرفع الهادئ أبدًا. تحتفظ مكبرات الصوت (Nest) بمستوى صوتها الخاص.";
+    case Key::QueueRemoveVideo: return "إزالة من قائمة الانتظار";
+    case Key::QueueRemoved: return "أُزيل من قائمة الانتظار";
+    case Key::QueueFull: return "قائمة الانتظار ممتلئة (50 فيديو).";
+    case Key::QualitySdNote: return "يعرض تلفازك حتى 480 فقط. تُصغَّر هذه الجودة على الشاشة.";
+    case Key::BadgePrivate: return "خاص";
+    case Key::BadgeUnlisted: return "غير مدرج";
+    case Key::SoundFindSpeakers: return "البحث عن مكبرات الصوت";
+
+    case Key::MiniExpand: return "تكبير";
+
+    case Key::StatsTitle: return "إحصائيات للمتقدمين";
+    case Key::StatsResolution: return "الدقة";
+    case Key::StatsCodec: return "الترميز / itag";
+    case Key::StatsFps: return "الإطارات (المصدر · الهدف · المعروض)";
+    case Key::StatsDropped: return "المفقودة / الإجمالي";
+    case Key::StatsBuffer: return "المخزن المؤقت · فك الترميز";
+    case Key::StatsBandwidth: return "الشبكة";
+    case Key::StatsClient: return "عميل YouTube";
+    case Key::StatsVersion: return "الإصدار";
+
+    case Key::HighlightSkip: return "انتقل إلى أفضل لحظة";
+
+    case Key::SettingAmbient: return "الإضاءة المحيطة";
+
+    case Key::SettingCardPreview: return "معاينة متحركة";
+    case Key::MusicSpeed: return "السرعة";
+    case Key::MusicSpeedHelp: return "تُشغَّل الموسيقى والبودكاست بهذه السرعة. تبقى النغمة كما هي.";
+    case Key::SettingCrossfade: return "الانتقال بين المقاطع";
+    case Key::CrossfadeHelp: return "يمتزج مقطع بالذي بعده. عند الإيقاف تتابع المقاطع دون فاصل. لا يُستخدم في الألبومات ولا البودكاست.";
+    case Key::SettingMusicQuality: return "جودة صوت الموسيقى";
+    case Key::MusicQualityAuto: return "تلقائية";
+    case Key::MusicQualityLow: return "منخفضة (توفّر البيانات)";
+    case Key::MusicQualityHigh: return "عالية";
+    case Key::MusicQualityHelp: return "التلقائية هي الجودة المعتادة. المنخفضة تستهلك نحو نصف البيانات.";
 
     default: return nullptr;  // Strings novas usam inglês até receberem tradução.
   }

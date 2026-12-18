@@ -283,7 +283,7 @@ class Runner:
         destination.mkdir(exist_ok=True)
         errors, saved = [], []
         for remote, name, is_directory in self.walk(self.root, deadline):
-            if is_directory or (not name.lower().endswith('.log') and name != 'update-app-state.json'):
+            if is_directory or (not name.lower().endswith('.log') and name not in ('launcher.log.1', 'update-app-state.json')):
                 continue
             relative = remote[len(self.root)+1:].replace('\\', '/')
             try:
@@ -372,6 +372,11 @@ class Runner:
                 continue
             try:
                 data = self.optional_get(name, deadline)
+                if name == 'launcher.log' and before and not data.startswith(before):
+                    previous = self.optional_get(name + '.1', deadline)
+                    if previous.startswith(before):
+                        data = previous[len(before):] + data
+                    before = b''
             except (OSError, self.remote.module.XbdmError) as error:
                 observation['network_error'] = str(error)
                 continue

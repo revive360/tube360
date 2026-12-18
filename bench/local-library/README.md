@@ -1,5 +1,7 @@
 # F44 — biblioteca local e miniaturas
 
+> Since 0.4.3 the YouTube core (`client/src/yt`) and its fixtures and benches (`bench/catalog`, `bench/search*`, `bench/nsig`, `bench/sponsorblock`, `bench/standalone/fixtures`) are private. Commands below that use them need the core attached (`tools/init-core.sh`).
+
 Da raiz do worktree:
 
 ```sh
@@ -17,7 +19,7 @@ parcial, erro em fsync e falha no rename e exige a preservação byte a byte do 
 roundtrip, limites, LRU, arquivo inválido/truncado/grande, limpeza e fronteiras de retomada. O teste do
 worker disputa 300 snapshots com um clear final e relê o arquivo depois do join.
 
-O teste de canal usa Vídeos/Ao vivo/Playlists de `bench/catalog/fixtures` e a nova gravação de Shorts.
+O teste de canal usa Vídeos/Ao vivo/Playlists de `client/src/yt/bench/catalog/fixtures` e a nova gravação de Shorts.
 Também roda os quatro testes anteriores de catálogo/OAuth/membros/conta, com transportes falsos.
 
 O E2E religa os objetos de produção do app trocando somente HTTPS pelo replay fechado. HOME, XDG,

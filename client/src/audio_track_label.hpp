@@ -15,5 +15,5 @@ inline std::string audioTrackLabel(const yt::AudioTrack& track, i18n::Lang lang)
 
 inline i18n::Key videoModeLabel(int mode) {
   using K=i18n::Key;
-  return mode==playback::FAST?K::Video720Fast:mode==playback::DETAIL?K::Video1080Detail:mode==playback::FIXED480?K::Video480:mode==playback::FIXED360?K::Video360:mode==playback::FIXED240?K::Video240:mode==playback::FIXED144?K::Video144:K::Automatic;
+  return mode==playback::FAST?K::Video720Fast:mode==playback::DETAIL?K::Video1080Detail:mode==playback::FIXED720?K::Video720:mode==playback::FIXED480?K::Video480:mode==playback::FIXED360?K::Video360:mode==playback::FIXED240?K::Video240:mode==playback::FIXED144?K::Video144:K::Automatic;
 }

@@ -5,7 +5,7 @@ namespace updates {
 struct UI {
     Status status;
     unsigned revision=0;
-    bool open=false,large=false;
+    bool open=false,large=false,buttons360=false;
     string title,installed,size;
     std::vector<string> bannerLines;
     float width=0;
@@ -14,8 +14,8 @@ struct UI {
     i18n::Lang language=i18n::Lang::EN;
     void poll(Service& service,gfx::Gfx& g,i18n::Lang lang) {
         unsigned next=service.poll(status,revision);
-        if(next!=revision || lang!=language || width!=ui::W || large!=ui::large) {
-            revision=next;language=lang;width=ui::W;large=ui::large;
+        if(next!=revision || lang!=language || width!=ui::W || large!=ui::large || buttons360!=ui::buttons360) {
+            revision=next;language=lang;width=ui::W;large=ui::large;buttons360=ui::buttons360;
             float content=std::min(712.f,ui::W-160);
             installed=gfx::ellipsize(g,ui::F_SMALL,string(i18n::get(lang,K::UpdateInstalled))+appVersion+" · #"+std::to_string(buildId),content);
             char bytes[48];std::snprintf(bytes,sizeof(bytes),"%.1f MiB",status.app.size/1048576.);
@@ -27,7 +27,7 @@ struct UI {
             bannerLines=gfx::wrap(g,ui::F_SMALL,notice,std::min(476.f,ui::W-160)-40,2);
             notes=gfx::wrap(g,ui::F_BODY,lang==i18n::Lang::PT?status.app.notesPt:status.app.notesEn,content,2);
             K key=status.state==State::IDLE?K::UpdateCurrent:status.state==State::CHECK_FAILED?K::UpdateCheckFailed:status.state==State::CHECKING?K::UpdateChecking:status.state==State::READY?K::UpdateReady:status.state==State::ERROR?(status.error=="setup"?K::UpdateSetup:K::UpdateFailed):status.state==State::DOWNLOADING?K::UpdateDownloading:K::UpdateNextStart;
-            messages=gfx::wrap(g,ui::F_SMALL,i18n::get(lang,key),content,3);
+            messages=gfx::wrap(g,ui::F_SMALL,ctl::buttonNames(i18n::get(lang,key),ui::buttons360),content,3);
         }
     }
     string settingsValue(i18n::Lang) const {

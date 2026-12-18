@@ -1,5 +1,7 @@
 # Native playback on Xbox 360
 
+> Since 0.4.3 the YouTube core (`client/src/yt`) and its fixtures and benches (`bench/catalog`, `bench/search*`, `bench/nsig`, `bench/sponsorblock`, `bench/standalone/fixtures`) are private. Commands below that use them need the core attached (`tools/init-core.sh`).
+
 The client runs YouTube on the console. Account, catalogue, Music, phone receiver and speaker control do not
 need a PC or any Python/Node service. This supersedes the pre-integration plan formerly kept in this document.
 Its dated measurements remain in Git (`git show 8236373:docs/STANDALONE.md`) and the benchmark fixtures;
@@ -10,7 +12,7 @@ they describe those earlier experiments, not the current feature boundary.
 | Feature | Current implementation |
 |---|---|
 | Public home/next | `client/src/yt/client.cpp`, native HTTPS, parsed responses and bounded workers/caches. |
-| Public search | `yt/catalog.hpp`: typed results, native params/continuations and cache. `yt/search.hpp`, `search_worker.hpp`, `search_ui.hpp`: anonymous bounded suggestions and controller filters. [Contract and qualification](SEARCH.md). |
+| Public search | `yt/catalog.hpp`: typed results, native params/continuations and cache. `yt/search.hpp`, `search_worker.hpp`, `search_ui.hpp`: anonymous bounded suggestions and controller filters. The search contract is part of the private core. |
 | Account | `console_account.cpp`: TV-code OAuth, refresh, logout, account artwork, recommendations, history/progress, ratings, subscriptions, Watch later and library. Stored beside the app in `yt-console-account.json`. |
 | Channels/playlists/Music | `catalog.hpp`, `navigation.hpp`, `music_navigation.hpp`: native catalogue, account continuations and local queues. Music tries TVHTML5/FEtopics_music with the existing TV grant after a WEB_REMIX refusal, then labels any public fallback. [Account Music and console validation](MUSIC-ACCOUNT.md). |
 | Video and TV sound | `player_h264.hpp`, `h264.hpp`: FFmpeg AVC/AAC, direct VOD ranges or HLS. Selection, decode and buffering stay outside rendering. |
@@ -56,7 +58,7 @@ Original is preferred over automatic dubs. Interface-language preference falls b
 ## Nest and phone
 
 `nest.txt` has `<host> [port]` on line 1 (8009 by default), then a display name on line 2. No leading comments.
-Discovery uses the configured host; the speaker fetches the signed audio URL itself. See [protocol](PROTOCOL.md#direct-cast-from-the-console).
+Discovery uses the configured host; the speaker fetches the signed audio URL itself. The protocol notes are part of the private core.
 
 Brief Wi-Fi interruptions preserve the speaker route/clock. TV sound waits for confirmed speaker silence;
 a control-channel failure can leave a silent interval. Pending STOP survives video exit and is journaled for

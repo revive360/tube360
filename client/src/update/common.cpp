@@ -67,6 +67,8 @@ bool updateUrl(const string& u) {
         }
         return false;
     }
+    // Regras v2 (cifradas): só este prefixo no host do projeto; app.json e o executável seguem no GitHub.
+    if (h=="tube360.hypermind.space") return u.compare(0,41,"https://tube360.hypermind.space/rules/v2/")==0;
     return h=="release-assets.githubusercontent.com" || h=="objects.githubusercontent.com";
 }
 string read(const string& path,size_t max) {

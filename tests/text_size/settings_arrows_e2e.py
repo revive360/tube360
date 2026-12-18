@@ -39,14 +39,15 @@ def gap(path):
     return min(gray) - max(x for x, _ in red) - 1
 
 
-for lang, height, size in (('ar', 480, 2), ('ar', 480, 1), ('ar', 720, 2), ('ar', 720, 1), ('ar', 1080, 2), ('en', 480, 2), ('pt', 720, 2)):
-    name = f'{lang}-{height}-t{size}'
+for row, lang, height, size in [(11, *c) for c in (('ar', 480, 2), ('ar', 480, 1), ('ar', 720, 2), ('ar', 720, 1), ('ar', 1080, 2), ('en', 480, 2), ('pt', 720, 2))] + [
+        (21, *c) for c in (('ar', 480, 2), ('ar', 720, 2), ('en', 480, 2), ('pt', 720, 2), ('es', 480, 2))]:  # 11 = Tamanho do texto, 21 = Ícones dos botões (valor mais longo: "Xbox One / Series")
+    name = f'{lang}-{height}-t{size}' + ('' if row == 11 else f'-linha{row}')
     case = work / name; shutil.rmtree(case, ignore_errors=True); assets = case / 'assets'; assets.mkdir(parents=True)
     for font in (ROOT / 'client/assets').glob('*.ttf'): shutil.copy(font, assets)
     (assets / 'settings.txt').write_text(f'lang={lang}\nsound=tv\noutput_height={height}\ntext_size={size}\nlarge_text={"on" if size else "off"}\n')
     env = {k: v for k, v in os.environ.items() if not k.startswith('XT_')}
     env.update(HOME=str(case), XDG_CACHE_HOME=str(case / 'cache'), SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', XT_CAST_DISABLE='1',
-               XT_ASSETS=str(assets), XT_YT_REPLAY=str(case), XT_SCREEN='settings', XT_KEYS=seq(11), XT_KEYS_MS='130',
+               XT_ASSETS=str(assets), XT_YT_REPLAY=str(case), XT_SCREEN='settings', XT_KEYS=seq(row), XT_KEYS_MS='130',
                XT_SHOT=str(case / 'screen.ppm'), XT_SHOT_MS='5500')
     (case / 'error.txt').write_text('network')
     run = subprocess.run([str(ROOT / 'client/build/tube360')], cwd=case, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)

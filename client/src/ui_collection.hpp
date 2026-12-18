@@ -2,6 +2,7 @@
 // uma (cabeçalho, faixa de canais, grade) e a entrada genérica das páginas de navegação (zonas, paginação, menu, voltar).
 #pragma once
 #include "ui_context.hpp"
+#include "music_rules.hpp"
 
 // Entrada de qualquer página de navegação: zonas (cabeçalho, abas, faixa de canais, grade), paginação, menu, busca e voltar.
 // O que depende do tipo da página está nos ganchos de cada dono: ui_channel, ui_music, ui_search e aqui (coleção).
@@ -30,7 +31,7 @@ inline void UiContext::navInput(uint64_t now) {
       else if (playlist) playlistHeaderPress(p);
     }
   } else if (p.zone == 1) {
-    int maxTab = channel ? 4 : search ? 5 : p.kind == "music_search" ? 5 : p.kind == "music" ? 3 : 2, before = p.tabSel;
+    int maxTab = channel ? 4 : search ? 5 : p.kind == "music_search" ? 5 : p.kind == "music" ? 4 : 2, before = p.tabSel;
     if (left && p.tabSel > 0) p.tabSel--;
     if (right && p.tabSel < maxTab) p.tabSel++;
     if (up && (channel || playlist)) p.zone = 0;
@@ -55,12 +56,25 @@ inline void UiContext::navInput(uint64_t now) {
     if (a && hasItems && !p.loading) {
       const auto item = p.items[(size_t)p.sel];
       if (item.type == "video") {
-        if (playlist && nav.nativePage()) {
+        if (p.music && !playlist && Navigation::podcastPage(p)) {
+          // Episódio da aba Podcasts: a fila são os episódios do MESMO programa na prateleira, e acaba no último (o rádio de um episódio não existe)
           phonePlaybackSerial = 0;
+          std::vector<NavItem> shelf; size_t at = 0;
+          if (!p.shelves.empty()) for (int i = p.shelves[(size_t)p.shelf].first; i < p.shelves[(size_t)p.shelf].end; ++i) shelf.push_back(p.items[(size_t)i]);
+          std::vector<NavItem> episodes = musicrules::programQueue(shelf, item, at);
+          nav.cancelQueue = false; nav.resetNow(); nav.continuing = false; nav.queue = std::move(episodes); nav.nowId.clear(); nav.ownsQueue = true;
+          nav.localQueue = true; nav.queueIndex = at; nav.queueSel = (int)at; nav.musicSession = true; nav.musicNow = false;
+          nav.podcast = true; nav.queueKind = "podcast"; nav.queueTitle = item.channel.empty() ? p.title : item.channel;
+          nav.lyrics.clear(); nav.lyricsId.clear(); nav.lyricLines.clear(); nav.lyricScroll = 0; nav.clearLyricTrack();
+          startVideo(nav.queue[at].video(), 0, false);
+        } else if (playlist && nav.nativePage()) {
+          phonePlaybackSerial = 0;
+          nav.queueKind = p.kind; nav.podcast = Navigation::podcastPage(p);
           nav.queueStart = item.id; nav.cancelQueue = false; nav.musicSession = p.music; nav.musicNow = false; nav.queueTitle = p.title;
           nav.action(navWorker,"/api/nav/play?kind="+p.kind+"&id="+net::urlEncode(p.id)+"&lang="+i18n::code(settings.lang));
         } else if (p.music) {  // música avulsa: toca já e monta a fila de rádio dela (como no YouTube Music), sem a página "Iniciar rádio"
           phonePlaybackSerial = 0;
+          nav.queueKind = "radio"; nav.podcast = false;
           nav.queueStart = item.id; nav.cancelQueue = false; nav.musicSession = true; nav.musicNow = false; nav.queueTitle = std::string(tr(K::MusicMixOf)) + " " + item.title;
           nav.action(navWorker,"/api/nav/play?kind=radio&id="+net::urlEncode(item.id)+"&lang="+i18n::code(settings.lang));
         }
@@ -69,7 +83,7 @@ inline void UiContext::navInput(uint64_t now) {
       else if (item.type == "history" || item.type == "later" || item.type == "uploads") openNav(item.type, "", "", p.music);
       else openNav(item.type == "playlist" && p.music ? "music_playlist" : item.type, item.id, "", p.music);
     }
-    if (screen == NAV && nav.page().stamp == currentPage && ctl::hit(in, ctl::Ctx::Collection, ctl::Act::Options) && hasItems && p.items[(size_t)p.sel].type == "video") { nav.menuItem = p.items[(size_t)p.sel]; nav.menuSel = 0; nav.menu = true; }
+    if (screen == NAV && nav.page().stamp == currentPage && ctl::hit(in, ctl::Ctx::Collection, ctl::Act::Options) && hasItems && p.items[(size_t)p.sel].type == "video") { nav.menuItem = p.items[(size_t)p.sel]; nav.menuMusic = p.music; nav.menuSel = 0; nav.menu = true; }
   }
   if (screen == NAV && nav.page().stamp == currentPage && p.more && !p.loading) {
     bool needPage = p.sel >= count - 8 || (p.zone == 2 && p.channelSel >= (int)p.channels.size() - 4);
@@ -96,13 +110,14 @@ inline void UiContext::navInput(uint64_t now) {
 inline void UiContext::saveForLater(const NavItem& item, uint64_t now) {
   if (nav.busy) return;
   if (nav.signedIn) nav.action(navWorker, "/api/nav/action?action=later&id=" + item.id + "&lang=" + i18n::code(settings.lang));
-  else { localUI.library.toggle(LocalLibraryUI::entry(item.video())); toast = tr(K::LocalSaving); toastUntil = now + 2500; }
+  else { localUI.toggle(item.video()); toast = tr(K::LocalSaving); toastUntil = now + 2500; }
 }
 
 // Botão "Reproduzir tudo" no cabeçalho de uma playlist (ou lista de Música): começa a fila desde o primeiro item.
 inline void UiContext::playlistHeaderPress(NavPage& p) {
   phonePlaybackSerial = 0;
   nav.queueStart.clear();
+  nav.queueKind = p.kind; nav.podcast = Navigation::podcastPage(p);
   nav.cancelQueue = false; nav.musicSession = p.music; nav.musicNow = false; nav.queueTitle = p.title;
   nav.action(navWorker, "/api/nav/play?kind=" + p.kind + "&id=" + net::urlEncode(p.id) + "&lang=" + i18n::code(settings.lang));
 }

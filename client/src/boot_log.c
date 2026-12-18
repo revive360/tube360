@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "boot_log.h"
 #include "video_policy.h"
 #include <errno.h>
@@ -6,6 +9,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 #ifdef __XSDK__
@@ -13,13 +17,15 @@
 #endif
 
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t sync_pending=PTHREAD_COND_INITIALIZER;
 static FILE* file;
 static char path[1024],component[24];
 static unsigned sequence;
-static uint64_t began;
-static int sync_warned;
+static uint64_t began,last_sync;
+static int dirty,sync_warned,sync_worker_started;
 static char session_path[1024];
 static volatile uint32_t session_failed,session_cleaned,session_player_stuck;
+enum { BOOT_LOG_LIMIT=256*1024, SYNC_INTERVAL_MS=250 };
 #ifdef __XSDK__
 static char terminate_path[1024];
 static ANSI_STRING terminate_name;
@@ -124,17 +130,36 @@ static int session_write(const char* state,const char* metadata) {
     if(fclose(marker))ok=0;
     return ok;
 }
+static int rotate_log(const char* log) {
+    char previous[1024];
+    int length=snprintf(previous,sizeof(previous),"%s.1",log);
+    if(length<0 || length>=(int)sizeof(previous))return 0;
+#ifdef __XSDK__
+    if(length>=260)return 0;
+#endif
+    // Se o volume recusar a rotação, preserva o original e continua em append.
+    return rename(log,previous)==0;
+}
+void boot_log_rotate(const char* log) {
+    struct stat st;
+    if(!stat(log,&st) && st.st_size>=BOOT_LOG_LIMIT)rotate_log(log);
+}
 void boot_session_begin(const char* directory,const char* metadata) {
     __atomic_store_n(&session_failed,0,__ATOMIC_RELEASE);
     __atomic_store_n(&session_player_stuck,0,__ATOMIC_RELEASE);
     __atomic_store_n(&session_cleaned,0,__ATOMIC_RELEASE);
-    snprintf(session_path,sizeof(session_path),"%ssession.txt",directory?directory:"");
+    int length=snprintf(session_path,sizeof(session_path),"%ssession.txt",directory?directory:"");
+    if(length<0 || length>=(int)sizeof(session_path)){session_path[0]=0;return;}
     char detail[2048];int used=snprintf(detail,sizeof(detail),"%s\n",metadata?metadata:"");
     const char* names[]={"boot-app.log","ba.log","boot-early.log","be.log","startup.log","tube360.log","default.log"};
     for(unsigned i=0;i<sizeof(names)/sizeof(names[0]) && used>0 && used<(int)sizeof(detail);++i) {
-        char log[1024];snprintf(log,sizeof(log),"%s%s",directory?directory:"",names[i]);
+        char log[1024];
+        length=snprintf(log,sizeof(log),"%s%s",directory?directory:"",names[i]);
+        if(length<0 || length>=(int)sizeof(log))continue;
         FILE* previous=fopen(log,"rb");long offset=0;
         if(previous){if(!fseek(previous,0,SEEK_END))offset=ftell(previous);fclose(previous);}
+        // O launcher já coletou o relatório anterior. Grava offsets para os arquivos após a rotação.
+        if(i<4 && offset>=BOOT_LOG_LIMIT && rotate_log(log))offset=0;
         used+=snprintf(detail+used,sizeof(detail)-(size_t)used,"%s=%ld\n",names[i],offset<0?0:offset);
     }
     session_write("open",detail);
@@ -155,14 +180,65 @@ static uint64_t millis(void) {
     struct timespec t={0};clock_gettime(CLOCK_MONOTONIC,&t);
     return (uint64_t)t.tv_sec*1000+(uint64_t)t.tv_nsec/1000000;
 }
-static void sync_line(void) {
+static void sync_log(void) {
+    if(!dirty)return;
     int error=fflush(file)?errno:0;
     if(!error && fsync(fileno(file)))error=errno;
+    last_sync=millis();
+    dirty=error!=0;
     if(error && !sync_warned) {
         sync_warned=1;
         fprintf(file,"boot %s durability=failed errno=%d; userspace flush only; no power-loss guarantee\n",component,error);
         fflush(file);
     }
+}
+static void* sync_when_due(void* unused) {
+    (void)unused;
+    pthread_mutex_lock(&lock);
+    int result=0;
+    for(;;) {
+        while(file && !dirty && !result)result=pthread_cond_wait(&sync_pending,&lock);
+        if(!file || result)break;
+        uint64_t due=last_sync+SYNC_INTERVAL_MS;
+        struct timespec deadline={.tv_sec=due/1000,.tv_nsec=(due%1000)*1000000};
+        result=pthread_cond_clockwait(&sync_pending,&lock,CLOCK_MONOTONIC,&deadline);
+        if(result==ETIMEDOUT) {
+            if(dirty && millis()>=last_sync+SYNC_INTERVAL_MS)sync_log();
+            result=0;
+        }
+    }
+    sync_worker_started=0;
+    pthread_mutex_unlock(&lock);
+    return NULL;
+}
+static char last_hw_begin[48];
+static int checkpoint_raw(const char* phase,const char* step) {
+    if(!strcmp(phase,"error") || !strcmp(phase,"fail") || !strcmp(phase,"failed"))return 1;
+    if(!strncmp(step,"gpu.",4) || !strncmp(step,"display.",8)) {
+        // O que localiza uma trava é o último `begin` em disco: o `end` sai junto com o próximo checkpoint (ou em 250 ms),
+        // e o laço de escritas de superfície do display repete o mesmo passo dezenas de vezes sem ganhar informação.
+        if(!strcmp(phase,"end"))return 0;
+        if(!strcmp(phase,"begin")) {
+            if(!strcmp(last_hw_begin,step))return 0;
+            snprintf(last_hw_begin,sizeof(last_hw_begin),"%s",step);
+        }
+        return 1;
+    }
+    if(strcmp(phase,"begin") && strcmp(phase,"end"))return 0;
+    return !strncmp(step,"frame.",6) ||
+           !strncmp(step,"settings.output",15) || !strcmp(step,"settings.gpu-idle") ||
+           !strcmp(step,"settings.commands-reset") || !strcmp(step,"fonts.upload") ||
+           !strcmp(step,"entry") || !strcmp(step,"app.first-frame") || !strcmp(step,"crt.main") ||
+           !strcmp(step,"environment.fault-handler") || !strcmp(step,"fault-handler.install") ||
+           !strcmp(step,"error-screen.gpu") || !strcmp(step,"launcher.gpu") ||
+           !strcmp(step,"launcher.swapchain") || !strcmp(step,"launcher.text") || !strcmp(step,"launcher.first-frame") ||
+           !strcmp(step,"launcher.release-gpu") || !strcmp(step,"launcher.handoff");
+}
+static int checkpoint(const char* phase,const char* step) {
+    int sync=checkpoint_raw(phase,step);
+    // "Passo repetido" vale só dentro de uma sequência de passos de hardware: qualquer outro checkpoint a encerra.
+    if(sync && strncmp(step,"gpu.",4) && strncmp(step,"display.",8))last_hw_begin[0]=0;
+    return sync;
 }
 void boot_event(const char* phase,const char* step,const char* format,...) {
     int saved_errno=errno;
@@ -176,9 +252,22 @@ void boot_event(const char* phase,const char* step,const char* format,...) {
         char detail[1536];va_list args;va_start(args,format);
         vsnprintf(detail,sizeof(detail),format,args);va_end(args);
         for(char* c=detail;*c;++c)if(*c=='\n' || *c=='\r' || *c=='\t')*c=' ';
+        uint64_t now=millis();
         fprintf(file,"boot %s #%04u +%llums %s %s %s\n",component,++sequence,
-                (unsigned long long)(millis()-began),phase,step,detail);
-        sync_line();
+                (unsigned long long)(now-began),phase,step,detail);
+        int was_dirty=dirty;
+        dirty=1;
+        if(now-last_sync>=SYNC_INTERVAL_MS || checkpoint(phase,step))sync_log();
+        if(dirty) {
+            // O prazo também vence se a thread de boot ficar parada dentro de uma etapa.
+            if(!sync_worker_started) {
+                pthread_t thread;
+                if(!pthread_create(&thread,NULL,sync_when_due,NULL)) {
+                    sync_worker_started=1;
+                    pthread_detach(thread);
+                }
+            } else if(!was_dirty)pthread_cond_signal(&sync_pending);
+        }
     }
     pthread_mutex_unlock(&lock);
     errno=saved_errno;
@@ -186,7 +275,7 @@ void boot_event(const char* phase,const char* step,const char* format,...) {
 void boot_open(const char* directory,const char* role) {
     int saved_errno=errno;
     pthread_mutex_lock(&lock);
-    if(file){sync_line();fclose(file);file=NULL;}
+    if(file){sync_log();fclose(file);file=NULL;}
     char folder[1024];snprintf(folder,sizeof(folder),"%s",directory?directory:"");
 #ifdef __XSDK__
     if(!folder[0]) {
@@ -204,12 +293,9 @@ void boot_open(const char* directory,const char* role) {
     int length=snprintf(path,sizeof(path),"%sboot-%s.log",folder,component);
 #ifdef __XSDK__
     // O resolvedor POSIX do xsdk limita o caminho a 260 bytes; nunca troca USB por HDD.
-    if(length>=260){short_name=1;length=snprintf(path,sizeof(path),"%sb%c.log",folder,component[0]);}
+    if(length>=258){short_name=1;length=snprintf(path,sizeof(path),"%sb%c.log",folder,component[0]);}
 #endif
-    file=length>=0 && length<(int)sizeof(path)?fopen(path,"a"):NULL;
-    int error=file?0:errno;
-    sequence=0;began=millis();sync_warned=0;
-    if(file)setvbuf(file,NULL,_IONBF,0);
+    began=millis(); // Inclui a abertura do marcador de sessão no relógio de boot.
     if(!strcmp(component,"app")) {
         __atomic_store_n(&session_failed,0,__ATOMIC_RELEASE);
         __atomic_store_n(&session_cleaned,0,__ATOMIC_RELEASE);
@@ -217,20 +303,32 @@ void boot_open(const char* directory,const char* role) {
         session_prepare_terminate();
 #endif
         // O launcher já abriu o marcador antes do handoff; abrir o app diretamente também é coberto.
-        snprintf(session_path,sizeof(session_path),"%ssession.txt",folder);
-        FILE* marker=fopen(session_path,"r");char state[8]={0};
+        int marker_length=snprintf(session_path,sizeof(session_path),"%ssession.txt",folder);
+        if(marker_length<0 || marker_length>=(int)sizeof(session_path))session_path[0]=0;
+        FILE* marker=session_path[0]?fopen(session_path,"r"):NULL;char state[8]={0};
         if(marker){fgets(state,sizeof(state),marker);fclose(marker);}
         if(strcmp(state,"open\n"))boot_session_begin(folder,"direct app start; version in boot/main logs");
     }
+    int error=ENAMETOOLONG;
+    if(length>=0 && length<(int)sizeof(path)){
+        if(strcmp(component,"app") && strcmp(component,"early"))boot_log_rotate(path);
+        file=fopen(path,"a");
+        if(file)setvbuf(file,NULL,_IONBF,0);
+        error=file?0:errno;
+    }
+    sequence=0;last_sync=began;dirty=sync_warned=0;last_hw_begin[0]=0;
     pthread_mutex_unlock(&lock);
-    if(file)boot_event("begin","entry","path=%s short_name=%d sync=fflush+fsync; exploit=unknown",path,short_name);
+    if(!error)boot_event("begin","entry","path=%s short_name=%d sync=batched+checkpoints; exploit=unknown",path,short_name);
     else fprintf(stderr,"boot log unavailable role=%s errno=%d (no fallback to another drive)\n",component,error);
     errno=saved_errno;
 }
 void boot_close(void) {
     int saved_errno=errno;
     pthread_mutex_lock(&lock);
-    if(file){sync_line();fclose(file);file=NULL;}
+    if(file) {
+        sync_log();fclose(file);file=NULL;dirty=0;
+        if(sync_worker_started)pthread_cond_signal(&sync_pending);
+    }
     pthread_mutex_unlock(&lock);
     errno=saved_errno;
 }

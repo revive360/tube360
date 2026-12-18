@@ -2,6 +2,7 @@
 #include "boot_log.h"
 #include <xsdk/kernel.h>
 #include <xsdk/net.h>
+#include <atomic>
 #include <cassert>
 #include <cerrno>
 #include <cstdio>
@@ -14,7 +15,7 @@ static char image[2048];
 extern "C" const char* const ExLoadedImageName=image;
 static std::string scenario;
 static FILE* raw;
-static unsigned syncs;
+static std::atomic<unsigned> syncs;
 extern "C" void xsdk_log_write(const char*,...){}
 extern "C" void tube360_boot_raw(const char*,const char*);
 extern "C" void tube360_boot_raw_close();
@@ -63,9 +64,9 @@ int main(int argc,char** argv){
     tube360_boot_raw("end","crt.locks");tube360_boot_raw_close();
     boot_open("","app");boot_environment();boot_network();
     errno=E2BIG;
-    boot_event("begin","fixture.stop","terminating without boot_close/fclose");
+    boot_event("begin","gpu.fixture-stop","terminating without boot_close/fclose");
     assert(errno==E2BIG);
-    std::printf("syncs=%u path=%s\n",syncs,boot_log_path());std::fflush(stdout);
+    std::printf("syncs=%u path=%s\n",syncs.load(),boot_log_path());std::fflush(stdout);
     // Simula uma interrupção sem destrutores: o último begin já precisa existir no arquivo.
     std::_Exit(0);
 }

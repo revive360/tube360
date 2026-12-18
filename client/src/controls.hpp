@@ -5,13 +5,14 @@
 // anterior/próximo (item) é sempre LB/RB.
 #pragma once
 #include <initializer_list>
+#include <string>
 #include "i18n.hpp"
 
 namespace ctl {
 using K = i18n::Key;
 
 // Onde o usuário está. Painel = qualquer janela por cima (conta, timer, caixa de som, confirmações, menu de vídeo).
-enum class Ctx { Home, Collection, Channel, Search, Player, Shorts, Music, Settings, Panel, Update, PlayerShelf, MusicPage, MusicNow, Count };
+enum class Ctx { Home, Collection, Channel, Search, Player, Shorts, Music, Settings, Panel, Update, PlayerShelf, MusicPage, MusicNow, Comments, Count };
 enum class Btn { A, B, X, Y, LB, RB, LT, RT, Menu, View, Count };
 // O que o botão faz. Pares (PrevTab/NextTab...) têm uma dica só, "LB RB" ou "LT RT".
 enum class Act {
@@ -37,6 +38,7 @@ static constexpr Table kMap[(int)Ctx::Count] = {
   /* PlayerShelf*/ {{Act::Open,      Act::Back, Act::WatchLater, Act::None,    Act::PrevTab,  Act::NextTab,  Act::None,     Act::None,        Act::Pause,   Act::Options}},
   /* MusicPage  */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevTab,  Act::NextTab,  Act::PageUp,   Act::PageDown,    Act::None,    Act::Options}},
   /* MusicNow   */ {{Act::Open,      Act::Back, Act::AddQueue,   Act::Search,  Act::PrevItem, Act::NextItem, Act::PrevTab,  Act::NextTab,     Act::Pause,   Act::SongVideo}},  // Tocando agora: LB RB = faixa anterior/próxima (como no player); LT RT = abas A seguir, Letra, Relacionados (decisão 22); View = Música/Vídeo
+  /* Comments   */ {{Act::Open,      Act::Back, Act::None,       Act::None,    Act::PrevTab,  Act::NextTab,  Act::None,     Act::None,        Act::None,    Act::None}},  // Comentários (painel ao lado do vídeo): LB RB = ordem Principais / Mais recentes; o vídeo segue tocando
 };
 
 constexpr Act act(Ctx c, Btn b) { return kMap[(int)c].a[(int)b]; }
@@ -70,6 +72,37 @@ constexpr K label(Act a) {
     case Act::Refresh: return K::CtlCheckAgain;
     default: return K::None;
   }
+}
+
+// Rótulo do botão nas dicas, o texto que `buttonGlyph` (ui_cards.hpp) desenha: A B X Y, LB RB LT RT, View e Menu, e "LB RB" / "LT RT" para o par
+// (a primeira metade leva o par, a segunda não tem dica própria). Setas ("< >", "↑ ↓") não são botões do mapa e vêm direto do i18n.
+inline const char* glyphLabel(Btn b) {
+  switch (b) {
+    case Btn::A: return "A"; case Btn::B: return "B"; case Btn::X: return "X"; case Btn::Y: return "Y";
+    case Btn::LB: return i18n::get(i18n::Lang::EN, K::BtnShoulders); case Btn::LT: return i18n::get(i18n::Lang::EN, K::BtnTriggers);
+    case Btn::Menu: return "Menu"; case Btn::View: return "View"; case Btn::RB: return "RB"; default: return "RT";
+  }
+}
+// O que o rótulo é, independente do estilo dos ícones (Configurações → Ícones dos botões): cada tipo tem desenho próprio no estilo 360.
+enum class GlyphKind { Face, Center, Horizontal, Vertical, Bumper, Trigger, Bumpers, Triggers, Pill };
+inline GlyphKind glyphKind(const std::string& l) {
+  using i18n::Lang; using i18n::get;
+  if (l == "A" || l == "B" || l == "X" || l == "Y") return GlyphKind::Face;
+  if (l == "View" || l == "Menu") return GlyphKind::Center;
+  if (l == get(Lang::EN, K::BtnHorizontal)) return GlyphKind::Horizontal;
+  if (l == get(Lang::EN, K::BtnVertical)) return GlyphKind::Vertical;
+  if (l == "LB" || l == "RB") return GlyphKind::Bumper;
+  if (l == "LT" || l == "RT") return GlyphKind::Trigger;
+  if (l == get(Lang::EN, K::BtnShoulders)) return GlyphKind::Bumpers;
+  if (l == get(Lang::EN, K::BtnTriggers)) return GlyphKind::Triggers;
+  return GlyphKind::Pill;
+}
+// Uma metade de "LB RB" / "LT RT" (0 a primeira, 1 a segunda); rótulo sem espaço volta inteiro.
+inline std::string pairPart(const std::string& l, int index) { size_t space = l.find(' '); return space == std::string::npos ? l : index ? l.substr(space + 1) : l.substr(0, space); }
+// Texto que cita o botão pelo nome ("Menu verifica de novo"): no estilo 360 o botão se chama Start.
+inline std::string buttonNames(std::string s, bool xbox360) {
+  if (xbox360) for (size_t at = 0; (at = s.find("Menu", at)) != std::string::npos; at += 5) s.replace(at, 4, "Start");
+  return s;
 }
 
 // Botão do mapa -> índice do `Input` do main.cpp (Menu = START, View = BACK).

@@ -103,6 +103,9 @@ def main():
         files[filename] = read_file(ROOT / "deploy/xbox" / filename)
     for name in ("LICENSE", "THIRD_PARTY.md", "docs/PRIVACY.md"):
         files[name] = read_file(ROOT / name)
+    # A arte do Aurora também vai embutida no tube360.xex (src/aurora_art.hpp); esta cópia serve para colocar à mão.
+    for name in ("GC58545542.asset", "BK58545542.asset", "GL58545542.asset", "README.txt"):
+        files["aurora-art/" + name] = read_file(ROOT / "art/aurora" / name)
     notices = {
         "Monocypher-LICENSE.txt": "client/third_party/monocypher/LICENCE.md",
         "OFL-Inter.txt": "client/assets/OFL-Inter.txt",
@@ -170,7 +173,8 @@ def main():
         "Nest: host + port on line 1, display name on line 2. Use your speaker's real LAN IP.\n"
         "TV-code account login is in Settings; phone Cast has a separate code in Phone.\n"
         "Press B back to browsing before closing the app, so the speaker receives STOP.\n\n"
-        "Sleep timer: 15 min to 2 h or end of video; the console powers itself off, without a PC.\n\n"
+        "Sleep timer: 15 min to 2 h or end of video; the console powers itself off, without a PC.\n"
+        "Aurora art: a few seconds after opening, the app puts its cover, background and icon into Aurora's Data\\GameData\\58545542_* folders, replacing only Aurora's 2048-byte placeholders, once. By hand: aurora-art/README.txt. Off: create no-aurora-art.txt beside default.xex.\n\n"
         "PT: Copie esta pasta inteira para armazenamento gravavel do Xbox. Abra default.xex no Aurora/FSD/XeXMenu.\n"
         "Mantenha default.xex (lancador), tube360.xex (app) e as quatro fontes noto-sans-arabic-*.ttf juntos. As fontes inter-*.ttf sao opcionais: o app leva uma copia e usa primeiro as que estiverem ao lado.\n"
         "Arabe: Configuracoes > Idioma; letras conectadas e texto RTL, mesmos controles.\n"
@@ -187,7 +191,8 @@ def main():
         "Nest: host + porta na linha 1, nome na linha 2. Use o IP local real da caixa.\n"
         "Login por codigo em Configuracoes; Cast do celular tem outro codigo no painel Celular.\n"
         "Saia com B ate a navegacao antes de fechar o app para o STOP chegar a caixa.\n\n"
-        "Timer: 15 min a 2 h ou fim do video; o proprio console desliga, sem PC.\n\n"
+        "Timer: 15 min a 2 h ou fim do video; o proprio console desliga, sem PC.\n"
+        "Arte no Aurora: alguns segundos depois de abrir, o app coloca capa, fundo e icone nas pastas Data\\GameData\\58545542_* do Aurora, trocando so os placeholders de 2048 bytes, uma vez. A mao: aurora-art/README.txt. Desligar: crie no-aurora-art.txt ao lado do default.xex.\n\n"
         "Setup / instalacao: https://github.com/revive360/tube360\n"
         "Keep the license notices. Matching source/relink materials accompany the public release.\n"
     ).encode()

@@ -1,13 +1,14 @@
 // Configurações: as linhas de ajuste, o seletor de caixas de som e o SponsorBlock (entrada e desenho da tela SETTINGS).
 #pragma once
 #include "ui_context.hpp"
+#include "music_rules.hpp"
 
 // Seções da tela (proposta A8): cada seção lista os ids das linhas; o id é o índice em `labels` de settingsDraw.
 namespace settings_ui {
 struct Section { K title; std::vector<int> rows; };
 inline const std::vector<Section>& sections() {
   static const std::vector<Section> all = {
-    {K::SecAccount, {0}}, {K::SecVideo, {2,9,12,10,15,7}}, {K::SecSound, {3,4,13,18}}, {K::SecScreen, {5,1,11}},
+    {K::SecAccount, {0}}, {K::SecVideo, {2,9,12,10,15,25,26,27,7,23}}, {K::SecSound, {3,4,13,18,24,28,29,30}}, {K::SecScreen, {5,1,11,21,22}},
     {K::SecTimer, {6}}, {K::SecPrivacy, {8,16,17,20}}, {K::SecSystem, {14}}};
   return all;
 }
@@ -16,25 +17,36 @@ inline int sectionOf(int row) {
   for (size_t i = 0; i < all.size(); ++i) for (int id : all[i].rows) if (id == row) return (int)i;
   return 0;
 }
-inline bool changesWithArrows(int row) { return (row > 0 && row < 13) || row == 18 || row == 19 || row == 20; }
+// "Formato da tela" só vale em saída SD (até 576 linhas, como display::effectiveAspect); em HD a linha fica visível e apagada.
+inline bool screenShapeActive(int outputHeight) { return outputHeight <= 576; }
+// Saída SD mantém 720p60/1080p30/720p30 nas escolhas; quem escolhe uma delas vê o aviso (o Automático já para em 480 nessa saída).
+inline bool sdQualityNote(int videoMode, int outputHeight) { return outputHeight <= 576 && videoMode != playback::AUTO && playback::ceiling(videoMode) > 480; }
+inline bool changesWithArrows(int row) { return (row > 0 && row < 13) || row == 18 || row == 19 || row == 20 || row == 21 || row == 22 || row == 23 || row == 24 || row == 25 || row == 26 || row == 27 || row == 28 || row == 29 || row == 30; }
 }  // namespace settings_ui
+
+// Seletor de caixas (Configurações, e o painel de som do player e da Música quando não há caixa): ↑↓ escolhem, Y busca de novo, A aplica, B fecha.
+inline void UiContext::speakerPickerInput(uint64_t now) {
+  if (in.hit(Input::UP)) speakerPicker.selected = std::max(0,speakerPicker.selected-1);
+  if (in.hit(Input::DOWN)) speakerPicker.selected = std::min((int)speakerPicker.result.devices.size(),speakerPicker.selected+1);
+  if (ctl::hit(in, ctl::Ctx::Panel, ctl::Act::Search)) speakerPicker.begin(pl.directSpeaker.finder());
+  if (in.hit(Input::B)) { pl.directSpeaker.finder().cancel(); speakerPicker.open=false; }
+  else if (in.hit(Input::A)) {
+    auto choice = speakerPicker.choice();
+    if (pl.directSpeaker.finder().choose(choice)) {
+      speakerChoice=choice; nestAvailable=!choice.host.empty(); nestChecked=true;
+      nestName=nestAvailable ? choice.name : tr(K::Nest); nestOut=nestAvailable;
+      nestSkip=false; saveSettings(); speakerPicker.open=false;
+      // Escolhida pelo painel de som do player: o som passa para a caixa agora, não só no próximo vídeo
+      if (screen == PLAYER && !nav.musicNow && !playing.id.empty() && nestAvailable && !pl.nest) { bool paused=pl.paused; startVideo(playing, pl.live ? 0 : pl.position(), playerFromRemote); pl.setPaused(paused); }
+    } else { toast=tr(K::SaveFailed); toastUntil=now+4000; }
+  }
+}
 
 inline std::optional<int> UiContext::settingsInput(uint64_t now) {
   if (sponsorUI.open) {
     if (sponsorUI.input(in,settings.sponsorBlock)) saveSettings();
   } else if (speakerPicker.open) {
-    if (in.hit(Input::UP)) speakerPicker.selected = std::max(0,speakerPicker.selected-1);
-    if (in.hit(Input::DOWN)) speakerPicker.selected = std::min((int)speakerPicker.result.devices.size(),speakerPicker.selected+1);
-    if (ctl::hit(in, ctl::Ctx::Panel, ctl::Act::Search)) speakerPicker.begin(pl.directSpeaker.finder());
-    if (in.hit(Input::B)) { pl.directSpeaker.finder().cancel(); speakerPicker.open=false; }
-    else if (in.hit(Input::A)) {
-      auto choice = speakerPicker.choice();
-      if (pl.directSpeaker.finder().choose(choice)) {
-        speakerChoice=choice; nestAvailable=!choice.host.empty(); nestChecked=true;
-        nestName=nestAvailable ? choice.name : tr(K::Nest); nestOut=nestAvailable;
-        nestSkip=false; saveSettings(); speakerPicker.open=false;
-      } else { toast=tr(K::SaveFailed); toastUntil=now+4000; }
-    }
+    speakerPickerInput(now);
   } else {
     {
       const auto& all = settings_ui::sections();
@@ -88,6 +100,7 @@ inline std::optional<int> UiContext::settingsInput(uint64_t now) {
         settings.lang = i18n::cycle(settings.lang,direction);
         boot_event("info","settings.language","lang=%s; bundled Latin atlas unchanged",i18n::code(settings.lang));
         g.rtlText = i18n::rtl(settings.lang);
+        otherKeyboard = false;  // o "outro" teclado muda de lado com o idioma (árabe <-> latino)
         rebuildCats(); scroll = 0; toast.clear();
       } else if (settingsRow == 6) { sleepChoice = (sleepChoice + direction + 8) % 8; applySleep(); changed = false; }
       else if (settingsRow == 7) settings.hideShorts = !settings.hideShorts;
@@ -123,6 +136,37 @@ inline std::optional<int> UiContext::settingsInput(uint64_t now) {
       }
       else if (settingsRow == 20) { settings.phoneRemote = !settings.phoneRemote; if (!settings.phoneRemote) remotePanelOpen = false; }
       else if (settingsRow == 19) settings.liveLowLatency = !settings.liveLowLatency;
+      else if (settingsRow == 24) settings.syncedLyrics = !settings.syncedLyrics;
+      else if (settingsRow == 21) { settings.buttonStyle = settings.buttonStyle == 1 ? 0 : 1; ui::buttons360 = settings.buttonStyle == 1; }
+      else if (settingsRow == 22) settings.keyboardLayout = settings.keyboardLayout == keyboard::Layout::QWERTY ? keyboard::Layout::ABC : keyboard::Layout::QWERTY;
+      else if (settingsRow == 23 && !settings_ui::screenShapeActive((int)g.extent.height)) changed = false;
+      else if (settingsRow == 23) {
+        // Auto -> 16:9 -> 4:3. Só muda o desenho (layout, pixel do vídeo): nada de display nem de swapchain.
+        const float before = gfx::outputAspect(g);
+        settings.displayAspect = display::aspectMode(((int)settings.displayAspect + direction + 3) % 3);
+        g.aspectMode = settings.displayAspect;
+        gfx::updatePixelAspect(g);
+        boot_event("info","settings.aspect","display_aspect=%d aspect=%.3f pixel=%.3f",(int)settings.displayAspect,gfx::outputAspect(g),g.pixelAspect);
+        if (gfx::outputAspect(g) != before) {
+          pl.resetQualityMeasurements();
+          if (!loadDisplay()) return startup::fail(K::StartupFonts,"font atlas",K::StartupCopy);
+          pl.resetQualityMeasurements();
+          overlayTitle={}; overlayMeta={}; overlayChapter={}; tipLabel={}; tipValue={};
+          metaChannel.clear(); clockSecond=-1; scroll=0; nav.nowId.clear();
+        }
+      }
+      else if (settingsRow == 25) settings.dearrow = !settings.dearrow;
+      else if (settingsRow == 28) { settings.stableVolume = !settings.stableVolume; pl.setStableVolume(settings.stableVolume); }
+      else if (settingsRow == 27) settings.cardPreview = !settings.cardPreview;
+      else if (settingsRow == 26) { settings.ambient = !settings.ambient; if (!settings.ambient && ambientLight) ambientLight->reset(); }
+      else if (settingsRow == 29) settings.crossfade = (settings.crossfade + direction + 9) % 9;   // 0 (desligada) a 8 s
+      else if (settingsRow == 30) {
+        // Automática e Baixa: o 141 (Alta) é Premium e o player da Música pede sem conta, então a opção não existe. Alta guardada vale Automática.
+        const std::vector<int> choices = musicrules::qualityChoices();
+        const int current = musicrules::effectiveQuality(settings.musicQuality);
+        const int at = int(std::find(choices.begin(), choices.end(), current) - choices.begin());
+        settings.musicQuality = choices[size_t((at + direction + (int)choices.size()) % (int)choices.size())];
+      }
       else if (settingsRow == 12) {settings.videoFill=!settings.videoFill;boot_event("info","settings.fit","fill=%d; geometry/UV only, no display or atlas recreation",settings.videoFill);}
       if (changed) saveSettings();
     }
@@ -143,7 +187,7 @@ inline void UiContext::settingsDraw() {
     gfx::textBox(g, ui::F_BIG, tr(K::Settings), ui::X0, 32, ui::W-ui::X0-64, ui::TEXT);
     if (!ui::large) gfx::textBox(g, ui::F_BODY, tr(K::SettingsIntro), ui::X0, 89, ui::W-ui::X0-64, ui::MUTED);
     else gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,tr(K::SavedAutomatically),ui::W-ui::X0-64),ui::X0,82,ui::W-ui::X0-64,ui::MUTED);
-    const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::TextSize,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingVolume,K::SettingLiveLowLatency,K::SettingPhoneRemote};
+    const K labels[] = {K::YouTubeAccount,K::VideosPerRow,K::DefaultQuality,K::Sound,K::SpeakerSync,K::Language,K::SleepTimer,K::SettingShowShorts,K::SettingErrorReports,K::DisplayOutput,K::AudioPreference,K::TextSize,K::VideoFit,K::SearchSpeakers,K::Updates,K::SponsorBlock,K::ClearLocalHistory,K::ClearLocalLater,K::SettingVolume,K::SettingLiveLowLatency,K::SettingPhoneRemote,K::SettingButtonIcons,K::SettingKeyboardLayout,K::SettingScreenShape,K::SettingSyncedLyrics,K::SettingDeArrow,K::SettingAmbient,K::SettingCardPreview,K::SettingStableVolume,K::SettingCrossfade,K::SettingMusicQuality};
     const auto& all=settings_ui::sections();
     int section=settings_ui::sectionOf(settingsRow);
     // Seções à esquerda, opções da seção atual à direita.
@@ -167,10 +211,18 @@ inline void UiContext::settingsDraw() {
     int visible=ui::large ? 5 : 8, selectedIndex=(int)(std::find(rows.begin(),rows.end(),settingsRow)-rows.begin());
     int count=(int)rows.size(), first=std::clamp(selectedIndex-visible+1,0,std::max(0,count-visible));
     float step=ui::large ? 94 : 59, rowH=step-6;
-    for (int k=first;k<std::min(count,first+visible);++k) {
+    static ui::ListGlide slide; static int slideSection=-1;
+    if (section!=slideSection) { slideSection=section; slide.reset(first); }  // outra seção abre parada
+    const float shown=slide.at(first,frame,(float)visible);
+    const bool sliding=std::fabs(shown-(float)first)>.002f;
+    const int from=sliding ? std::max(0,(int)std::floor(shown)) : first;
+    const float shift=sliding ? (shown-(float)from)*step : 0.f;
+    { std::optional<Clip> clip;  // o recorte vale só para as linhas: a ajuda e as dicas de botão abaixo ficam fora dele
+    if (sliding) clip.emplace(g,0,116,ui::W,visible*step+4);  // a janela das linhas (até o anel de foco da última): a que sai pelo topo não passa sobre o título
+    for (int k=from;k<std::min(count,std::max(first,from)+visible+(sliding ? 1 : 0));++k) {
       int i=rows[(size_t)k];
-      float x=optX, y=122+(k-first)*step, w=optW;
-      bool selected=settingsInside && i==settingsRow, disabled=i==3 && !nestAvailable;
+      float x=optX, y=122+(k-from)*step-shift, w=optW;
+      bool selected=settingsInside && i==settingsRow, disabled=(i==3 && !nestAvailable) || (i==23 && !settings_ui::screenShapeActive((int)g.extent.height));
       if (selected) gfx::rect(g,x-3,y-3,w+6,rowH+6,ui::A1,20);
       gfx::rect(g,x,y,w,rowH,selected ? ui::SURFACE2 : ui::SURFACE,18);
       std::string value;
@@ -191,6 +243,16 @@ inline void UiContext::settingsDraw() {
       else if (i==19) value=tr(settings.liveLowLatency ? K::SettingOn : K::SettingOff);
       else if (i==18) value=std::to_string(settings.volume)+"%";
       else if (i==20) value=tr(settings.phoneRemote ? K::SettingOn : K::SettingOff);
+      else if (i==24) value=tr(settings.syncedLyrics ? K::SettingOn : K::SettingOff);
+      else if (i==21) value=tr(settings.buttonStyle==1 ? K::ButtonIcons360 : K::ButtonIconsSeries);
+      else if (i==22) value=tr(settings.keyboardLayout==keyboard::Layout::QWERTY ? K::KeyboardLayoutQwerty : K::KeyboardLayoutAbc);
+      else if (i==23) value=tr(settings.displayAspect==display::AspectMode::Wide ? K::ScreenShapeWide : settings.displayAspect==display::AspectMode::Standard ? K::ScreenShapeStandard : K::ScreenShapeAuto);
+      else if (i==25) value=tr(settings.dearrow ? K::SettingOn : K::SettingOff);
+      else if (i==26) value=tr(settings.ambient ? K::SettingOn : K::SettingOff);
+      else if (i==28) value=tr(settings.stableVolume ? K::SettingOn : K::SettingOff);
+      else if (i==27) value=tr(settings.cardPreview ? K::SettingOn : K::SettingOff);
+      else if (i==29) value=settings.crossfade ? std::to_string(settings.crossfade)+" s" : std::string(tr(K::SettingOff));
+      else if (i==30) value=tr(musicrules::effectiveQuality(settings.musicQuality)==1 ? K::MusicQualityLow : K::MusicQualityAuto);
       else if(i>=16)value=i18n::localCount(settings.lang,i==16?localUI.library.history.size():localUI.library.later.size(),i==16);
       else if (i==15) value=tr(sponsorblock::modeLabel(settings.sponsorBlock));
       else value=tr(settings.videoFill ? K::VideoFitFill : K::VideoFitLetterbox);
@@ -201,14 +263,15 @@ inline void UiContext::settingsDraw() {
       gfx::text(g,ui::F_KEY,shown,ui::large && !g.rtlText ? x+28 : right,y+(ui::large ? 47 : 15),disabled ? ui::MUTED : selected ? ui::A2 : ui::TEXT,ui::large && !g.rtlText ? 0 : 2);
       if (selected && settings_ui::changesWithArrows(i) && !disabled) gfx::text(g,ui::F_KEY,"< >",x+w-20,y+(ui::large ? 47 : 15),ui::MUTED,2);
     }
-    K help=!settingsInside?K::SavedAutomatically:(settingsRow==16 || settingsRow==17)?K::LocalLimit:settingsRow==2?K::ManualQualityHelp:settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::TextSizeHelp : settingsRow==4 ? K::SyncHelp : settingsRow==19 ? K::LiveLowLatencyHelp : settingsRow==20 ? K::PhoneRemoteHelp : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
+    }
+    K help=!settingsInside?K::SavedAutomatically:(settingsRow==16 || settingsRow==17)?K::LocalLimit:settingsRow==2?(settings_ui::sdQualityNote(settings.videoMode,(int)g.extent.height)?K::QualitySdNote:K::ManualQualityHelp):settingsRow==9 ? (gfx::fixedOutput()?K::SafeOutputHelp:g.extent.height<=576 ? K::DisplaySDHelp : K::Display1080Help) : settingsRow==11 || settingsRow==1 ? K::TextSizeHelp : settingsRow==4 ? K::SyncHelp : settingsRow==19 ? K::LiveLowLatencyHelp : settingsRow==20 ? K::PhoneRemoteHelp : settingsRow==21 ? K::ButtonIconsHelp : settingsRow==22 ? K::KeyboardLayoutHelp : settingsRow==23 ? K::ScreenShapeHelp : settingsRow==24 ? K::SyncedLyricsHelp : settingsRow==25 ? K::DeArrowHelp : settingsRow==28 ? K::StableVolumeHelp : settingsRow==29 ? K::CrossfadeHelp : settingsRow==30 ? K::MusicQualityHelp : settingsRow==3 && !nestAvailable ? (nestChecked ? K::NoSpeaker : K::SpeakerChecking) : K::SavedAutomatically;
     float hy=ui::large ? 608 : 610;
     // Com texto grande o "salvas automaticamente" já está no topo, no lugar do subtítulo; o rodapé só mostra ajuda própria da linha.
     if (!(ui::large && help==K::SavedAutomatically))
       for (const auto& line:gfx::wrap(g,ui::F_SMALL,tr(help),ui::W-ui::X0-64,2)) { gfx::textBox(g,ui::F_SMALL,line,ui::X0,hy,ui::W-ui::X0-64,ui::MUTED); hy+=ui::large ? 26 : 22; }
     float hx=hint(g,ui::X0,678,tr(K::BtnVertical),XG,tr(K::ChooseRow));
     if (!settingsInside) hx=ctlHint(g,hx,678,ctl::Ctx::Settings,ctl::Act::Open,settings.lang);   // A entra na seção
-    else if (settings_ui::changesWithArrows(settingsRow)) hx=hint(g,hx,678,tr(K::BtnHorizontal),XG,tr(K::ChangeValue));
+    else if (settings_ui::changesWithArrows(settingsRow) && !(settingsRow==23 && !settings_ui::screenShapeActive((int)g.extent.height))) hx=hint(g,hx,678,tr(K::BtnHorizontal),XG,tr(K::ChangeValue));
     hx=ctlHint(g,hx,678,ctl::Ctx::Settings,ctl::Act::PrevTab,settings.lang,K::CtlSection);
     if (settingsInside && !settings_ui::changesWithArrows(settingsRow)) hx=ctlHint(g,hx,678,ctl::Ctx::Settings,ctl::Act::Open,settings.lang);
     ctlHint(g,hx,678,ctl::Ctx::Settings,ctl::Act::Back,settings.lang);

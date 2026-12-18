@@ -21,7 +21,7 @@ from cast_test import Receiver
 work = Path(sys.argv[1]).resolve()
 work.mkdir(parents=True, exist_ok=True)
 replay = work/'replay'
-subprocess.run([sys.executable, str(ROOT/'bench/catalog/prepare-replay.py'), str(replay)], check=True)
+subprocess.run([sys.executable, str(ROOT/'client/src/yt/bench/catalog/prepare-replay.py'), str(replay)], check=True)
 sample = work/'sample.mp4'
 if not sample.exists():
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30',

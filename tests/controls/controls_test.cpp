@@ -1,5 +1,6 @@
 // Valida o mapa único de botões (client/src/controls.hpp, issue #40). Build: g++ -std=c++20 -Iclient/src
 #include <cstdio>
+#include <string>
 #include "controls.hpp"
 struct FakeInput { enum { UP, DOWN, LEFT, RIGHT, A, B, X, Y, START, BACK, LB, RB, LT, RT, N }; bool fired[N] = {};
   bool hit(int b) { bool f = fired[b]; fired[b] = false; return f; } };
@@ -35,6 +36,9 @@ int main() {
   for (Ctx c : {Ctx::Home, Ctx::Collection, Ctx::Channel, Ctx::Search, Ctx::MusicPage}) CHECK(button(c, Act::Options) == Btn::View && act(c, Btn::Menu) == Act::None);
   // Player, fileira, Shorts e Música (fila): View = opções e Menu = pausa, nos quatro
   for (Ctx c : {Ctx::Player, Ctx::PlayerShelf, Ctx::Shorts, Ctx::Music}) CHECK(button(c, Act::Options) == Btn::View && button(c, Act::Pause) == Btn::Menu);
+  // Comentários ao lado do vídeo: LB RB = ordem (Principais / Mais recentes), A escolhe, B volta; o resto do controle fica livre
+  CHECK(act(Ctx::Comments, Btn::LB) == Act::PrevTab && act(Ctx::Comments, Btn::RB) == Act::NextTab && act(Ctx::Comments, Btn::A) == Act::Open && act(Ctx::Comments, Btn::B) == Act::Back);
+  CHECK(act(Ctx::Comments, Btn::X) == Act::None && act(Ctx::Comments, Btn::Y) == Act::None && act(Ctx::Comments, Btn::View) == Act::None && act(Ctx::Comments, Btn::Menu) == Act::None);
   // Tocando agora: LB RB = faixa anterior/próxima (como no player e nos Shorts); LT RT = abas A seguir, Letra, Relacionados (decisão 22 do Pedro)
   CHECK(button(Ctx::MusicNow, Act::PrevItem) == Btn::LB && button(Ctx::MusicNow, Act::NextItem) == Btn::RB);
   CHECK(act(Ctx::MusicNow, Btn::LT) == Act::PrevTab && act(Ctx::MusicNow, Btn::RT) == Act::NextTab && act(Ctx::Music, Btn::LT) == Act::None && act(Ctx::Music, Btn::RT) == Act::None);
@@ -65,6 +69,38 @@ int main() {
   in.fired[FakeInput::BACK] = true; CHECK(hit(in, Ctx::MusicNow, Act::SongVideo));
   in.fired[FakeInput::RT] = true; CHECK(!hit(in, Ctx::MusicNow, Act::NextItem) && hit(in, Ctx::MusicNow, Act::NextTab));  // RT troca a aba, não a faixa
   in.fired[FakeInput::RB] = true; CHECK(!hit(in, Ctx::MusicNow, Act::NextTab) && hit(in, Ctx::MusicNow, Act::NextItem));
+  // Ícones dos botões (Configurações → Ícones dos botões): todo botão do mapa tem uma peça própria no desenho do 360, nunca a pílula genérica
+  for (int b = 0; b < (int)Btn::Count; ++b) {
+    const std::string label = glyphLabel(Btn(b));
+    const GlyphKind kind = glyphKind(label);
+    CHECK(kind != GlyphKind::Pill);
+    CHECK((kind == GlyphKind::Face) == (b <= (int)Btn::Y) && (kind == GlyphKind::Center) == (Btn(b) == Btn::Menu || Btn(b) == Btn::View));
+    CHECK((kind == GlyphKind::Bumpers) == (Btn(b) == Btn::LB) && (kind == GlyphKind::Triggers) == (Btn(b) == Btn::LT));
+    CHECK((kind == GlyphKind::Bumper) == (Btn(b) == Btn::RB) && (kind == GlyphKind::Trigger) == (Btn(b) == Btn::RT));
+  }
+  CHECK(glyphKind(i18n::get(i18n::Lang::EN, i18n::Key::BtnHorizontal)) == GlyphKind::Horizontal && glyphKind(i18n::get(i18n::Lang::EN, i18n::Key::BtnVertical)) == GlyphKind::Vertical);
+  CHECK(glyphKind("Qualquer outra coisa") == GlyphKind::Pill && glyphKind("") == GlyphKind::Pill);
+  CHECK(pairPart("LB RB", 0) == "LB" && pairPart("LB RB", 1) == "RB" && pairPart("LT RT", 0) == "LT" && pairPart("LT RT", 1) == "RT" && pairPart("RB", 0) == "RB");
+  // Back e Start: no estilo 360 o texto que cita "Menu" passa a dizer Start, nas quatro línguas; no padrão não muda nada
+  for (int l = 0; l < (int)i18n::Lang::Count; ++l)
+    for (auto k : {i18n::Key::UpdateCurrent, i18n::Key::UpdateCheckFailed}) {
+      const std::string text = i18n::get(i18n::Lang(l), k);
+      CHECK(text.find("Menu") != std::string::npos);
+      CHECK(buttonNames(text, false) == text);
+      const std::string t360 = buttonNames(text, true);
+      CHECK(t360.find("Menu") == std::string::npos && t360.find("Start") != std::string::npos);
+    }
+  CHECK(buttonNames("Menu e Menu", true) == "Start e Start" && buttonNames("sem botão", true) == "sem botão");
+  // Teclado da busca: o RB alterna entre o teclado do idioma e o árabe; com o app em árabe, entre árabe e latino
+  using i18n::Lang;
+  for (Lang l : {Lang::EN, Lang::PT, Lang::ES}) CHECK(i18n::keyboardLanguage(l, false) == l && i18n::keyboardLanguage(l, true) == Lang::AR);
+  CHECK(i18n::keyboardLanguage(Lang::AR, false) == Lang::AR && i18n::keyboardLanguage(Lang::AR, true) == Lang::EN);
+  for (Lang l : {Lang::EN, Lang::PT, Lang::ES, Lang::AR}) {  // a dica diz o destino, em todo idioma, e as teclas existem nos dois lados
+    CHECK(std::string(i18n::get(l, i18n::Key::KeyboardArabic)) != i18n::get(l, i18n::Key::KeyboardLatin));
+    for (bool other : {false, true}) CHECK(*i18n::get(i18n::keyboardLanguage(l, other), i18n::Key::Keyboard1) != 0);
+  }
+  CHECK(std::string(i18n::get(Lang::AR, i18n::Key::Keyboard1)) != i18n::get(Lang::EN, i18n::Key::Keyboard1));
+  CHECK(i18n::keyboardToggleLabel(Lang::AR) == i18n::Key::KeyboardLatin && i18n::keyboardToggleLabel(Lang::EN) == i18n::Key::KeyboardArabic);  // a dica nomeia o destino
   std::printf(fails ? "%d falhas\n" : "controls: ok\n", fails);
   return fails != 0;
 }

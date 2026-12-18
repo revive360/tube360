@@ -1,5 +1,6 @@
 #include "update/rules.hpp"
 #include "update/app.hpp"
+#include "update/rules_envelope.hpp"
 #include "yt/client.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -136,12 +137,62 @@ int main(int argc,char** argv) {
         check(decodeRules(read(dir+"published.json"),r) && r.version==2 && r.n("nsig")==1 && r.s("tvPlayerPath").find("{id}")!=string::npos && r.s("myVideosId")=="FEmy_videos",
               "the published rules.json (without the new keys) decodes and gets the embedded defaults");
         check(decodeRules(read(dir+"rules-older.json"),r) && r.n("nsig")==1 && r.s("myVideosId")=="FEmy_videos","signed rules without the new keys decode");
+        check(decodeRules(read(dir+"published.json"),r) && !r.s("lyricsName").empty() && !r.s("lyricsCode").empty() && !r.s("lyricsVersion").empty() &&
+              r.s("lyricsAgent").find(r.s("lyricsVersion"))!=string::npos && !r.s("lyricsFields").empty(),
+              "#80: the published rules.json (no lyrics* keys) gets the embedded synced-lyrics identity and field mask (values: core tests/lyrics)");
         check(!decodeRules(read(dir+"missing.json"),r),"a missing key that is not new still fails");
         check(!decodeRules(read(dir+"extra.json"),r),"an unknown key still fails");
         p=dir+"older-rules/";::mkdir(p.c_str(),0700);
         { RuleStore old(p,key);check(old.accept(read(dir+"rules-older.json"),read(dir+"rules-older.json.sig"),error) && old.snapshot()->version==7,"signed rules without the new keys activate"); }
         RuleStore reopened(p,key);
         check(reopened.snapshot()->version==7 && reopened.highWater()==7 && reopened.snapshot()->n("nsig")==1,"saved state with the old key set survives the restart (high-water mark kept)");
+    }
+    {   // Regras v2: o par assinado viaja cifrado (XChaCha20-Poly1305); os blobs vêm de tools/sign-updates.py rules-v2 (Python), a abertura é a do app (monocypher).
+        unsigned char k[32],wrong[32];
+        auto hexKey=[&](const char* name){auto h=read(dir+name);while(!h.empty() && h.back()=='\n')h.pop_back();return h;};
+        check(parseRulesKey(hexKey("rules-v2.key"),k) && parseRulesKey(hexKey("rules-v2-wrong.key"),wrong),"rules key parses");
+        check(!parseRulesKey(string(63,'a'),k) && !parseRulesKey(string(65,'a'),k) && !parseRulesKey(string(63,'a')+"g",k) && !parseRulesKey("",k),"malformed rules keys rejected");
+        parseRulesKey(hexKey("rules-v2.key"),k);
+        auto blob2=read(dir+"v2/rules2.v2.bin",rulesEnvelopeMax),blob3=read(dir+"v2/rules3.v2.bin",rulesEnvelopeMax);
+        string ob,os;
+        check(blob2.size()>44 && blob2.compare(0,4,"T3R2")==0 && blob2.find("remoteTimestamp")==string::npos && blob2.find("REMOTE_PLAYER")==string::npos,"envelope has the magic and no readable rules");
+        check(openRules(blob2,k,ob,os) && ob==bytes && os==sig,"v2: Python-sealed envelope opens to the exact rules.json and signature");
+        check(!openRules(blob2,wrong,ob,os) && ob.empty() && os.empty(),"v2: wrong key rejected, nothing leaked");
+        for(size_t at:{size_t(0),size_t(3),size_t(4),size_t(20),size_t(28),size_t(43),size_t(44),blob2.size()/2,blob2.size()-1}) {
+            auto t=blob2;t[at]=char(t[at]^1);check(!openRules(t,k,ob,os),"v2: any flipped byte (magic, nonce, mac, ciphertext) rejected");
+        }
+        for(size_t n:{size_t(0),size_t(3),size_t(4),size_t(27),size_t(43),size_t(44),size_t(47),blob2.size()-1})check(!openRules(blob2.substr(0,n),k,ob,os),"v2: truncated envelope rejected");
+        check(!openRules(blob2+"x",k,ob,os) && !openRules(blob2+string(rulesEnvelopeMax,'x'),k,ob,os),"v2: trailing bytes and oversize rejected");
+        check(!openRules("{\"kind\":\"tube360-rules\"}",k,ob,os) && !openRules(read(dir+"rules2.json"),k,ob,os),"v2: plain rules.json is not an envelope");
+        auto pending=std::make_shared<RuleStore>(dir+"v2/",key);
+        check(openRules(blob2,k,ob,os) && pending->accept(ob,os,error) && pending->snapshot()->version==2 && pending->snapshot()->s("webOrigin")=="https://www.youtube.com","v2: opened rules pass the usual signature, schema and version gate");
+        check(openRules(blob3,k,ob,os) && pending->accept(ob,os,error) && pending->snapshot()->version==3,"v2: newer envelope activates");
+        check(openRules(blob2,k,ob,os) && !pending->accept(ob,os,error) && error=="version" && pending->snapshot()->version==3,"v2: valid signature but older version is refused");
+        check(openRules(read(dir+"v2/badsig.v2.bin",rulesEnvelopeMax),k,ob,os) && !RuleStore(dir+"v2/",key).accept(ob,os,error) && error=="signature","v2: sealed with a forged signature is refused by the Ed25519 gate");
+        check(openRules(read(dir+"v2/other-signer.v2.bin",rulesEnvelopeMax),k,ob,os) && !RuleStore(dir+"v2/",key).accept(ob,os,error) && error=="signature","v2: the symmetric key alone cannot publish rules (another Ed25519 signer refused)");
+        check(openRules(read(dir+"v2/lyrics.v2.bin",rulesEnvelopeMax),k,ob,os) && RuleStore(dir+"v2/",key).accept(ob,os,error),"v2: rules carrying the lyrics* keys required by 0.4.3 stay accepted");
+        {   // Regras sem texto claro em repouso: a regra embutida e o cache local usam o mesmo envelope.
+            string plain,defaults=read(argv[2]);
+            check(openBytes(read(dir+"v2/default.sealed",rulesEnvelopeMax),k,plain,rulesEnvelopeMax) && plain==defaults,"sealed embedded rules (Python, the CMake step) open to the exact default rules.json");
+            check(read(dir+"v2/default.sealed",rulesEnvelopeMax).find("tube360-rules")==string::npos,"sealed embedded rules hold no readable text");
+            string hex=hexKey("rules-v2.key");auto sealedDir=dir+"sealed-cache/";::mkdir(sealedDir.c_str(),0700);
+            { RuleStore s(sealedDir,key,hex);check(s.accept(bytes,sig,error) && s.snapshot()->version==2,"sealed cache: rules activate"); }
+            auto raw=read(sealedDir+"update-rules-state.json",maxDocument*6);
+            check(raw.compare(0,4,"T3R2")==0 && raw.find("REMOTE_PLAYER")==string::npos && raw.find("activeBytes")==string::npos && raw.find("tube360-rules")==string::npos,"sealed cache: nothing readable on disk");
+            { RuleStore again(sealedDir,key,hex);check(again.snapshot()->version==2 && again.highWater()==2 && again.snapshot()->strings.count("lyricsName"),"sealed cache: reload keeps the active rules and high water"); }
+            { RuleStore wrongKey(sealedDir,key,hexKey("rules-v2-wrong.key"));check(wrongKey.snapshot()->version==1 && wrongKey.highWater()==1,"sealed cache: other key cannot read it, embedded rules apply"); }
+            auto oldDir=dir+"plain-cache/";::mkdir(oldDir.c_str(),0700);
+            { RuleStore old(oldDir,key,"");check(old.accept(bytes,sig,error),"plain cache written by a build without key");
+              check(read(oldDir+"update-rules-state.json",maxDocument*6).compare(0,1,"{")==0,"no key: cache stays plain (dev build)"); }
+            { RuleStore up(oldDir,key,hex);check(up.snapshot()->version==2 && up.highWater()==2,"a plain cache from an older build still loads under a key");
+              check(up.accept(read(dir+"rules3.json"),read(dir+"rules3.json.sig"),error),"newer rules after the upgrade");
+              check(read(oldDir+"update-rules-state.json",maxDocument*6).compare(0,4,"T3R2")==0,"the next save seals the cache"); }
+        }
+        for(auto u:{"https://tube360.hypermind.space/rules/v2/rules.v2.bin"})check(updateUrl(u),"v2 origin permitted");
+        for(auto u:{"http://tube360.hypermind.space/rules/v2/rules.v2.bin","https://tube360.hypermind.space/rules/v1/rules.json","https://tube360.hypermind.space/api/report",
+            "https://tube360.hypermind.space/rules/v2/../app.json","https://tube360.hypermind.space/rules/v2/%2e%2e/x","https://tube360.hypermind.space.evil.example/rules/v2/rules.v2.bin",
+            "https://tube360.hypermind.space@evil.example/rules/v2/rules.v2.bin","https://hypermind.space/rules/v2/rules.v2.bin","https://tube360.hypermind.space:8443/rules/v2/rules.v2.bin"})
+            check(!updateUrl(u),"v2 origin boundaries, scheme and path tricks rejected");
     }
     setRuleStore(nullptr);
     std::cout<<checks<<" signed update checks passed\n";

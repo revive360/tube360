@@ -21,7 +21,7 @@ Capturas com SDL/Vulkan e entrada de controle reais:
 
 ```sh
 python3 tests/f52/feeds_visual.py tests/f52/results/feeds-ui
-python3 bench/search/prepare.py tests/f52/results/search-ui
+python3 client/src/yt/bench/search/prepare.py tests/f52/results/search-ui
 python3 tests/f52/visual.py tests/f52/results/search-ui after
 python3 tests/f52/adversarial.py tests/f52/results/adversarial
 ```

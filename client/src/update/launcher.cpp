@@ -10,12 +10,35 @@ static uint64_t millis() {
     timespec now{};clock_gettime(CLOCK_MONOTONIC,&now);
     return uint64_t(now.tv_sec)*1000+uint64_t(now.tv_nsec)/1000000;
 }
-LauncherLog::LauncherLog(const string& directory,Trace sink):file(std::fopen((directory+"launcher.log").c_str(),"a")),network(std::move(sink)),started(millis()) {}
-LauncherLog::~LauncherLog(){if(file)std::fclose(file);}
+LauncherLog::LauncherLog(const string& directory,Trace sink):file(nullptr),network(std::move(sink)) {
+    auto path=directory+"launcher.log";
+    boot_log_rotate(path.c_str());
+    file=std::fopen(path.c_str(),"a");
+    started=millis();
+}
+static void syncLauncherLog(FILE* file) {
+    if(std::fflush(file) || fsync(fileno(file)))boot_event("error","launcher.log-sync","errno=%d",errno);
+}
+LauncherLog::~LauncherLog(){if(file){syncLauncherLog(file);std::fclose(file);}}
 void LauncherLog::line(const string& message) {
-    boot_event("info","launcher","%s",message.c_str());
+    auto starts=[&](const char* prefix){return message.rfind(prefix,0)==0;};
+    auto ends=[&](const char* suffix){
+        size_t length=std::strlen(suffix);
+        return message.size()>=length && message.compare(message.size()-length,length,suffix)==0;
+    };
+    bool failure=starts("startup failure:") || starts("falha visivel:") || starts("fim erro=") ||
+        message=="sem app" || starts("launch falhou") || starts("launch retorno=") ||
+        message=="tela erro" || message=="tela fechamento falhou" || starts("hash erro") ||
+        starts("journal invalido") || (starts("journal gravacao ") && ends(" erro")) ||
+        (starts("prepare fim ") && !ends(" erro=nenhum"));
+    boot_event(failure?"error":"info","launcher","%s",message.c_str());
     string line="launcher +"+std::to_string(millis()-started)+"ms: "+message;
-    if(file){std::fprintf(file,"%s\n",line.c_str());std::fflush(file);if(fsync(fileno(file)))boot_event("error","launcher.log-sync","errno=%d",errno);}
+    if(file){
+        std::fprintf(file,"%s\n",line.c_str());
+        // O leitor de diagnóstico pode ler launcher.log enquanto o launcher ainda roda.
+        if(failure || starts("tela ") || starts("launch chamada:"))syncLauncherLog(file);
+        else if(std::fflush(file))boot_event("error","launcher.log-sync","errno=%d",errno);
+    }
     if(network)network(line);
 }
 int launchApp(const string& directory,const string& key,LauncherHost& host) {

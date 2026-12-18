@@ -1,5 +1,6 @@
 #include "service.hpp"
 #include "public_key.hpp"
+#include "rules_envelope.hpp"
 #include "yt/thread.hpp"
 #include "test_transport.hpp"
 #include <algorithm>
@@ -27,6 +28,25 @@ Service::Service(string directory):dir(std::move(directory)) {
     autoUpdate=exists(dir+"update-auto.txt");
     if(autoUpdate){refresh=true;event("TEST file auto-update enabled build="+std::to_string(buildId));}
 #endif
+    // Regras só chegam cifradas (v2) e só o build oficial tem a chave; sem ela valem as regras embutidas.
+#ifdef TUBE360_UPDATE_TEST_CONFIG
+    rulesBase=string(TUBE360_UPDATE_TEST_BASE)+"rules/v2/";
+#ifdef TUBE360_UPDATE_TEST_RULES_KEY
+    const string keyHex=TUBE360_UPDATE_TEST_RULES_KEY;
+#else
+    const string keyHex;
+#endif
+#else
+    rulesBase="https://tube360.hypermind.space/rules/v2/";
+#endif
+    unsigned char key[32];
+#ifdef TUBE360_UPDATE_TEST_CONFIG
+    const bool keyed=parseRulesKey(keyHex,key);
+#else
+    const bool keyed=buildRulesKey(key);
+#endif
+    if(keyed)rulesKey.assign(reinterpret_cast<const char*>(key),sizeof(key));
+    else {rulesBase.clear();event("rules remotas desligadas: build sem TUBE360_RULES_KEY_HEX, valem as regras embutidas");}
     auto configured=read(dir+"updates-url.txt",2048);
     while(!configured.empty() && (configured.back()=='\n' || configured.back()=='\r'))configured.pop_back();
     if(!configured.empty() && configured.back()=='/' && updateUrl(configured))bases={configured};
@@ -63,12 +83,13 @@ void Service::check() {
     if(staged){Status s;s.state=State::READY;s.app=pending;publish(s);}
     else {Status s;s.state=State::CHECKING;publish(s);}
     event("check inicio");
-    for(const auto& base:bases) {
-        auto r=fetch(base+"rules.json"),s=fetch(base+"rules.json.sig",129);
-        string error;
-        // Documento e assinatura vêm da mesma origem; só um par autenticado encerra a reserva.
-        if(r.status==200 && r.error.empty() && s.status==200 && s.error.empty() &&
-            (store->accept(r.body,s.body,error) || error=="version"))break;
+    if(!rulesKey.empty()) {
+        auto r=fetch(rulesBase+"rules.v2.bin",rulesEnvelopeMax);
+        string bytes,sig,error;
+        if(r.status!=200 || !r.error.empty())event("rules v2 indisponiveis status="+std::to_string(r.status));
+        else if(!openRules(r.body,reinterpret_cast<const unsigned char*>(rulesKey.data()),bytes,sig))event("rules v2 recusadas: envelope");
+        else if(store->accept(bytes,sig,error))event("rules v2 aceitas version="+std::to_string(store->snapshot()->version));
+        else event("rules v2 recusadas: "+error);
         if(stop)return;
     }
     if(stop || staged)return;

@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='tube360-boot-native-') as tmp:
         boot=next(folder.glob('b*app.log'),None) or folder/'ba.log'
         text=boot.read_text();raw=(folder/'boot-crt.log' if mode!='long' else folder/'bc.log').read_text()
         assert 'begin crt.entry' in raw and 'end crt.locks' in raw,raw
-        assert 'begin entry' in text and 'begin fixture.stop' in text,text
+        assert 'begin entry' in text and 'begin gpu.fixture-stop' in text,text
         assert 'exploit=unknown' in text and 'required=0' in text,text
         assert 'syncs=0' not in run.stdout,run.stdout
         if mode=='absent':assert 'connector=' not in text and 'present=1' not in text,text

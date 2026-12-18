@@ -22,6 +22,13 @@ QUOTA = 200 * 1024 * 1024
 LEGACY_FIELDS = {'version', 'build', 'hardware', 'screen', 'error', 'log'}
 FIELDS = LEGACY_FIELDS | {'category', 'installation_id'}
 CATEGORIES = {'crash', 'startup', 'network', 'youtube', 'other'}
+# Só builds do Tube360 (0.x.y, com ou sem sufixo de teste); cópias renomeadas não entram na triagem.
+OFFICIAL_VERSION = re.compile(r'0\.\d+\.\d+(?:-[A-Za-z0-9._\[\]-]+)?')
+FOREIGN_MARK = re.compile(r'mod|ultra|replay|fork', re.I)
+
+
+def official(version):
+    return bool(OFFICIAL_VERSION.fullmatch(version)) and not FOREIGN_MARK.search(version)
 
 
 def scrub(value):
@@ -188,6 +195,8 @@ class Store:
         if len(raw.encode() if isinstance(raw, str) else raw) > MAX_BODY:
             raise ValueError('size')
         data, body, installation, identity, signature, point = normalize(json.loads(raw))
+        if not official(data['version']):
+            return 200, {'code': 'T360-' + secrets.token_hex(4).upper()}
         now = self.clock()
         with self.lock:
             self.ips = {key: times for key, times in self.ips.items() if times and times[-1] > now - 3600}

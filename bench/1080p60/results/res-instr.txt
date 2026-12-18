@@ -1,0 +1,9 @@
+ref137s LF=48: instr_por_quadro 95.196 M  ciclos_por_quadro 34.157 M  ipc 2.79
+ref137s LF=0: instr_por_quadro 139.498 M  ciclos_por_quadro 48.682 M  ipc 2.87
+ref137s LF=48 FASTNR: instr_por_quadro 83.415 M  ciclos_por_quadro 32.535 M  ipc 2.56
+bbb299 LF=48: instr_por_quadro 75.489 M  ciclos_por_quadro 25.732 M  ipc 2.93
+bbb299 LF=0: instr_por_quadro 92.394 M  ciclos_por_quadro 32.076 M  ipc 2.88
+bbb299 LF=48 FASTNR: instr_por_quadro 80.146 M  ciclos_por_quadro 26.542 M  ipc 3.02
+live299 LF=48: instr_por_quadro 80.023 M  ciclos_por_quadro 27.475 M  ipc 2.91
+live299 LF=0: instr_por_quadro 135.855 M  ciclos_por_quadro 43.325 M  ipc 3.14
+live299 LF=48 FASTNR: instr_por_quadro 67.469 M  ciclos_por_quadro 24.477 M  ipc 2.76

@@ -5,10 +5,11 @@
 namespace ui {
 const Color BG = rgb(0x0b0b0e), SURFACE = rgb(0x18181d), SURFACE2 = rgb(0x24242b), TEXT = rgb(0xf5f5f7),
             MUTED = rgb(0xa1a1aa), FAINT = rgb(0x6b6b74), A1 = rgb(0xff0f3c), A2 = rgb(0xff5a52), INK = rgb(0x0b0b0e);
-enum { F_BODY, F_SMALL, F_CARD, F_H2, F_LOGO, F_BIG, F_KEY, F_TINY, F_HERO, F_CHAN, F_LOGOL, F_CODE, F_VIDEO_TITLE, F_META, F_DETAIL, F_CLOCK, F_BADGE };
+enum { F_BODY, F_SMALL, F_CARD, F_H2, F_LOGO, F_BIG, F_KEY, F_TINY, F_HERO, F_CHAN, F_LOGOL, F_CODE, F_VIDEO_TITLE, F_META, F_DETAIL, F_CLOCK, F_BADGE, F_HINT };
 inline float W = 1280;
 constexpr float H = 720, RAIL = 96, X0 = 136;
 inline bool large = false, narrow = false;
+inline bool buttons360 = false;  // dicas de botão no desenho do Xbox 360 (Configurações → Ícones dos botões); o padrão é o do One/Series
 inline float textScale = 1;  // multiplicador de fonte em uso (display::Layout::fontScale): 1 Normal, 1,25 Grande, 1,5 Maior; a TV SD parte de 1,5
 inline float bottom = 646;  // onde o cartão de vídeo é cortado: acima da barra de dicas; a Início, com as dicas no topo, usa a borda da tela
 inline int columns(int preferred) { return narrow ? 2 : large ? std::min(3,preferred) : preferred; }

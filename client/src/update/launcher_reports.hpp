@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <set>
 
 namespace updates::reports {
 inline constexpr const char* endpoint="https://tube360.hypermind.space/api/report";
@@ -182,7 +183,8 @@ inline string make(const string& dir,const string& id={}) {
     if(!metadata("build=").empty())fields["build"]=J(metadata("build="));
     fields["screen"]=J(string("startup/unknown"));fields["error"]=J(string("unclean session (crash, hang or power loss)"));
     auto offset=[&](const char* name){auto key=string("\n")+name+"=";auto pos=marker.find(key);return pos==string::npos?0L:std::max(0L,std::strtol(marker.c_str()+pos+key.size(),nullptr,10));};
-    string lastCheckpoint;
+    string lastCheckpoint,tlsError;
+    std::set<string> openAfterTls;
     bool handoff=marker.find("launcher=1\n")!=string::npos,appStarted=marker.find("app_started=1\n")!=string::npos;
     string logs,hardware="exploit=unknown\n",runtime=tail(dir+"tube360.log",48*1024,300,handoff?0:offset("tube360.log"));
     if(runtime.empty())runtime=tail(dir+"default.log",48*1024,300,offset("default.log"));
@@ -212,10 +214,32 @@ inline string make(const string& dir,const string& id={}) {
                 auto b=line.find("build=");if(b!=string::npos)fields["build"]=J(line.substr(b+6,line.find(' ',b+6)-(b+6)));
             }
             if(line.find("detect video.board ")!=string::npos || line.find("environment.policy")!=string::npos || line.find("board.detect")!=string::npos)hardware+=line+'\n';
-            auto checkpoint=line.find(" begin ");
-            if(checkpoint!=string::npos && !fenceInfo(lower(line)))lastCheckpoint=line.substr(checkpoint+7,line.find(' ',checkpoint+7)-(checkpoint+7));
+            // Linha do boot: "boot <componente> #NNNN +Nms <fase> <passo> ...". Só a FASE `begin` conta como checkpoint; um `begin` dentro do detalhe
+            // de uma linha `info` (o worker de TLS já escreveu assim) não é a etapa em curso.
+            string phase,step;
+            if(line.compare(0,5,"boot ")==0) {
+                size_t from=0;
+                for(int field=0;field<4 && from!=string::npos;++field){from=line.find(' ',from);if(from!=string::npos)++from;}
+                if(from!=string::npos && from<line.size()) {
+                    auto sp=line.find(' ',from);phase=line.substr(from,sp==string::npos?string::npos:sp-from);
+                    if(sp!=string::npos){auto e=line.find(' ',sp+1);step=line.substr(sp+1,e==string::npos?string::npos:e-(sp+1));}
+                }
+            }
+            bool boot=!phase.empty();
+            auto checkpoint=boot?(phase=="begin"?line.find(" begin "):string::npos):line.find(" begin ");
+            if(checkpoint!=string::npos && !fenceInfo(lower(line))) {
+                lastCheckpoint=boot?step:line.substr(checkpoint+7,line.find(' ',checkpoint+7)-(checkpoint+7));
+                if(boot && step!="entry")openAfterTls.insert(step);
+            }
+            if(boot && phase=="end")openAfterTls.erase(step);
+            if(boot && phase=="begin" && step=="entry")openAfterTls.clear();  // outra abertura do app: o que ficou aberto na anterior não conta
             if(line.find("end app.first-frame ")!=string::npos)fields["screen"]=J(string("Home"));
-            if(line.find("error ")!=string::npos)fields["error"]=J(line.substr(line.find("error ")+6,1500));
+            if(line.find("error ")!=string::npos) {
+                // Com a rede iniciada junto das fontes, o worker de TLS pode falhar enquanto o boot ainda está numa etapa: o `error` dele é o
+                // sintoma, não a causa. Guardado à parte; só vira o erro do relatório se nenhuma etapa do boot ficou aberta (antes OU depois dele).
+                if(boot && phase=="error" && step=="tls.first-request"){tlsError=line.substr(line.find("error ")+6,1500);}
+                else {fields["error"]=J(line.substr(line.find("error ")+6,1500));tlsError.clear();}
+            }
             pos=end<data.size()?end+1:end;
         }
     }
@@ -225,6 +249,7 @@ inline string make(const string& dir,const string& id={}) {
         size_t at=current.rfind("detect video.board ");
         if(at!=string::npos)hardware+=current.substr(at,current.find('\n',at)-at)+'\n';
     }
+    if(!tlsError.empty() && openAfterTls.empty())fields["error"]=J(tlsError);
     auto exception=runtime.rfind("excecao: codigo ");
     if(exception!=string::npos)fields["error"]=J(runtime.substr(exception,24));
     else if(text(fields["error"]).find("unclean session")==0 && !lastCheckpoint.empty())fields["error"]=J("unclean session; last checkpoint: "+lastCheckpoint);

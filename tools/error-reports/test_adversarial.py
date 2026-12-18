@@ -44,9 +44,11 @@ class AdversarialTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.wire(b'Content-Length: 2\r\n', b'{}', path), 404)
         for data in ({**self.data, 'category': 'invented'}, {**self.data, 'installation_id': '../../escaped'},
-                     {**self.data, 'version': '../../escaped', 'error': 'unclean session; last checkpoint: gpu\x1b[31m\x00'}):
+                     {**self.data, 'version': '../../escaped', 'error': 'unclean session; last checkpoint: gpu\x1b[31m\x00'},
+                     {**self.data, 'error': 'unclean session; last checkpoint: gpu\x1b[31m\x00'}):
             status, _ = self.post(data)
-            self.assertEqual(status, 200 if data['version'] == '../../escaped' else 400)
+            self.assertEqual(status, 200 if data['category'] != 'invented' and data['installation_id'] != '../../escaped' else 400)
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM reports WHERE version='../../escaped'").fetchone()[0], 0)
         self.assertEqual(sorted(p.name for p in Path(self.temp.name).iterdir()), ['index.sqlite3'])
         point, = self.store.db.execute('SELECT point FROM reports').fetchone()
         self.assertTrue(all(ord(c) >= 32 for c in point), repr(point))

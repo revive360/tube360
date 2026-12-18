@@ -1,5 +1,120 @@
 # Changelog
 
+## [0.4.5] — 2026-12-18
+
+The first release since 0.4.1. Versions 0.4.2, 0.4.3 and 0.4.4 were never released on their own, so this entry covers everything since 0.4.1: the 0.4.4 and 0.4.5 work first, then what was ready for 0.4.3.
+
+### Player
+
+- Miniplayer: click the left stick (L3) in a video to keep it playing in a small frame while you browse; L3 expands it again, R3 closes it, Menu pauses. The frame and its button hints always stay inside the safe area (SD, large text and Arabic included), and when the video ends it expands back to the full player.
+- Stats for nerds: Quality panel, Y. Resolution, codec, frame rates, dropped frames, buffer, bandwidth and client, also written to the log. Values with no measurement yet show "-".
+- Skip to the best moment (SponsorBlock highlight): a mark on the bar and Y in the first seconds, when the community marked one.
+- Ambient light on the bars around Shorts and letterboxed video: Settings, Video; off by default.
+- Animated card preview: after 1.5 s on a card, the video's storyboard plays on its thumbnail (Settings, Video; not while a video plays).
+
+### Music and podcasts
+
+- Music: **Speed** from 0.5x to 3x (0.5, 0.8, 1, 1.2, 1.5, 1.8, 2, 2.5, 3), with the pitch unchanged. A new button next to Sound in Now playing opens the panel; the progress bar and the synced lyrics follow the speed. The speed is kept between tracks and restarts and is separate from the video speed (a podcast at 2x does not leave the next video at 2x). With the TV speaker selected it plays on the TV (the speaker does not follow the tempo). The eleven buttons of Now playing sit on two rows on every screen, so none touches another.
+- Music: tracks in the queue now follow each other **with no silence in between**. The next track is prepared while the current one plays and its sound continues in the same stream.
+- Settings, Sound: **Crossfade** (off by default, 0 to 8 seconds) melts one track into the next. It is never used in albums or in podcasts.
+- Settings, Sound: **Music audio quality**: Automatic (as before) or Low (saves about half the data). There is no High: the 256 kbps format is Premium-only and Music asks for audio without an account.
+- Music: new **Podcasts** tab (and a Podcasts shortcut in Library). Shows open as a page, episodes play as audio with their length, the speed applies to them, and an episode you stopped halfway resumes where it was (kept on this console, only when no account is connected). An episode's queue is the next episodes of the same show; at its end a podcast does not start a music radio. "Previous" starts the episode from the beginning.
+
+### Smoother lists, search and next video
+
+- Lists and grids now scroll by time instead of by frame, with a gentle start and stop, so they feel the same at 30 and 60 frames per second. This covers Home, search, channel, collections, Music, settings, the Music queue and the comments panel, and shelves and Shorts rows slide sideways too. Holding up or down speeds up after one second and again after two.
+- Loading lists show grey placeholder cards with a soft shimmer, like YouTube on TV, instead of a spinner.
+- Coming back to Home from a video, search or settings refreshes it quietly: no flash, and your place on the list is kept. With no connection the usual "No connection" warning shows for a few seconds (at most once every 30 seconds) and the saved list stays. It asks again only if the last request was at least 20 seconds ago (30 after a failure), and not at all while you are past the first page of the list.
+- Search shows the first three video results while you type, after a short pause, from the on-screen keyboard or a chatpad. Press A on a result to play it. Older requests are dropped when you keep typing, and the results never take the focus away from a suggestion you have already selected.
+- The next video (Up next, queue, autoplay) is prepared during the last 30 seconds of the current one: its player request is made and the start of its video and audio are fetched, so the switch does not wait for the network. It is cancelled if you leave the player, and it is skipped when repeat is on or a sleep timer will stop playback before the next video. On an SD output it prepares the same, lower-resolution stream that will actually play.
+
+### Guide button and stable volume
+
+- The Xbox Guide button now opens over the app on a 480i or 480p output too (CRT TVs, or the dashboard set to 640x480), where it used to do nothing. On HD it already worked and still works the same way. Not yet confirmed on every setup: 576 and 1080i outputs use the same path but have not been tried. If the Guide doesn't open on yours, the lines starting with `present:` and `guide:` in `tube360.log` show what happened.
+- The sleep timer, **Quit** and closing the app wait for the Guide to close instead of leaving while it is open (leaving with the Guide open can freeze the console), for at most 5 minutes; after that they proceed anyway and the log says so.
+- Stable volume (Settings → Sound, **on by default**, in videos and in Music): when the video has YouTube's own stable-volume audio track, that track plays; otherwise loud videos and songs are turned down to a common level using the level YouTube reports for the audio that is playing (the dubbed track you picked included). It only turns down what is louder than usual and never turns quiet ones up. Off never plays the stable-volume track and does not turn anything down. The level does not change when the picture quality steps; switching the setting while a video plays changes the level in small steps, and the track choice takes effect from the next video. Live streams that report no level, and the Nest speaker (which keeps its own volume, though it gets the same track), are not affected. The setting is saved as `stable_volume=on|off` and a missing or invalid value means on.
+
+### Chatpad, USB keyboard and Media Remote (new, please report)
+
+- Type on the search box with the Xbox 360 chatpad or a USB keyboard ([#85](https://github.com/revive360/tube360/issues/85)): letters, numbers, symbols and accents come from the key's own character, Backspace deletes, Enter searches (or opens the highlighted suggestion) and Esc goes back. Keys pressed outside the search are ignored, so a chatpad key never triggers anything else. The console has more than one way to read keys; the app tries them one at a time and keeps the first one that works. If the console ever freezes inside one, the next launch skips it (`input-skip.txt` lists what was skipped; delete it to try again).
+- Xbox 360 Media Remote ([#13](https://github.com/revive360/tube360/issues/13)): the arrows, OK, Back, Start and the A/B/X/Y colour buttons drive the app. Play, Pause, Stop, Info, Display and the digits are not mapped yet; the log records what they send so they can be mapped next.
+- Tested with the controller on the author's console. The chatpad, a USB keyboard and the Media Remote have not been tried on a real console yet. If one of them does nothing, attach `tube360.log` (the lines starting with `input:`) to #85 or #13.
+
+### Channel pages and avatars
+
+- Channel page: every video card now shows its views and how long ago it was published, like the Home (Home, Videos, Live and Shorts tabs). The Playlists tab shows each playlist's video count. On a narrow column the age moves to the line below instead of being cut off. "From the channel" on the watch screen shows them too.
+- Round avatars are now truly round and smooth on every output, SD included: the photo is cut to a circle with a soft edge when it loads, so it no longer depends on how the console's GPU draws the edge, and it is prepared at the size it is shown. A channel avatar in a grid is a circle, not a stretched pill, and its focus ring is round. Applies to search, the channel header, Music artists and the account photo.
+
+### Faster start
+
+- Opens faster on a slow drive: the startup log used to force a disk write on every display and GPU line, including the dozens of repeated display register writes. Now only the first `begin` of each display/GPU step is written at once; the rest follow within a quarter of a second. A crash or freeze still leaves the last step in the log.
+- The Home loads while the app is still getting ready: the sign-in check and the Home request start right after the graphics are up, in parallel with fonts, icons and audio, instead of after them.
+- Signed in, the Home opens straight on your own feed instead of a generic one that was thrown away a moment later.
+- The last Home is saved next to the app (`home-cache.txt`, only the first page, per account and language) and shown on the first frame while the new one loads; the new one replaces it in the background and keeps the video you had selected. Another account never sees it. If the drive is full the saving stops and the usual storage warning shows.
+- Thumbnails are saved in `thumb-cache/` (up to 24 MB, oldest first out), so a video you saw before shows its picture without the network. Delete the folder or the file at any time; nothing else depends on them.
+- With no connection, the app opens on the saved Home with a "no connection" warning (or the usual error screen if nothing is saved) instead of spinning forever, and it no longer keeps asking the network for the Home. A video you open with no connection shows its error after about 2 seconds instead of 10.
+- A wrong console date no longer reads as "No connection": with a saved account the Home, the feed and the account check now say "Set the console date and time" (with the console clock), and a secure-connection or DNS failure keeps its own message. When the network comes back, Refresh tries it at once instead of repeating the old warning for 30 seconds, and a server refusal while renewing the sign-in shows "YouTube refused the request".
+- Saved thumbnails older than 7 days appear right away from the disk, also for the cards you scroll to, and are renewed in the background one at a time, never ahead of a card that is still waiting for its picture.
+- Saved thumbnails are checked when read: a damaged one is deleted and fetched again, and any older than 7 days is refreshed. A single failed save no longer turns the cache off; three in a row, or a full drive, do.
+- Offline, the warning now says "No connection. Check your cable or Wi-Fi." (it said "Could not load this list"), including over the saved Home; Refresh and coming back to the Home after 30 seconds no longer wipe the saved Home when the network is still down; saved thumbnails older than 7 days are still shown when there is no network (and renewed when there is). Saved thumbnails now carry a checksum, so a half-written or damaged one is thrown away. A video opened with no connection shows its error after about 5 seconds.
+- When the network replaces the saved Home, the rows are rebuilt from the new list (Shorts and shelves in the right place) instead of keeping the old layout.
+- Home thumbnails arrive in one batch per frame instead of stopping the screen once or twice per picture, and the first screen fills up to four pictures per frame. While nothing is playing, the three thumbnail workers use three different CPU cores instead of one.
+
+### Queue, your private videos and smaller fixes
+
+- Menu (View) on a video, in Home, search, channel and every list: **Add to queue**. Queued videos play right after the one you are watching, before what YouTube suggests, and show up first in the watch screen's "Up next" tab; a queued video that can't play is skipped (only one that came from the queue). Pick it again to take the video out. The queue holds 50 and lives until you close the app.
+- Your videos: private videos from your own channel now play: when the public player says a video is private or age-restricted and you are signed in, Tube360 asks again through your account (never without an account, and never after a "confirm you're not a bot" check). The cards show a **Private** or **Unlisted** badge on the thumbnail when YouTube says so.
+- Videos that can't be played now say why: "This video is private" and "YouTube asks to confirm your age" are two different messages, instead of the same generic error, whatever the interface language.
+- Quality change while watching: when the picture has to stop to switch to a lower quality, the sound now pauses with it and comes back with the first new frame, instead of playing on over a frozen image.
+- Settings → Video → Quality: on a 480 screen the choices stay (720p · 60 fps, 1080p · 30 fps), and picking one now tells you "Your TV shows up to 480. This quality is scaled down on screen."
+- Home, signed in: "Continue · On this console" and "Watch later · On this console" disappear while they are empty, and come back when you save something. The same for the two shortcuts in Library.
+- Sound panel (watch screen and Music's Now playing): with no speaker set up, the speaker row is now **Find speakers** and opens the search right there.
+- Shorts: a Short that is not 9:16 (4:3 or square) no longer gets covered by the action column and the hints, and on 4:3 screens the title gradient and the progress bar run to the real edge of the Short.
+
+### 1080p60 groundwork (experimental)
+
+- Groundwork for 1080p60, off by default and not used by the app yet: a faster way to decode 1080p above 30 fps (the same split as 1080p30, across six workers) and a cheaper shortcut for frames nothing else depends on, checked against the exact decode on three real clips. A bench on the console decides whether it ever turns on.
+
+### Known issues, fixed in the next update
+
+- A network failure while watching Shorts shows a warning about video quality instead of saying the connection failed.
+- In some European countries Music can stop at "No response from YouTube" on its first request ([#90](https://github.com/revive360/tube360/issues/90)).
+
+### From 0.4.3: added
+
+- Chapters: press ↑ on the progress bar to see the video's chapters and jump to one. Chapter marks show on the bar.
+- Seek preview: while you skip with LT/RT, a thumbnail shows where you'll land.
+- If the connection drops in the middle of a video, Tube360 reconnects and picks up where it left off (up to 3 tries) before showing an error. Sign-in, robot-check and age errors go straight to the error card.
+- A clear warning when the drive the app runs from is full or can't save, instead of failing silently. It only warns: settings, sign-in and the logs keep working as before.
+- Comments, rebuilt ([#87](https://github.com/revive360/tube360/issues/87)): the panel opens beside the video, which keeps playing (a Short stays on the left, a normal video shrinks to 600×338). The list shows avatar, author, time, two lines of text, likes and replies; the focused comment grows. LB/RB switch between Top and Newest, A on the replies pill opens the replies in the same panel with the original on top, and B goes back to the same place. Signed in, the list, its replies and your votes come through the TV account, and you can like or dislike a comment (a refused vote goes back to what the account confirmed). Signed out, comments are read-only.
+- Settings → Screen and language → Button icons: Xbox One / Series (default, drawn exactly as before) or Xbox 360 (A/B/X/Y in the controller colors, Back and Start, LB/RB bumpers, LT/RT triggers and a D-pad cross), on every hint row. Saved as `button_icons=series|360`.
+- Search: RB swaps the on-screen keyboard to Arabic in any interface language (and back), not only with the app in Arabic. The hint names the keyboard it switches to.
+- Home, signed in: "For you" opens on your own shelf first and pages through that shelf's own continuation (+10 per page, like the PC); the theme shelves come after it ends instead of being mixed into the middle.
+- Watched-progress bar (4 px, full at 100%) on every video card: Home, Subscriptions, channel, search and the watch screen's shelf. It comes from this console's history, with or without an account, and, signed in, from the first pages of your account history, read in the background after the Home is up (at most 6 pages, 160 videos kept). The last 64 videos this console watched to the end (or past 95%, or stopped on YouTube's end screen, the last 20 seconds of a video of 20 seconds or more) are remembered in `local-library.json` (a new optional `finished` key; older builds ignore it), so their full bar survives a restart, signed in or not. Watched videos are marked, never hidden. A video you stopped on the end screen no longer shows under Continue watching. Shorts never get a bar (YouTube does not show one) and never take one of the 64 places. A damaged `finished` key is ignored on its own: Watch later and the history in the same file are kept.
+- Aurora art: a few seconds after opening, the app puts its own cover, background and icon into Aurora's `Data\GameData\58545542_*` folders, replacing only a missing file or Aurora's 2048-byte placeholder, once. The art ships inside `tube360.xex`, so automatic updates carry it; `no-aurora-art.txt` beside `default.xex` turns it off. See `docs/AURORA-ART.md`.
+- Quality menu: 720p · 30 fps. Videos at 30 fps only offered 1080p · 30 fps or 480p and below, because the only 720p choice was 720p · 60 fps.
+- Search keyboard: **Settings → Screen and language → Search keyboard** switches the on-screen keys between ABC (default) and QWERTY, with the digits on the first row ([#85](https://github.com/revive360/tube360/issues/85)). Arabic keeps its own layout, and in Arabic the Latin keyboard that RB opens follows the option.
+- Screen shape (Settings, Video: Auto, 16:9 or 4:3) for 480 outputs ([#43](https://github.com/revive360/tube360/issues/43)): on a 4:3 CRT whose picture came out stretched sideways (a 16:9 video looking 21:9) you can now tell the app how the screen really is; Auto keeps following the console. The Shorts player's button hints no longer run off the right edge of a 4:3 screen.
+- Synced lyrics in Music ([#80](https://github.com/revive360/tube360/issues/80)): the Lyrics tab highlights the line being sung in a larger, brighter font and scrolls with the song; seeking and skipping move the highlight at once. Songs without a timed version keep plain text (now line by line, stanzas kept). The timed text comes from YouTube Music itself with no sign-in and no third party; **Settings → Sound → Synced lyrics** turns it off. Signed rules gain optional `lyrics*` keys (the client that asks for the timed text and a field mask that cuts each answer from ~630 KB to ~10–30 KB); rules signed for older apps stay valid.
+- Settings → DeArrow titles (off by default): clickbait video titles are replaced by the ones the DeArrow community wrote, on cards, search, the watch screen, comments and Shorts; read-only, the original stays where the community has nothing. One request per prefix (`GET sponsor.ajay.app/api/branding/<4 hex of the video ID's SHA-256>`), never the full ID; covers are not replaced.
+
+### From 0.4.3: changed
+
+- License: Tube360 is now source-available under the PolyForm Strict License 1.0.0. The app stays free; copies of versions up to 0.4.1 keep their MIT license. The part that talks to YouTube is a private core; official builds come only from this repository's releases and tube360.hypermind.space.
+- YouTube rules (the settings that keep playback working when YouTube changes something) now come sealed from tube360.hypermind.space, and only official builds can read them. The app manifest that announces new versions stays on the `rules` branch.
+- Error reports are now accepted only from official builds.
+- Less CPU per video frame at 480p and below on older consoles (Fat, Jasper, Falcon, Trinity): frames are no longer copied byte by byte.
+- Videos start sooner: audio and video now load at the same time, and 1080p starts playing with a shorter buffer.
+- Lighter at 1080p: the interface background comes from the GPU's clear color and anything fully covered by an opaque panel is no longer drawn. The player and Shorts go from about 4 full-screen layers per frame to about 1; other screens drop one. The picture is identical, pixel for pixel.
+
+### From 0.4.3: fixed
+
+- Shorts no longer stop after 10 to 15: the app asks YouTube for its own Shorts sequence in the background. If you press down before the next batch arrives, it waits with the spinner, and says so if the connection fails.
+- Shorts on SD screens (4:3, and 480 widescreen or anamorphic): the Like, Dislike, Comments and Channel column no longer covers the side of the Short, and the button hints never cover it or run past the TV safe area, even with Larger text. On 4:3 the hints are smaller and white.
+- Settings → Video → Screen shape is greyed out on HD outputs (it only acts at 480), and its help now says to turn off the TV's own 16:9 Enhanced, Wide or Zoom mode first ([#43](https://github.com/revive360/tube360/issues/43)).
+- Synced lyrics give up after 10 s instead of 30 s and fall back to plain lyrics, so Music's Related and next track respond sooner on a slow connection.
+- Home cards YouTube already sends part-watched resume at the real position and show their bar: the position was always read as 0 because the watched-progress overlay comes before the duration overlay.
+
 ## [0.4.1] — 2026-12-05
 
 0.4.0 was never released on its own: this entry covers everything since 0.3.3.

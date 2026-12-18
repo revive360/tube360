@@ -17,7 +17,7 @@ int main() {
   static_assert(withinCeiling(480, 854, 480) && !withinCeiling(720, 1280, 480));
   static_assert(withinCeiling(640, 480, 480) && !withinCeiling(960, 720, 480) && withinCeiling(0, 480, 480) && !withinCeiling(0, 854, 480));
   // Perfis e alturas escolhidos pela pessoa não são limitados pela saída.
-  for (int mode : {FAST, DETAIL, FIXED480, FIXED360, FIXED240, FIXED144})
+  for (int mode : {FAST, DETAIL, FIXED720, FIXED480, FIXED360, FIXED240, FIXED144})
     if (sourceCeiling(720, mode, 480) != 720) { std::printf("FAIL modo %s foi limitado\n", modeName(mode)); return 1; }
   std::printf("PASS source ceiling: only Automatic on an SD framebuffer is capped at 480p\n");
   return 0;

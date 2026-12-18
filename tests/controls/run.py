@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # Arquivos que já falam pelo mapa. Quem converter uma tela acrescenta o arquivo aqui.
-CONVERTED = ['client/src/ui_settings.hpp', 'client/src/ui_shell.hpp', 'client/src/update/ui.hpp', 'client/src/nest_picker.hpp']
+CONVERTED = ['client/src/ui_settings.hpp', 'client/src/ui_shell.hpp', 'client/src/update/ui.hpp', 'client/src/nest_picker.hpp', 'client/src/ui_comments.hpp']
 # Direções, A e B são iguais em todo contexto; os demais botões só podem ser lidos pelo mapa.
 # Arquivos do player ainda em conversão: o número de `Input::` cru só pode cair (nunca subir). Quem converter baixa o teto;
 # em 0, mova o arquivo para CONVERTED.

@@ -1,5 +1,7 @@
 # Música da conta no console
 
+> Since 0.4.3 the YouTube core (`client/src/yt`) and its fixtures and benches (`bench/catalog`, `bench/search*`, `bench/nsig`, `bench/sponsorblock`, `bench/standalone/fixtures`) are private. Commands below that use them need the core attached (`tools/init-core.sh`).
+
 **Resultado de 25/11/2026:** Música da conta validada no Xbox do dono. Isso não
 estabelece paridade de recomendações com o aplicativo YouTube Music, Premium ou
 compatibilidade de todas as contas. Veja os [resultados finais](CONSOLE-032-FINAL.md).
