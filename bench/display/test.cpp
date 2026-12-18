@@ -29,14 +29,14 @@ struct Http:yt::Transport {
       check(client.get("hl").get<std::string>()==language,"actual serialized hl");
       check(client.get("gl").get<std::string>()==region,"actual serialized gl");
       ++posts;
-      if (r.url.find("/player?")!=std::string::npos) return {200,read(root+"/standalone/fixtures/player.json"),{}};
-      if (r.url.find("music.youtube.com/")!=std::string::npos) return {200,read(root+"/catalog/fixtures/music-home.json"),{}};
+      if (r.url.find("/player?")!=std::string::npos) return {200,read(root+"/fixtures/bench-standalone/player.json"),{}};
+      if (r.url.find("music.youtube.com/")!=std::string::npos) return {200,read(root+"/bench/catalog/fixtures/music-home.json"),{}};
       return {200,R"({"contents":[{"videoRenderer":{"videoId":"video000001","title":{"simpleText":"Video de prueba"}}}]})",{}};
     }
     if (r.url.find("/watch?")!=std::string::npos) return {200,R"(<script>ytcfg.set({"VISITOR_DATA":"fixture","jsUrl":"/s/player/test/base.js"})</script>)",{}};
     if (r.url.find("/base.js")!=std::string::npos) return {200,"var a={signatureTimestamp:20775};",{}};
-    if (r.url=="https://music.youtube.com/") return {200,read(root+"/catalog/fixtures/music-context.html"),{}};
-    if (r.url=="https://www.youtube.com/") return {200,read(root+"/catalog/fixtures/web-context.html"),{}};
+    if (r.url=="https://music.youtube.com/") return {200,read(root+"/bench/catalog/fixtures/music-context.html"),{}};
+    if (r.url=="https://www.youtube.com/") return {200,read(root+"/bench/catalog/fixtures/web-context.html"),{}};
     check(false,"unrecorded URL"); return {};
   }
 };
@@ -53,9 +53,17 @@ int main(int argc,char** argv) {
   auto palWide=display::layout(720,576,false,16.f/9);
   check(near(palWide.width,1280) && !palWide.narrow && near(palWide.insetX+palWide.width*palWide.scaleX,684),"anamorphic PAL follows dashboard widescreen");
   auto hd=display::layout(1280,720,true); check(hd.large && hd.columns(4)==3 && hd.scale==1 && hd.insetX==0,"large text also works at 720p");
-  auto comments=display::commentsPanel(sd.width,45,34,37);
-  check(comments.x>=32 && comments.x+comments.w<=sd.width-32,"comments panel stays inside 4:3 safe area");
-  check(comments.lines<10 && comments.bodyY+comments.lines*comments.lineH<=comments.h-70,"large comment text leaves room for controller hints");
+  for (bool shortForm : {true, false}) for (bool rtl : {false, true}) {
+    auto comments=display::commentsLayout(sd.width,shortForm,rtl);
+    check(comments.x>=24 && comments.x+comments.w<=sd.width-24 && comments.vx>=24 && comments.vx+comments.vw<=sd.width-24,"comments panel and video stay inside the 4:3 safe area");
+    check(comments.vx+comments.vw<=comments.x-24 || comments.x+comments.w<=comments.vx-24,"comments panel and shrunk video do not overlap");
+    check(comments.y>=24 && comments.y+comments.h<=696 && comments.vh<=720,"comments panel keeps the vertical margin");
+  }
+  auto wideShort=display::commentsLayout(1280,true), wideVideo=display::commentsLayout(1280,false);
+  check(near(wideShort.vx,84) && near(wideShort.vw,405) && near(wideShort.x,521) && near(wideShort.w,735),"1280 Short beside comments matches the approved proposal (Short 405 wide, panel 735)");
+  check(near(wideVideo.vw,600) && near(wideVideo.vh,337) && near(wideVideo.x,656) && near(wideVideo.w,600),"1280 video beside comments matches the approved proposal (600x338, panel 600)");
+  auto mirrored=display::commentsLayout(1280,true,true);
+  check(near(mirrored.x,24) && near(mirrored.vx,1280-84-405),"Arabic mirrors the comments layout");
   auto normal=display::layout(1920,1080); check(!normal.large && normal.columns(4)==4 && normal.scale==1.5f,"HD default preserved");
   auto fit=display::videoRect(640,480,1280,720,false);
   check(near(fit.x,0) && near(fit.y,60) && near(fit.w,640) && near(fit.h,360),"16:9 video has 60-pixel bars on 4:3");

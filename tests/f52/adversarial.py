@@ -19,7 +19,7 @@ parser.add_argument('cases', nargs='*')
 args = parser.parse_args()
 work = args.output.resolve()
 work.mkdir(parents=True, exist_ok=True)
-subprocess.run(['python3', str(ROOT/'bench/search/prepare.py'), str(work)], check=True)
+subprocess.run(['python3', str(ROOT/'client/src/yt/bench/search/prepare.py'), str(work)], check=True)
 base = json.loads((work/'replay/responses.json').read_text())
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
                 'testsrc2=size=640x360:rate=24:duration=8', '-an', '-c:v', 'libx264',

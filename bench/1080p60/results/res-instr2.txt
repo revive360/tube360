@@ -1,0 +1,9 @@
+ref137s ALL OFF:  frames 601 loops 1 skip_loop 495 28.905 adler cb5e7090 samples 12186 instr_por_quadro 95.196 M  ciclos_por_quadro 34.326 M  ipc 2.77 
+ref137s ALL FAST: adler cc014111
+instr_por_quadro 89.528 M  ciclos_por_quadro 34.468 M  ipc 2.60 
+bbb299 ALL OFF:  frames 1255 loops 1 skip_loop p95 24.906 adler e9118441 samples 18173 instr_por_quadro 75.489 M  ciclos_por_quadro 24.862 M  ipc 3.04 
+bbb299 ALL FAST: adler f2bbda02
+instr_por_quadro 70.954 M  ciclos_por_quadro 23.542 M  ipc 3.01 
+live299 ALL OFF:  frames 1479 loops 1 skip_loop p95 20.028 adler 12fe7e13 samples 18947 instr_por_quadro 80.023 M  ciclos_por_quadro 27.208 M  ipc 2.94 
+live299 ALL FAST: adler 17124bfa
+instr_por_quadro 66.259 M  ciclos_por_quadro 23.340 M  ipc 2.84 

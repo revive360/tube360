@@ -13,9 +13,9 @@ static int64_t seekFile(void* p,int64_t offset,int whence) {
   if(whence==AVSEEK_SIZE){auto pos=ftello(f);fseeko(f,0,SEEK_END);auto size=ftello(f);fseeko(f,pos,SEEK_SET);return size;}
   return fseeko(f,offset,whence & ~AVSEEK_FORCE) ? AVERROR(EIO) : ftello(f);
 }
-static void decode(const char* file,int height,bool full,int workers,int loop) {
+static void decode(const char* file,int height,bool full,int workers,int loop,double fps=30000.0/1001,int present=0) {
   auto* f=std::fopen(file,"rb");check(f,"open fixture");
-  h264::Stream stream;stream.source(height,30000.0/1001,full);
+  h264::Stream stream;stream.source(height,fps,full,present);
   check(stream.open(f,readFile,4,false,true,seekFile)>=0,"open real FFmpeg with profile");
   check(stream.video->thread_count==workers && stream.video->active_thread_type==FF_THREAD_FRAME,"actual FRAME worker count");
   check(int(stream.video->skip_loop_filter)==loop,"filter before first packet");
@@ -36,13 +36,27 @@ static void decode(const char* file,int height,bool full,int workers,int loop) {
   }
   check(r==AVERROR_EOF,"fixture ends cleanly");packet(nullptr);check(frames>=60,"multiple GOPs decoded");
   stream.close();std::fclose(f);
-  std::printf("PASS actual decode height=%d full=%d workers=%d loop=%d frames=%d\n",height,int(full),workers,loop,frames);
+  std::printf("PASS actual decode height=%d fps=%.0f present=%d full=%d workers=%d loop=%d spread=%d frames=%d\n",height,fps,present,int(full),workers,loop,int(stream.policy.spread),frames);
 }
 int main(int argc,char** argv) {
-  check(argc==4,"usage: policy-test clip1080 clip720 disposable-settings-dir/");
+  check(argc==4 || argc==5,"usage: policy-test clip1080 clip720 disposable-settings-dir/ [clip720p60]");
   for(double fps:{0.,-1.,60.,double(NAN),double(INFINITY)})check(!playback::h264Policy(1080,fps,false).skipLoop,"unknown/invalid/high cadence keeps full filter");
   for(int height:{144,240,360,480,720,1088})for(bool full:{false,true}) {
     auto p=playback::h264Policy(height,30,full);check(p.threads==4 && !p.spread && !p.skipLoop,"only 1080p30 profile");
+  }
+  // O-player: 720p60 espalhado só quando a apresentação é >30 fps; resto igual.
+  for(bool full:{false,true}) {
+    auto p=playback::h264Policy(720,60,full,4,60);
+    bool on=playback::spread720p60;
+    check(on ? p.threads==6 && p.spread && !p.skipLoop : p.threads==4 && !p.spread && !p.skipLoop,"720p60 at 60 fps follows spread720p60");
+    p=playback::h264Policy(720,50,full,4,60);check(on ? p.threads==6 && p.spread && !p.skipLoop : p.threads==4 && !p.spread,"720p50 at 60 fps follows spread720p60");
+    for(int present:{0,30}) {p=playback::h264Policy(720,60,full,4,present);check(p.threads==4 && !p.spread && !p.skipLoop,"720p60 shown at 30 or unknown keeps 4 workers");}
+    for(int height:{480,1080})for(double fps:{60.,30.}) {
+      p=playback::h264Policy(height,fps,full,4,60);
+      bool is1080p30=height==1080 && fps==30;
+      check(is1080p30 ? p.spread && p.threads==6 : p.threads==4 && !p.spread,"only 720p60 and 1080p30 spread");
+    }
+    p=playback::h264Policy(720,30,full,4,60);check(p.threads==4 && !p.spread,"720p30 unchanged");
   }
   auto profile=playback::h264Policy(1080,29.97,false);
   check(profile.threads==6 && profile.spread && profile.skipLoop,"1080p30 policy");
@@ -70,5 +84,6 @@ int main(int argc,char** argv) {
   restored.h264FullFilter=false;check(restored.save(argv[3]),"save auto filter");settings.load(argv[3]);check(!settings.h264FullFilter,"reload auto filter");
   check(settings.sponsorBlock==sponsorblock::AUTO && settings.lang==i18n::Lang::AR,"other settings survive filter toggle");
   decode(argv[1],1080,false,6,48);decode(argv[1],1080,true,6,0);decode(argv[2],720,false,4,0);
+  if(argc==5){int w60=playback::spread720p60?6:4;decode(argv[4],720,false,w60,0,60,60);decode(argv[4],720,false,4,0,60,30);decode(argv[4],720,true,w60,0,60,60);}
   std::puts("PASS policy, recovery/backoff/bandwidth, thread roles and persistent settings");
 }

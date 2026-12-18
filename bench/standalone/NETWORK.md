@@ -4,7 +4,7 @@
 cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
 cmake --build client/build -j3 --target tube360 tube360-quality-fixture yt-network-probe yt-media-test yt-contract-test player-state-test
 client/build/yt-media-test
-client/build/yt-contract-test bench/standalone/fixtures
+client/build/yt-contract-test client/src/yt/fixtures/bench-standalone
 client/build/player-state-test
 python3 bench/standalone/network_bench.py .work/network-tls
 python3 bench/quality/network_e2e.py .work/quality-network

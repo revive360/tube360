@@ -6,13 +6,16 @@
 #include <SDL3/SDL.h>
 
 #include <atomic>
+#include <mutex>
 #include <cmath>
 #include "player_volume.hpp"
+#include "stable_volume.hpp"
 #include <deque>
 #include <string>
 #include <vector>
 
 #include "h264.hpp"
+#include "player_stats.hpp"
 #include "decode_budget.hpp"
 #include "playback_mode.hpp"
 #include "quality_recovery.hpp"
@@ -20,6 +23,7 @@
 #include "yt/console_account.hpp"
 #include "nest.hpp"
 #include "audio_tempo.hpp"
+#include "preload_next.hpp"
 #ifdef __XSDK__
 #include "xsdk/thread.h"
 #include "xsdk/audio.h"
@@ -60,6 +64,7 @@ struct Player {
   std::atomic<int> outputHeight{0};  // altura do framebuffer, gravada pela thread principal antes de start(); 0 = desconhecida
   int videoMode = playback::AUTO, cachedVideoMode = -1;
   std::string audioSelection = "original", cachedAudio;
+  bool cachedStable = true;  // a opção do /player em cache: a faixa DRC só entra com o Volume estável ligado (vale a partir do próximo /player)
   std::vector<yt::AudioTrack> audioTracks;
   std::string selectedAudio;
   std::atomic<bool> tracksReady{false}, adapted{false};
@@ -95,6 +100,7 @@ struct Player {
   std::string cacheBase, requestLanguage = "en";
   std::shared_ptr<yt::ConsoleAccount> memberAccount;
   bool memberVideo = false;
+  std::string accountRefusal;  // "private" | "age": o vídeo só abre pela conta e ela também não conseguiu; troca a mensagem de membros
   // `client`: o cliente de quem chama (a Música tem o próprio e nenhum vídeo tocou antes); sem ele, o do vídeo.
   std::string memberResponse(yt::Client* client = nullptr) {
     if (!memberVideo || !memberAccount || !memberAccount->active()) return {};
@@ -105,6 +111,17 @@ struct Player {
     auto reply = memberAccount->request(path);
     return reply.ok() ? std::move(reply.body) : std::string{};
   }
+  // Resposta do player da conta para o retry de vídeo privado/idade: marca o vídeo como "da conta" só se ela respondeu (vazia = sem conta).
+  std::string memberResponse2(const std::string& refused) {
+    memberVideo = true;
+    auto body = memberResponse();
+    if (body.empty()) { memberVideo = false; return {}; }
+    accountRefusal = refused;
+    return body;
+  }
+  // Próximo vídeo já resolvido e com o começo na memória (preload_next.hpp); main.cpp pede perto do fim e decodeOriginal adota.
+  Preload preload;
+  void preloadNext(const std::string& nextId) { if (memberVideo || nextId.empty() || nextId == id) return; preload.want({nextId, "original", quality, videoMode, outputHeight.load(), stableOn.load()}, requestLanguage, cacheBase); }
   std::unique_ptr<yt::Transport> transport;
   std::unique_ptr<yt::Client> youtube;
   yt::Video media;
@@ -123,12 +140,22 @@ struct Player {
   double observed1080Ms = 0;
   int queueMin = 0;
   std::atomic<unsigned> pauseChanges{0};
+  std::atomic<bool> reopening{false};  // troca de degrau com a imagem parada: o som espera junto (decisão 13 da 0.4.1)
+  bool reopenHeld = false;
   playback::QualityRecovery qualityRecovery;
   void resetQualityMeasurements(){++pauseChanges;}
 
   // áudio
   SDL_AudioStream* audio = nullptr; std::atomic<bool> hasAudio{false};
   float normalGain = 1, fadeGain = 1;
+  // Volume estável: ganho por vídeo/faixa (só atenua), multiplicado ao volume do usuário. Mídia nova entra direto (fila de áudio vazia); ligar/desligar
+  // a opção com som tocando anda em rampa (stableTick, um passo por quadro). Só afeta o stream local da TV: a caixa (Nest/Cast) recebe a URL e tem volume próprio.
+  stablevol::Slew stable;
+  std::atomic<float> stableApplied{1};
+  std::atomic<bool> stableOn{true};  // lida também pela thread de decodificação (escolha da faixa DRC no /player)
+  bool stableKnown = false; double stableDb = 0;
+  std::mutex stableMutex;  // protege stable, stableKnown e stableDb: useLoudness roda na thread de decodificação, o resto na da interface
+  float outputGain() const { return normalGain * fadeGain * userVolume * stableApplied.load(); }
   // Volume escolhido na interface (0..1), por cima do fade do sono e do volume do celular. Gravado em settings.txt (`volume`, 0 a 100).
   float userVolume = 1;
   std::atomic<bool> audible{true};
@@ -152,15 +179,38 @@ struct Player {
   void sleepGain(float gain) {
     if (gain == fadeGain) return;
     fadeGain = gain;
-    if (audio && audible) SDL_SetAudioStreamGain(audio, normalGain * gain * userVolume);
+    if (audio && audible) SDL_SetAudioStreamGain(audio, normalGain * gain * userVolume * stableApplied.load());
   }
   // Dois volumes separados. TV: ganho relativo do app (`settings.volume`, 0..100, passos de 5), aplicado no stream de áudio.
   // Nest: o nível real da caixa, ajustado ao vivo a partir do que ela informa; nunca é gravado e nunca é enviado na abertura do vídeo.
+  // Chamado quando o /player do vídeo ou da faixa chegou (thread de decodificação): `known` = veio loudness; sem ele (live, resposta sem o campo) o ganho é 1.
+  // `jump`: mídia nova (fila de áudio vazia) entra direto; a 2ª tentativa da Música (áudio ainda na fila) anda em rampa.
+  void useLoudness(bool known, double loudnessDb, const char* source, bool jump = true) {
+    std::lock_guard<std::mutex> lock(stableMutex);
+    stableKnown = known; stableDb = loudnessDb;
+    applyStable(jump);
+    LOG("volume estavel: %s, %s %.1f dB -> ganho %.3f (%.1f dB)", stableOn ? "ligado" : "desligado", known ? source : "sem loudness", known ? loudnessDb : 0.0, stable.target, stablevol::loggedDb(stable.target));
+  }
+  void setStableVolume(bool on) {
+    std::lock_guard<std::mutex> lock(stableMutex);
+    if (on == stableOn) return;
+    stableOn = on; applyStable(false);
+  }
+  void applyStable(bool jump) {  // com stableMutex
+    stable.set(stablevol::gainFor(stableOn, stableKnown, stableDb), jump);
+    if (jump) { stableApplied = (float)stable.current; if (audio && audible) SDL_SetAudioStreamGain(audio, outputGain()); }
+  }
+  void stableTick() {  // um passo por quadro da interface
+    std::lock_guard<std::mutex> lock(stableMutex);
+    if (!stable.tick()) return;
+    stableApplied = (float)stable.current;
+    if (audio && audible) SDL_SetAudioStreamGain(audio, outputGain());
+  }
   int volumePercent() const { return (int)std::lround(userVolume * 100); }
   int setVolumePercent(int percent) {  // só TV
     percent = volume::clampPercent(percent);
     userVolume = percent / 100.f;
-    if (audio && audible) SDL_SetAudioStreamGain(audio, normalGain * fadeGain * userVolume);
+    if (audio && audible) SDL_SetAudioStreamGain(audio, outputGain());
     return percent;
   }
   int stepVolume(int direction) { return setVolumePercent(volume::stepped(volumePercent(), direction)); }
@@ -175,7 +225,7 @@ struct Player {
   }
   void tvSound(bool on) {
     if (audible == on) return;
-    if (audio && !SDL_SetAudioStreamGain(audio, on ? normalGain * fadeGain * userVolume : 0.0f)) return;
+    if (audio && !SDL_SetAudioStreamGain(audio, on ? outputGain() : 0.0f)) return;
 #ifdef __XSDK__
     if (!on && audio && firstPts >= 0) {
       XsdkAudioStats stats{};
@@ -191,6 +241,8 @@ struct Player {
   double firstPts = -1; uint64_t wallStart = 0, pausedAt = 0, pausedTotal = 0;
   double lastPos = 0;
   int64_t droppedFrames = 0, shownFrames = 0;
+  stats::MediaSnapshot statMedia;  // cliente e itags do painel de estatísticas (a thread de decode publica; a principal lê)
+  std::atomic<int> statBufferMs{-1}, statDecodeX10{-1}, statKbps{-1};  // painel "Estatísticas para nerds": última medida de 1 s do decode (-1 sem medida)
 
   // A reserva PCM e a posse da saída são independentes do último relógio recebido do Nest.
   enum Output { CAST, RELEASING, LOCAL, PRIMING };
@@ -259,6 +311,8 @@ struct Player {
     if(newQualitySession) observed1080Ms=0;
     if(newQualitySession)qualityRecovery=playback::QualityRecovery(SDL_GetTicks());
     memberVideo = members || (vid == id && memberVideo);
+    if (vid != id) accountRefusal.clear();
+
     tempo.reset(speed);
     if (mode >= 0) videoMode=mode;
     if (!track.empty()) audioSelection=track;
@@ -267,7 +321,7 @@ struct Player {
     presentFps=playback::rate(videoMode);
     qualityAvailable=1;qualityModesReady=false;manualQualityWarning=false;
     castMediaReady = false;
-    endLiveReader = false; refreshed = renewing; renew = mediaReady = false; actualHeight = actualFps = 0;
+    endLiveReader = false; refreshed = renewing; renew = mediaReady = false; actualHeight = actualFps = 0; statBufferMs = statDecodeX10 = statKbps = -1; statMedia.clear();
     if (renewing && !sameUrlRetry) validUntil = 0;
     sameUrlRetry = false;
     SDL_SetAtomicInt(&netBytes, 0);
@@ -279,7 +333,7 @@ struct Player {
     droppedFrames = shownFrames = 0;
     activeH264Threads=0;activeLoopFilter=0;activeH264Spread=false;activeVideoItag=0;
     tvSample=-1;tvSampleAt=0;
-    stop = false; paused = false; live = false; state = CONNECTING;
+    stop = false; paused = false; live = false; state = CONNECTING; reopening = false; reopenHeld = false;
     hasAudio = false; readyMs = tuneAt = 0; screenSec = -1; liveDebt = 0; tickMs = nextLiveFrame = 0;
     openedMs = SDL_GetTicks(); masterMs = -1; tracking = refill = reservePaused = false; speakerPause = 0; speakerTargetMs = -1;
     if (audio) { SDL_PauseAudioStreamDevice(audio); SDL_ClearAudioStream(audio); SDL_SetAudioStreamFrequencyRatio(audio, 1.0f); }
@@ -446,7 +500,7 @@ struct Player {
     if (speakerRequested && notifySpeaker) nestCmd = p ? 1 : 2;
     if (audio) {
       if (p) SDL_PauseAudioStreamDevice(audio);
-      else if (firstPts >= 0 && !refill && !reservePaused) SDL_ResumeAudioStreamDevice(audio);
+      else if (firstPts >= 0 && !refill && !reservePaused && !reopenHeld) SDL_ResumeAudioStreamDevice(audio);
     }
     if (p) pausedAt = SDL_GetTicks();
     else if (pausedAt) {
@@ -512,6 +566,20 @@ struct Player {
       // O último PCM já foi entregue ao dispositivo. Apresenta também a cauda do vídeo até o último PTS.
       if (decEnded && queued <= 0) tv = std::max(tv, predicted);
       bool follow = speaker >= 0 && route == CAST;
+      // Reabertura da fonte de vídeo (troca de degrau): quando a fila de quadros esvazia a imagem para, e o PCM que sobrou não pode seguir
+      // sozinho. O relógio é o do PCM consumido: com o dispositivo parado ele congela junto com a imagem e volta de onde parou, no
+      // primeiro quadro novo.
+      if (audio && hasAudio && !speakerRequested) {
+        const bool starved = frames.empty() && !decEnded;
+        if (!reopenHeld && reopening.load() && starved) {
+          SDL_PauseAudioStreamDevice(audio); reopenHeld = true;
+          LOG("som: pausado junto com a imagem na troca de degrau em %.3f s", screenSec);
+        } else if (reopenHeld && (!reopening.load() || decEnded) && !starved) {
+          reopenHeld = false;
+          if (!refill && !reservePaused) SDL_ResumeAudioStreamDevice(audio);
+          LOG("som: retomado com o primeiro quadro novo em %.3f s", screenSec);
+        }
+      }
       bool local = route == LOCAL || route == PRIMING;
       double cue = cueMs / 1000.0;
       if (route == PRIMING && armed && (mutedAt || (audible ? tv : predicted) >= cue - deviceMs / 1000.0)) {
@@ -522,7 +590,7 @@ struct Player {
         SDL_PauseAudioStreamDevice(audio); refill = true;
         LOG("som: fila PCM vazia em %.3f s", screenSec);
       } else if (refill && (follow || queued >= 0.10 || decEnded)) {
-        if (!reservePaused) SDL_ResumeAudioStreamDevice(audio);
+        if (!reservePaused && !reopenHeld) SDL_ResumeAudioStreamDevice(audio);
         refill = false;
       }
       double target = follow ? speaker + nestOffset : audible ? tv : predicted;
@@ -567,7 +635,7 @@ struct Player {
         if (hold != reservePaused) {
           reservePaused = hold;
           if (hold) SDL_PauseAudioStreamDevice(audio);
-          else if (!refill) SDL_ResumeAudioStreamDevice(audio);
+          else if (!refill && !reopenHeld) SDL_ResumeAudioStreamDevice(audio);
         }
       }
       if (ms >= tuneAt && audio && hasAudio) {

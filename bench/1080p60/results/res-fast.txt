@@ -1,0 +1,33 @@
+=== bbb299 OFF
+frames 1255 loops 2 skip_loop 48 mean_ms 28.535 p50 26.464 p95 43.658 adler e9118441 samples 35529
+tipo I n 20 mean_ms 13.774
+tipo P n 952 mean_ms 27.196
+tipo B n 1430 mean_ms 29.632
+=== bbb299 FASTNR
+frames 1255 loops 2 skip_loop 48 mean_ms 24.435 p50 22.504 p95 36.981 adler b8546376 samples 26300
+tipo I n 20 mean_ms 12.654
+tipo P n 952 mean_ms 22.504
+tipo B n 1430 mean_ms 25.885
+=== live299 OFF
+frames 1479 loops 2 skip_loop 48 mean_ms 25.417 p50 20.691 p95 30.214 adler 12fe7e13 samples 29324
+tipo I n 8 mean_ms 28.541
+tipo P n 684 mean_ms 22.503
+tipo B n 1708 mean_ms 26.570
+=== live299 FASTNR
+frames 1479 loops 2 skip_loop 48 mean_ms 22.758 p50 17.405 p95 28.714 adler 9203a0b4 samples 27732
+tipo I n 8 mean_ms 29.382
+tipo P n 684 mean_ms 23.458
+tipo B n 1708 mean_ms 22.446
+=== psnr bbb299 ALL
+frames 1200 identicos 503 diferentes 697 (I 0/10 P 0/475 B 697/715 dif/total)
+psnr_dos_diferentes_mean 67.15 dB min 57.52 dB; psnr_do_clipe_inteiro 65.96 dB
+=== psnr bbb299 FULLLF
+frames 1200 identicos 503 diferentes 697 (I 0/10 P 0/475 B 697/715 dif/total)
+psnr_dos_diferentes_mean 67.79 dB min 58.28 dB; psnr_do_clipe_inteiro 66.71 dB
+=== psnr live299 ALL
+frames 1199 identicos 345 diferentes 854 (I 0/4 P 0/341 B 854/854 dif/total)
+psnr_dos_diferentes_mean 59.40 dB min 56.44 dB; psnr_do_clipe_inteiro 60.73 dB
+=== psnr live299 FULLLF
+frames 1199 identicos 345 diferentes 854 (I 0/4 P 0/341 B 854/854 dif/total)
+psnr_dos_diferentes_mean 60.51 dB min 58.24 dB; psnr_do_clipe_inteiro 61.89 dB
+FIM

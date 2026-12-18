@@ -1,5 +1,7 @@
 # CRT, texto grande e espanhol
 
+> Since 0.4.3 the YouTube core (`client/src/yt`) and its fixtures and benches (`bench/catalog`, `bench/search*`, `bench/nsig`, `bench/sponsorblock`, `bench/standalone/fixtures`) are private. Commands below that use them need the core attached (`tools/init-core.sh`).
+
 A interface deriva a largura lógica da extensão real da swapchain. Em SD (até 576 linhas),
 reserva 5% de cada borda e amplia as fontes automaticamente. 4:3 usa duas colunas;
 texto grande em HD usa no máximo três. O vídeo ocupa o framebuffer inteiro e conserva
@@ -24,11 +26,11 @@ O PC usa janela 640×480 ao selecionar 480.
 ```sh
 cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
 cmake --build client/build -j3 --target tube360 display-layout-test yt-contract-test
-client/build/display-layout-test bench
-client/build/yt-contract-test bench/standalone/fixtures
-python3 bench/catalog/prepare-replay.py .work/f22/replay
+client/build/display-layout-test client/src/yt
+client/build/yt-contract-test client/src/yt/fixtures/bench-standalone
+python3 client/src/yt/bench/catalog/prepare-replay.py .work/f22/replay
 python3 bench/quality/prepare.py .work/f22/media --mode both --seconds 10
-python3 bench/catalog/build-replay.py .work/f22
+python3 client/src/yt/bench/catalog/build-replay.py .work/f22
 python3 bench/display/e2e.py .work/f22
 ```
 

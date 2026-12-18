@@ -16,7 +16,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 work = Path(sys.argv[1]).resolve()
-subprocess.run([sys.executable, str(ROOT/'bench/search/prepare.py'), str(work)], check=True)
+subprocess.run([sys.executable, str(ROOT/'client/src/yt/bench/search/prepare.py'), str(work)], check=True)
 replay = work/'replay'
 base = json.loads((replay/'responses.json').read_text())
 mixed = json.loads((ROOT/'tests/f52/fixtures/feeds.json').read_text())

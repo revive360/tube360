@@ -7,7 +7,7 @@ player e shaders do app; só substitui `yt::https` por um transporte local. Não
 ```bash
 cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
 cmake --build client/build -j3 --target tube360-quality-fixture video-quality-test h264-cadence-test yt-contract-test yt-media-test
-client/build/yt-contract-test bench/standalone/fixtures
+client/build/yt-contract-test client/src/yt/fixtures/bench-standalone
 client/build/yt-media-test
 client/build/h264-cadence-test
 cmake --build client/build -j3 --target player-state-test

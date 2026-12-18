@@ -1,11 +1,13 @@
 # Atualizações assinadas
 
-O app embute `client/src/update/rules-default.json`. Após o início saudável e a cada 4 horas na Home/Configurações, um worker procura `rules.json` + `rules.json.sig` e `app.json` + `app.json.sig` em:
+A partir da 0.4.3, as regras de acesso ao YouTube vêm lacradas: o app embute um padrão lacrado e, após o início saudável e a cada 4 horas na Home/Configurações, um worker busca `rules.v2.bin` em `https://tube360.hypermind.space/rules/v2/`. O pacote é assinado (Ed25519) e lacrado com uma chave que só os builds oficiais têm; sem ela, o app fica no padrão embutido e não busca regras remotas. O cache local também fica lacrado. O manifesto do app (`app.json` + `app.json.sig`) continua no ramo `rules` do repositório público, e é por ele que versões antigas recebem a atualização:
 
 ```
 https://raw.githubusercontent.com/revive360/tube360/rules/
 https://raw.githubusercontent.com/PedroHenrique0713/tube360/rules/  (reserva)
 ```
+
+Até a 0.4.1, as regras (`rules.json` + `rules.json.sig`) também vinham desse ramo; elas saem de lá depois que a 0.4.3 chegar pela atualização automática. O resto desta página descreve o manifesto do app e as regras antigas.
 
 A organização é tentada primeiro. Documento e assinatura são buscados na mesma origem; falha de rede, assinatura ou schema tenta a reserva, separadamente para regras e app. Um par autenticado e válido encerra a busca, mesmo sem versão nova; a maior versão já vista impede regressão. `updates-url.txt` ao lado do app pode escolher outro diretório/ramo **em qualquer um desses dois repositórios**, com HTTPS e `/` final. Uma configuração explícita substitui as origens padrão, sem mudar os limites de confiança. Falha de rede, 404 ou assinatura inválida conserva os dados anteriores. O ramo e os arquivos precisam ser publicados pelo mantenedor; o aplicativo não os cria.
 
@@ -35,16 +37,16 @@ Guardar backup privado dessa chave: a pública já embutida só confia nela. Nun
 padrão. Para assinar regras já revisadas, aumente `version` e rode, como mantenedor:
 
 ```bash
-python3 tools/sign-updates.py --key /caminho/privado/update-ed25519.pem sign rules.json --min-app 0.4.0
+python3 tools/sign-updates.py --key /caminho/privado/update-ed25519.pem rules-v2 rules.json --min-app 0.4.3 --output-dir out/
 ```
 
-O `--min-app` é a versão mais antiga do app que ainda deve aceitar as regras. Um app recusa regras com chave que ele não conhece (e fica na regra anterior até atualizar), então a ferramenta se recusa a assinar se o arquivo trouxer chave mais nova que essa versão (`NEW_RULE_KEYS` em `tools/sign-updates.py`, espelho de `addedStrings`/`addedLimits` em `client/src/update/rules.cpp`). O `client/src/update/rules-default.json` é o padrão da versão atual, não um modelo para assinar como está.
+O `--min-app` é a versão mais antiga do app que ainda deve aceitar as regras. Um app recusa regras com chave que ele não conhece (e fica na regra anterior até atualizar), então a ferramenta se recusa a assinar se o arquivo trouxer chave mais nova que essa versão (`NEW_RULE_KEYS` em `tools/sign-updates.py`, espelho de `addedStrings`/`addedLimits` no núcleo). O padrão embutido da versão atual fica no núcleo privado e não é um modelo para assinar como está.
 
 `keygen --header` só serve para iniciar outro projeto com outra identidade de
 confiança; não regenere a chave do Tube360. A bancada usa sua própria chave e
 configuração de compilação, sem alterar `public_key.hpp`.
 
-Publique **juntos**, no ramo `rules`, `rules.json` e `rules.json.sig`. Não reformate o arquivo depois de assinar. Uma versão recusada/retirada não deve ser reutilizada. O app não tem chave privada e não confia só no TLS do GitHub.
+Publique o `rules.v2.bin` gerado em `https://tube360.hypermind.space/rules/v2/` (a ferramenta lê a chave de lacre de `~/.config/tube360/rules-v2.key`). Não altere o arquivo depois de gerado. Uma versão recusada/retirada não deve ser reutilizada. O app não tem chave privada e não confia só no TLS do GitHub.
 
 ## App: instalação e migração da v0.3.0/v0.3.1
 

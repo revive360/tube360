@@ -3,7 +3,7 @@
 #include <string>
 
 struct PlayerUI {
-  enum Panel { NONE, CAPTIONS, QUALITY, SOUND, TRACKS, COMMENTS_PANEL, SPEED_PANEL } panel = NONE;
+  enum Panel { NONE, CAPTIONS, QUALITY, SOUND, TRACKS, COMMENTS_PANEL, SPEED_PANEL, CHAPTERS /* C1 */, STATS } panel = NONE;
   enum Option { TRANSPORT, CC, VIDEO, AUDIO, TRACK, TIMER, RATE, DISLIKE, COMMENTS, SPEED, LOOP, CHANNEL, EDGE, COUNT };
   bool tracks = false;
   uint64_t until = 0;
@@ -53,3 +53,14 @@ struct PlayerShelf {
 
 // Painel de som (TV / caixa / volume), compartilhado entre o player e o Tocando agora da Música.
 struct SoundPanel { bool open = false; int sel = 0; };
+
+// Painel de comentários: só o que a tela guarda entre quadros (os dados e a ordem moram em PlayerExtras). `selected` da lista fica no PlayerExtras
+// para sobreviver ao abrir e fechar as respostas; aqui ficam a janela rolada, a ação em foco e a linha de rolagem do texto de cada nível.
+struct CommentsUI {
+  struct Level {
+    int top = 0, sel = 0, action = -1, line = 0;  // action -1: ainda não escolhida (vale o padrão do comentário)
+    std::string focus;                            // comentário a que `action` e `line` pertencem: trocar de comentário recomeça os dois
+  };
+  Level list, replies;
+  void reset() { *this = CommentsUI{}; }
+};

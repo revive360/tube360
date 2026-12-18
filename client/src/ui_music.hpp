@@ -11,6 +11,7 @@ struct NowLayout {
   float areaX, leftX, leftW, cover, rightX, rightW, coverY, titleY, artistY, barY, timeY, btnY, tabsY, tabsH, autoY, queueTitleY, listY, rowH, hintY;
   int rows;
   bool stacked;  // 4:3 e texto grande: a chave de reprodução automática desce para uma linha própria
+  bool twoRows;  // os onze botões não cabem com folga legível numa fileira só (nem em 16:9 com texto normal): mídia em cima, avaliação e modos embaixo
 };
 // Com o trilho lateral (96) à esquerda. rtl: capa e controles à direita, fila à esquerda (o trilho continua à esquerda).
 static NowLayout nowLayout(bool rtl = false) {
@@ -20,10 +21,10 @@ static NowLayout nowLayout(bool rtl = false) {
   L.rightW = ui::W - L.areaX - padArea - L.leftW - gap - padEdge;
   L.leftX = rtl ? ui::W - padEdge - L.leftW : L.areaX + padArea;
   L.rightX = rtl ? L.areaX + padArea : L.leftX + L.leftW + gap;
-  L.cover = ui::large && !ui::narrow ? 250 : L.leftW;  // texto grande em 16:9: capa menor para as duas fileiras de botões caberem
+  L.cover = ui::large && !ui::narrow ? 250 : !ui::narrow ? 300 : L.leftW;  // 16:9: capa menor para as duas fileiras de botões caberem (250 com texto grande)
   L.coverY = 74; L.titleY = L.coverY + L.cover + 12; L.artistY = L.titleY + 44;
   L.barY = L.artistY + (ui::large ? 40 : 34) + 12; L.timeY = L.barY + 12; L.btnY = L.timeY + (ui::large ? 36 : 28) + 28;
-  L.stacked = ui::narrow || ui::large;
+  L.stacked = ui::narrow || ui::large; L.twoRows = true;
   L.tabsY = 72; L.tabsH = ui::large ? 48 : 40;
   L.autoY = L.tabsY + L.tabsH + 6;
   L.queueTitleY = L.stacked ? L.autoY + 34 : L.tabsY + L.tabsH + 6;
@@ -49,7 +50,7 @@ inline void MusicNavigation::prepareNow(gfx::Gfx& g, Video& playing, i18n::Lang 
   bool layoutChanged = builtWidth != ui::W || builtLarge != ui::large;
   if (nowId == playing.id && !layoutChanged) return;
   if (nowId != playing.id) {
-    lyrics.clear(); lyricsId.clear(); lyricLines.clear(); lyricScroll = 0; seekPending = false; lyricsFailed = false;
+    lyrics.clear(); lyricsId.clear(); lyricLines.clear(); lyricScroll = 0; seekPending = false; lyricsFailed = false; clearLyricTrack();
     if (localQueue && nowZone != ZoneQueue) queueSel  /* quem está navegando na fila não perde o lugar a cada troca de faixa */ = (int)std::min(queueIndex, queue.size() ? queue.size() - 1 : 0);
   }
   builtWidth = ui::W; builtLarge = ui::large;
@@ -94,6 +95,46 @@ static void transportGlyph(gfx::Gfx& g, int which, float cx, float cy, Color c) 
     gfx::triangle(g, cx + s + 1, cy - a, cx + s - 5, cy - a - 4.5f, cx + s - 5, cy - a + 4.5f, c);
     gfx::triangle(g, cx + s + 1, cy + a, cx + s - 5, cy + a - 4.5f, cx + s - 5, cy + a + 4.5f, c);
   }
+}
+
+// Letra com tempo: o verso cantado em fonte grande e clara, os outros apagados, a coluna rolando para mantê-lo no mesmo ponto. Quebra e
+// alturas só são refeitas quando muda a linha cantada ou a coluna; por quadro o custo é a rolagem e os versos visíveis, já quebrados.
+static void drawSyncedLyrics(MusicNavigation& m, gfx::Gfx& g, float colX, float top, float colW, float viewH, bool rtl, double posSec, double playerSec, uint32_t nowMs) {
+  const auto& track = m.lyricTrack;
+  const int bigFont = ui::F_BIG;
+  const float rowH = ui::large ? 40 : 33, activeH = ui::large ? 50 : 44, gap = ui::large ? 16 : 12, pad = 14;
+  const float textW = colW - pad, tx = rtl ? colX + colW - pad : colX + pad;
+  const std::string sig = std::to_string(track.lines.size()) + "/" + std::to_string((int)colW) + (ui::large ? "L" : "n") + std::to_string((int)g.fonts[ui::F_KEY].size);
+  if (m.lyricRowsSig != sig) {  // letra nova ou coluna nova: quebra de uma vez
+    m.lyricRowsSig = sig; m.lyricActive = -2;
+    m.lyricRows.assign(track.lines.size(), {}); m.lyricRowCount.assign(track.lines.size(), 1);
+    for (size_t i = 0; i < track.lines.size(); ++i) {
+      m.lyricRows[i] = gfx::wrap(g, ui::F_KEY, track.lines[i].text, textW, 3);
+      m.lyricRowCount[i] = (uint8_t)std::max<size_t>(1, m.lyricRows[i].size());
+    }
+    m.lyricSourceShown = gfx::ellipsize(g, ui::F_DETAIL, track.source, colW);
+  }
+  const int active = lyrics::current(track, (int64_t)std::llround(posSec * 1000));
+  if (active != m.lyricActive) {
+    m.lyricActive = active;
+    m.lyricActiveRows = active >= 0 ? gfx::wrap(g, bigFont, track.lines[(size_t)active].text, textW, 4) : std::vector<std::string>{};
+    m.lyricFlow.build(m.lyricRowCount, active, (int)std::max<size_t>(1, m.lyricActiveRows.size()), rowH, activeH, gap);
+    static const bool trace = std::getenv("XT_LYRICS_TRACE") != nullptr;
+    if (trace) LOG("letra: linha %d/%zu em %.1fs (player em %.1fs%s)", active, track.lines.size(), posSec, playerSec, m.seekPending ? ", busca pendente" : "");
+  }
+  const float scroll = m.lyricFlow.step(m.lyricFlow.target(active, viewH, .36f), nowMs);
+  int first = 0, last = -1; m.lyricFlow.visible(viewH, first, last);
+  for (int i = first; i <= last && i < (int)m.lyricRows.size(); ++i) {
+    const bool on = i == active;
+    const auto& rows = on ? m.lyricActiveRows : m.lyricRows[(size_t)i];
+    const float lh = on ? activeH : rowH, h = (float)rows.size() * lh, y = m.lyricFlow.top[(size_t)i] - scroll;
+    if (rows.empty() || y < 0 || y + h > viewH) continue;  // verso que não cabe inteiro na coluna não é desenhado
+    float a = lyrics::edgeFade(y, h, viewH, rowH * 1.6f);
+    if (on) gfx::rect(g, rtl ? colX + colW - 4 : colX, top + y + 5, 4, h - 10, ui::A1, 2);
+    else a *= i < active ? .38f : .62f;
+    for (size_t k = 0; k < rows.size(); ++k) gfx::text(g, on ? bigFont : ui::F_KEY, rows[k], tx, top + y + (float)k * lh, ui::alpha(ui::TEXT, a), rtl ? 2 : 0);
+  }
+  if (!m.lyricSourceShown.empty()) gfx::text(g, ui::F_DETAIL, m.lyricSourceShown, rtl ? colX + colW : colX, top + viewH + 6, ui::MUTED, rtl ? 2 : 0);
 }
 
 inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker, const Video& playing, double pos, double duration, bool paused, bool waiting, K error, uint64_t frame, i18n::Lang lang) {
@@ -141,16 +182,18 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
   gfx::text(g, ui::F_DETAIL, fmtTime(duration), cx + L.leftW, L.timeY, ui::MUTED, 2);
   if (error == K::None && waiting) gfx::text(g, ui::F_DETAIL, tr(K::Loading), cx + L.leftW / 2, L.timeY, ui::A2, 1);
 
-  // Botões: anterior, -10, tocar/pausar, +30, próxima, joinhas, repetir, aleatório. Em 4:3 e texto grande vão em duas fileiras
-  // (mídia em cima, avaliação e modos embaixo), porque numa só os ícones se encostam.
+  // Botões: anterior, -10, tocar/pausar, +30, próxima, joinhas, repetir, aleatório, som, velocidade. Vão em duas fileiras em qualquer tela
+  // (mídia em cima, avaliação e modos embaixo): com os onze numa só, +30, próxima e o joinha se encostam e o 1x sobra isolado.
   {
     float big = ui::large ? 64 : 54, small = ui::large ? 44 : 36;
     const float signW = 7, signGap = 3, seekW = std::max(gfx::textWidth(g, ui::F_SMALL, "10"), gfx::textWidth(g, ui::F_SMALL, "30")) + signW + signGap + 6;
-    const int firstRow = L.stacked ? BtnLike : BtnCount;  // índices abaixo disto ficam na 1ª fileira
+    const std::string speedText = speed >= 0 && audio::musicSpeedStep(speed) >= 0 ? audio::musicSpeedLabels[audio::musicSpeedStep(speed)] : "1x";
+    const float speedW = std::max(gfx::textWidth(g, ui::F_SMALL, "0.5x"), gfx::textWidth(g, ui::F_SMALL, speedText.c_str())) + 14;
+    const int firstRow = L.twoRows ? BtnLike : BtnCount;  // índices abaixo disto ficam na 1ª fileira
     auto drawButton = [&](int i, float mx, float my, float w) {
       bool sel = focus(ZoneButtons) && nowSel == i;
       const bool dim = !localQueue && (i == BtnRepeat || i == BtnShuffle);  // fila sem dono local: sem repetir nem aleatório
-      bool lit = (i == BtnLike && rating == "LIKE") || (i == BtnDislike && rating == "DISLIKE") || (i == BtnRepeat && repeat != musicqueue::OFF) || (i == BtnShuffle && shuffled);
+      bool lit = (i == BtnSpeed && speed != 1) || (i == BtnLike && rating == "LIKE") || (i == BtnDislike && rating == "DISLIKE") || (i == BtnRepeat && repeat != musicqueue::OFF) || (i == BtnShuffle && shuffled);
       if (i == BtnPlay) {
         if (sel) gfx::rect(g, mx - w / 2 - 5, my - w / 2 - 5, w + 10, w + 10, ui::A1, w / 2 + 5);
         gfx::rect(g, mx - w / 2, my - w / 2, w, w, ui::TEXT, w / 2);
@@ -167,6 +210,7 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
       }
       else if (i == BtnPlay) atlasIcon(g, paused ? icons::PLAY : icons::PAUSE, mx, my, true, ui::INK);
       else if (i == BtnSound) atlasIcon(g, icons::SPEAKER_HIGH, mx, my, false, c);
+      else if (i == BtnSpeed) gfx::text(g, ui::F_SMALL, speedText.c_str(), mx - gfx::textWidth(g, ui::F_SMALL, speedText.c_str()) / 2, my - g.fonts[ui::F_SMALL].size / 2 - 2, c);  // o rótulo da velocidade, como os números do -10 e +30
       else if (i == BtnLike) glyph(g, rating == "LIKE" ? icons::THUMB_UP_FILL : icons::THUMB_UP, false, std::round(mx - 12), std::round(my - 12), c);
       else if (i == BtnDislike) glyph(g, rating == "DISLIKE" ? icons::THUMB_DOWN_FILL : icons::THUMB_DOWN, false, std::round(mx - 12), std::round(my - 12), c);
       else if (i == BtnRepeat) {
@@ -174,12 +218,12 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
         if (repeat == musicqueue::ONE) { gfx::rect(g, mx + 4, my - 14, 14, 14, ui::A1, 7); gfx::text(g, ui::F_BADGE, "1", mx + 11, my - 14 + (14 - g.fonts[ui::F_BADGE].size) / 2 - 1, ui::TEXT, 1); }
       }
     };
-    for (int rowIndex = 0; rowIndex < (L.stacked ? 2 : 1); rowIndex++) {
+    for (int rowIndex = 0; rowIndex < (L.twoRows ? 2 : 1); rowIndex++) {
       const int from = rowIndex ? firstRow : 0, to = rowIndex ? BtnCount : firstRow, n = to - from;
       float widths[BtnCount], total = 0, bigR = big, smallR = small;
       for (int tries = 0; tries < 12; tries++) {  // encolhe o play e os ícones até caber com folga
         total = 0;
-        for (int i = from; i < to; i++) { widths[i] = i == BtnPlay ? bigR : (i == BtnBack10 || i == BtnForward30) ? seekW : smallR; total += widths[i]; }
+        for (int i = from; i < to; i++) { widths[i] = i == BtnPlay ? bigR : (i == BtnBack10 || i == BtnForward30) ? seekW : i == BtnSpeed ? speedW : smallR; total += widths[i]; }
         if (total + (n - 1) * 10 <= L.leftW) break;
         bigR *= 0.92f; smallR *= 0.92f;
       }
@@ -233,10 +277,18 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
         rowTitle.assign(list.size(), ""); rowArtist.assign(list.size(), ""); rowsFor = (int)list.size(); rowsWidth = L.rightW; rowsRev = queueRev; rowsTab = tab;
       }
       top = musicqueue::windowTop(sel, top, R.rows, (int)list.size());
+      static ui::ListGlide slide; static int slideTab = -1;
+      if (tab != slideTab) { slideTab = tab; slide.reset(top); }  // outra aba da fila abre parada
+      const float shown = slide.at(top, frame, (float)R.rows);
+      const bool sliding = std::fabs(shown - (float)top) > .002f;
+      const int from = sliding ? std::max(0, (int)std::floor(shown)) : top;
+      const float shift = sliding ? (shown - (float)from) * R.rowH : 0.f;
+      std::optional<Clip> clip;
+      if (sliding) clip.emplace(g, L.rightX - 12, L.listY - 4, L.rightW + 24, R.rows * R.rowH - 2);
       float thumb = R.rowH - 14, textW = L.rightW - thumb - 28 - 70;
-      for (int r = 0; r < R.rows && top + r < (int)list.size(); r++) {
-        int i = top + r; const auto& item = list[(size_t)i];
-        float ry = L.listY + r * R.rowH;
+      for (int r = 0; r < R.rows + (sliding ? 1 : 0) && from + r < (int)list.size(); r++) {
+        int i = from + r; const auto& item = list[(size_t)i];
+        float ry = L.listY + r * R.rowH - shift;
         bool current = tab == 0 && item.id == playing.id, on = focus(ZoneQueue) && i == sel;
         if (rowTitle[(size_t)i].empty()) {
           rowTitle[(size_t)i] = gfx::ellipsize(g, ui::F_KEY, item.title, textW);
@@ -256,7 +308,16 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
     } else {
       float ly = L.listY + 4, lh = ui::large ? 40 : 33;
       std::string sig = std::to_string(lyrics.size()) + "/" + std::to_string((int)L.rightW);
-      if (lyricWrapSig != sig) { lyricWrapSig = sig; lyricWrap = lyrics.empty() ? std::vector<std::string>{} : gfx::wrap(g, ui::F_KEY, lyrics, L.rightW - 24, 400); }
+      if (lyricWrapSig != sig) {
+        lyricWrapSig = sig;
+        lyricWrap.clear();
+        if (!lyricTrack.empty() && !lyricTrack.synced) {  // texto sem tempo, verso a verso: as estrofes continuam separadas
+          for (const auto& line : lyricTrack.lines) {
+            if (line.text.empty()) { lyricWrap.emplace_back(); continue; }
+            for (const auto& row : gfx::wrap(g, ui::F_KEY, line.text, L.rightW - 24, 4)) lyricWrap.push_back(row);
+          }
+        } else if (!lyrics.empty() && !lyricTrack.synced) lyricWrap = gfx::wrap(g, ui::F_KEY, lyrics, L.rightW - 24, 400);
+      }
       int visible = std::max(3, (int)((L.hintY - 12 - ly) / lh));
       if (focus(ZoneQueue)) {  // foco da letra: moldura no painel (rola com cima e baixo)
         gfx::rect(g, L.rightX - 6, L.listY - 6, L.rightW + 12, L.hintY - 8 - L.listY + 6, ui::TEXT, 14);
@@ -264,8 +325,12 @@ inline void MusicNavigation::drawNow(gfx::Gfx& g, Thumbs& thumbs, Worker& worker
       }
       const float tx = rtl ? edge - 12 : L.rightX + 12;
       if (lyricsFailed) gfx::text(g, ui::F_KEY, tr(K::MusicLyricsFailed), tx, ly, ui::A2, rtl ? 2 : 0);
-      else if (lyricWrap.empty()) gfx::text(g, ui::F_KEY, noLyrics, tx, ly, ui::MUTED, rtl ? 2 : 0);
-      for (size_t i = (size_t)lyricScroll; i < std::min(lyricWrap.size(), (size_t)lyricScroll + (size_t)visible); i++) { gfx::text(g, ui::F_KEY, lyricWrap[i], tx, ly, ui::TEXT, rtl ? 2 : 0); ly += lh; }
+      else if (lyricTrack.synced) drawSyncedLyrics(*this, g, L.rightX + 12, ly, L.rightW - 24, L.hintY - 12 - 26 - ly, rtl, shown, pos, SDL_GetTicks());
+      else if (lyricWrap.empty()) {  // com a letra com tempo ainda por pedir ou baixando (segundos no console) não é "indisponível"; desligada, como antes
+        if (lyricsAsked && (lyricsId != playing.id || (busy && actionPath.compare(0, 16, "/api/nav/lyrics?") == 0))) gfx::text(g, ui::F_KEY, tr(K::Loading), tx, ly, ui::MUTED, rtl ? 2 : 0);
+        else gfx::text(g, ui::F_KEY, noLyrics, tx, ly, ui::MUTED, rtl ? 2 : 0);
+      }
+      if (!lyricTrack.synced) for (size_t i = (size_t)lyricScroll; i < std::min(lyricWrap.size(), (size_t)lyricScroll + (size_t)visible); i++) { gfx::text(g, ui::F_KEY, lyricWrap[i], tx, ly, ui::TEXT, rtl ? 2 : 0); ly += lh; }
     }
   }
 }
@@ -297,11 +362,32 @@ inline void UiContext::musicNowInput(uint64_t now) {
     railInput(); return;
   }
   if (nav.sound.open) { soundPanelInput(nav.sound, now); return; }  // painel de som aberto: ↑↓ linhas, ←→ volume, A troca a saída, B fecha
+  if (nav.speedOpen) {  // painel de velocidade: grade 3x3 como a do vídeo; A aplica (reabre a faixa onde está, o esticador de tempo troca de razão), B fecha
+    const int step = std::clamp(nav.speedSel, 0, audio::musicSpeedCount - 1);
+    int to = step; const bool rtlGrid = g.rtlText;
+    if (in.hit(Input::LEFT)) to += rtlGrid ? 1 : -1;
+    if (in.hit(Input::RIGHT)) to += rtlGrid ? -1 : 1;
+    if (in.hit(Input::UP)) to -= 3;
+    if (in.hit(Input::DOWN)) to += 3;
+    nav.speedSel = std::clamp(to, 0, audio::musicSpeedCount - 1);
+    if (in.hit(Input::B)) nav.speedOpen = false;
+    else if (in.hit(Input::A)) {
+      const double chosen = audio::musicSpeeds[nav.speedSel];
+      nav.speedOpen = false;
+      if (chosen != settings.musicSpeed) {
+        settings.musicSpeed = chosen; saveSettings();
+        const bool wasPaused = pl.paused; startVideo(playing, pl.position(), playerFromRemote); pl.setPaused(wasPaused);
+        LOG("velocidade: musica %.1fx em %.3f",chosen,pl.position());
+        if (nestOut && chosen != 1) { toast = tr(K::SpeedTV); toastUntil = now + 5000; }
+      }
+    }
+    return;
+  }
   auto enterRail = [&]() { railFocus = true; railSel = 4; };
   using Zone = MusicNavigation; using Act = ctl::Act; const auto ctx = ctl::Ctx::Music;
   auto say = [&](K k) { toast = tr(k); toastUntil = now + 2500; };
   auto restart = [&](double to) { bool paused = pl.paused; startVideo(playing, std::max(0.0, to), playerFromRemote); pl.setPaused(paused); };
-  auto playQueueAt = [&](size_t i) { nav.queueIndex = i; nav.queueSel = (int)i; startVideo(nav.queue[i].video(), 0, false); };
+  auto playQueueAt = [&](size_t i, bool fresh = false) { nav.queueIndex = i; nav.queueSel = (int)i; startVideo(nav.queue[i].video(), fresh ? -1 : 0, false); };   // fresh ("anterior"): do começo, sem retomar o podcast
   auto seekBy = [&](double delta) {
     if (pl.live) return;
     double base = nav.seekPending ? nav.seekTarget : pl.position();
@@ -316,12 +402,12 @@ inline void UiContext::musicNowInput(uint64_t now) {
   };
   auto next = [&]() {
     size_t to = 0;
-    if (nav.localQueue) { if (nav.skipNext(to)) playQueueAt(to); else if (nav.autoplay) continueWithRadio(); else stopVideo(); }
+    if (nav.localQueue) { if (nav.skipNext(to)) playQueueAt(to); else if (nav.autoplay && !nav.podcast) continueWithRadio(); else stopVideo(); }
     else if (!nav.busy) nav.action(navWorker, "/api/nav/transport?action=next");
   };
   auto previous = [&]() {
     size_t to = 0;
-    if (nav.localQueue && nav.skipPrevious(pl.position(), to)) { if (to == nav.queueIndex) restart(0); else playQueueAt(to); }
+    if (nav.localQueue && nav.skipPrevious(pl.position(), to)) { if (to == nav.queueIndex) restart(0); else playQueueAt(to, true); }
     else restart(0);
   };
   auto toggleVideo = [&]() {
@@ -335,7 +421,10 @@ inline void UiContext::musicNowInput(uint64_t now) {
     control.add({5, "/api/video/" + playing.id + "/rate?r=" + (nav.rating == want ? "none" : like ? "like" : "dislike"), 0});
   };
   auto loadLyrics = [&]() {
-    if (nav.lyricsId != playing.id && !nav.busy) { nav.lyricsId = playing.id; nav.lyricsFailed = false; nav.lyrics.clear(); nav.lyricLines.clear(); nav.lyricWrapSig.clear(); nav.action(navWorker, "/api/nav/lyrics?id=" + playing.id); }
+    if ((nav.lyricsId != playing.id || nav.lyricsAsked != settings.syncedLyrics) && !nav.busy) {  // a opção mudou nas Configurações: pede de novo
+      nav.lyricsId = playing.id; nav.lyricsAsked = settings.syncedLyrics; nav.lyricsFailed = false; nav.lyrics.clear(); nav.lyricLines.clear(); nav.lyricWrapSig.clear(); nav.clearLyricTrack();
+      nav.action(navWorker, MusicNavigation::lyricsPath(playing.id, settings.lang, settings.syncedLyrics));
+    }
   };
 
   if (nav.seekPending && now >= nav.seekAt) { nav.seekPending = false; restart(nav.seekTarget); }
@@ -371,8 +460,8 @@ inline void UiContext::musicNowInput(uint64_t now) {
       if (left && nav.nowSel > 0) nav.nowSel--;
       else if (left && !rtl) enterRail();  // no primeiro botão, ← vai ao trilho
       if (right && nav.nowSel + 1 < Zone::BtnCount) nav.nowSel++;
-      if (L.stacked && down && nav.nowSel >= Zone::BtnBack10 && nav.nowSel < Zone::BtnLike) nav.nowSel = std::min(nav.nowSel + 4, (int)Zone::BtnCount - 1);  // 4:3 e texto grande: 2ª fileira
-      else if (L.stacked && up && nav.nowSel >= Zone::BtnLike) nav.nowSel = std::max(nav.nowSel - 4, 0);
+      if (L.twoRows && down && nav.nowSel >= Zone::BtnBack10 && nav.nowSel < Zone::BtnLike) nav.nowSel = std::min(nav.nowSel + 4, (int)Zone::BtnCount - 1);  // 4:3 e texto grande: 2ª fileira
+      else if (L.twoRows && up && nav.nowSel >= Zone::BtnLike) nav.nowSel = std::max(nav.nowSel - 4, 0);
       else if (up) nav.nowZone = Zone::ZoneSeek;
       if (a) switch (nav.nowSel) {
         case Zone::BtnPrev: previous(); break;
@@ -388,6 +477,7 @@ inline void UiContext::musicNowInput(uint64_t now) {
           say(nav.repeat == musicqueue::OFF ? K::MusicRepeatOff : nav.repeat == musicqueue::ALL ? K::MusicRepeatAll : K::MusicRepeatOne);
           break;
         case Zone::BtnSound: nav.sound.open = true; nav.sound.sel = pl.nest ? 1 : 0; break;
+        case Zone::BtnSpeed: nav.speedOpen = true; nav.speedSel = std::max(0, audio::musicSpeedStep(settings.musicSpeed)); break;
         case Zone::BtnShuffle:
           if (!nav.localQueue) { say(K::MusicQueueServer); break; }
           nav.toggleShuffle((uint32_t)(SDL_GetTicks() * 2654435761u));
@@ -470,7 +560,7 @@ inline void UiContext::musicNowInput(uint64_t now) {
 }
 
 inline void UiContext::musicNowDraw() {
-  nav.rating = likeState; nav.railHasFocus = railFocus;
+  nav.rating = likeState; nav.railHasFocus = railFocus; nav.speed = pl.speed.load();
   nav.drawNow(g, thumbs, thumbsWorker, playing, pl.position(), pl.duration, pl.paused, pl.waiting(),
       pl.state == player::FAILED ? i18n::playerError(pl.error) : K::None, frame, settings.lang);
   const NowLayout L = nowLayout(g.rtlText);
@@ -495,6 +585,21 @@ inline void UiContext::musicNowDraw() {
   for (const auto& h : row) hx = ctlHint(g, hx, y, h.ctx, h.act, settings.lang, h.text);
   if (seek) hx = hint(g, hx, y, i18n::get(i18n::Lang::EN, K::BtnHorizontal), XG, tr(K::MusicSeekBar));
   if (nav.sound.open) soundPanelDraw(nav.sound, SDL_GetTicks());
+  if (nav.speedOpen) {
+    const float w = ui::large ? std::min(760.f, ui::W - 80) : 580, x = (ui::W - w) / 2, y = 130, h = 440, step = (w - 72) / 3;
+    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, .55f}); gfx::shadow(g, x, y + 10, w, h, 24, 32, .6f);
+    gfx::rect(g, x, y, w, h, ui::SURFACE, 24); gfx::text(g, ui::F_BIG, tr(K::PlaybackSpeed), x + 36, y + 26, ui::TEXT);
+    for (int i = 0; i < audio::musicSpeedCount; ++i) {
+      const int col = g.rtlText ? 2 - i % 3 : i % 3;
+      const float bx = x + 36 + col * step, by = y + 100 + (i / 3) * 66; const bool focus = nav.speedSel == i, current = audio::musicSpeeds[i] == settings.musicSpeed;
+      gfx::rect(g, bx, by, step - 10, 54, focus ? ui::TEXT : ui::SURFACE2, 10);
+      gfx::text(g, ui::F_H2, audio::musicSpeedLabels[i], bx + (step - 10) / 2, by + (54 - g.fonts[ui::F_H2].size) / 2, focus ? ui::INK : current ? ui::A2 : ui::TEXT, 1);
+    }
+    gfx::textBox(g, ui::F_SMALL, tr(nestOut ? K::SpeedTV : K::MusicSpeedHelp), x + 36, y + 312, w - 72, ui::MUTED);
+    float hx = hint(g, x + 36, y + h - 44, tr(K::BtnVertical), XG, tr(K::ChooseRow));
+    hx = hint(g, hx, y + h - 44, tr(K::BtnHorizontal), XG, tr(K::ChooseRow));
+    hx = hint(g, hx, y + h - 44, "A", XA, tr(K::SleepApply)); hint(g, hx, y + h - 44, "B", XB, tr(K::Back));
+  }
   volumeHud(SDL_GetTicks());  // o volume (do controle ou do celular) aparece aqui como no player e nos Shorts
 }
 
@@ -547,19 +652,19 @@ inline void UiContext::musicHomeMove(NavPage& p, bool left, bool right, bool up,
 inline void UiContext::musicTabSelected(NavPage& p) {
   p.tab = p.tabSel == 1 ? "live" : p.tabSel == 2 ? "playlists" : "videos";
   if (p.kind != "music") return;
-  if (p.tabSel == 3) {  // Buscar: abre a busca da Música e a aba continua onde estava
-    p.tabSel = p.query == "explore" || p.query == "charts" ? 1 : p.query == "library" ? 2 : 0;
+  if (p.tabSel == 4) {  // Buscar: abre a busca da Música e a aba continua onde estava
+    p.tabSel = p.query == "explore" || p.query == "charts" ? 1 : p.query == "library" ? 2 : p.query == "podcasts" ? 3 : 0;
     openSearch();
     return;
   }
-  p.query = p.tabSel == 1 ? "explore" : p.tabSel == 2 ? "library" : "";
+  p.query = p.tabSel == 1 ? "explore" : p.tabSel == 2 ? "library" : p.tabSel == 3 ? "podcasts" : "";
 }
 
 // Teclas das páginas de Música: LB/RB trocam de aba (mapa MusicPage). O X só age no Tocando agora (relacionadas), onde há fila.
 inline void UiContext::musicPageKeys(NavPage& p, uint64_t) {
   if (p.kind == "music" || p.kind == "music_search") {
     int step = ctl::hit(in, ctl::Ctx::MusicPage, ctl::Act::NextTab) ? 1 : ctl::hit(in, ctl::Ctx::MusicPage, ctl::Act::PrevTab) ? -1 : 0;
-    int maxTab = p.kind == "music" ? 3 : 5, to = std::clamp(p.tabSel + step, 0, maxTab);
+    int maxTab = p.kind == "music" ? 4 : 5, to = std::clamp(p.tabSel + step, 0, maxTab);
     if (step && to != p.tabSel) {
       p.tabSel = to; musicTabSelected(p);
       if (p.kind != "music" || p.tabSel == to) { p.sel = 0; p.scroll = 0; nav.load(navWorker, settings.lang); }
@@ -620,9 +725,9 @@ inline float Navigation::drawMusicPage(NavDraw& d) {
   bool tabs = channel || p.kind == "music" || p.kind == "music_search";
   if (tabs) {
     const K channelTabs[] = {K::Videos,K::ChannelShorts,K::ChannelLive,K::Playlists};
-    const K musicTabs[] = {K::Home,K::MusicExplore,K::Library,K::Search};
+    const K musicTabs[] = {K::Home,K::MusicExplore,K::Library,K::Podcasts,K::Search};
     const K songTabs[] = {K::AllResults,K::Songs,K::Albums,K::Artists,K::Videos,K::MusicFeatured};
-    int count = p.kind == "music_search" ? 6 : p.kind == "music" ? 4 : channel ? 4 : 3; float x = home && !ui::narrow ? 650 : 136;
+    int count = p.kind == "music_search" ? 6 : p.kind == "music" ? 5 : channel ? 4 : 3; float x = home && !ui::narrow ? 650 : 136;
     float tabY = home ? (ui::narrow ? 88 : 32) : 166;
     musicTabStrip(d, channel ? channelTabs : p.kind == "music" ? musicTabs : songTabs, count, x, tabY, ui::W - 48);
   }

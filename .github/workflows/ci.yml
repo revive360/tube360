@@ -51,10 +51,19 @@ jobs:
       run:
         shell: bash
     steps:
+      # O núcleo (client/src/yt) é um submódulo privado. PR de fork e Dependabot não recebem o secret: o checkout segue sem o núcleo
+      # e o build do app é pulado (o resto do CI roda); o build oficial só sai da release, que exige os secrets.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          submodules: ${{ secrets.TUBE360_CORE_TOKEN != '' }}
+          token: ${{ secrets.TUBE360_CORE_TOKEN || github.token }}
+      - name: Core available
+        id: core
+        run: |
+          if [ -f client/src/yt/CMakeLists.txt ]; then echo present=true >> "$GITHUB_OUTPUT"; else echo present=false >> "$GITHUB_OUTPUT"; echo "::notice::private core not available to this run (no TUBE360_CORE_TOKEN): app build skipped"; fi
       - name: PC, fast contracts, app and launcher for Xbox
+        if: steps.core.outputs.present == 'true'
         run: tools/ci/build.sh
   required:
     needs: [gate, build]

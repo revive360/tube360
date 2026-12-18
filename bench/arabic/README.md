@@ -1,5 +1,7 @@
 # F36 — Árabe
 
+> Since 0.4.3 the YouTube core (`client/src/yt`) and its fixtures and benches (`bench/catalog`, `bench/search*`, `bench/nsig`, `bench/sponsorblock`, `bench/standalone/fixtures`) are private. Commands below that use them need the core attached (`tools/init-core.sh`).
+
 Do repositório, com SDL3/Vulkan e FFmpeg de desenvolvimento (ou `FFMPEG_PREFIX` apontando a instalação local):
 
 ```sh
@@ -7,9 +9,9 @@ cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
 cmake --build client/build -j2 --target tube360 arabic-text-test arabic-render-test display-layout-test
 client/build/arabic-text-test
 SDL_VIDEO_DRIVER=offscreen client/build/arabic-render-test "$PWD/client/assets"
-client/build/display-layout-test bench
+client/build/display-layout-test client/src/yt
 python3 bench/arabic/prepare.py .work/arabic
-python3 bench/catalog/build-replay.py .work/arabic
+python3 client/src/yt/bench/catalog/build-replay.py .work/arabic
 python3 bench/arabic/e2e.py .work/arabic
 ```
 

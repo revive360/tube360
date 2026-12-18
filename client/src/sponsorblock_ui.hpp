@@ -7,7 +7,8 @@ struct UI {
     i18n::Lang language=i18n::Lang::Count;
     float width=0, fontSize=0, skipWidth=0, undoWidth=0, skippedWidth=0;
     std::array<std::string,COUNT> modes;
-    std::string skipLabel, skippedLabel, undoLabel, credit;
+    std::string skipLabel, skippedLabel, undoLabel, credit, bestLabel;
+    i18n::Lang bestLanguage=i18n::Lang::Count; float bestWidth=0;
     std::vector<std::string> warning, categories;
     void prepare(gfx::Gfx& g, i18n::Lang lang) {
         if (language==lang && width==ui::W && fontSize==g.fonts[ui::F_SMALL].size) return;
@@ -48,25 +49,31 @@ struct UI {
     }
     void timeline(gfx::Gfx& g, const Playback& state, int mode, double duration, float x, float y, float w) {
         if (mode==OFF || duration<=0) return;
-        for (const auto& s : state.segments) if (state.usable(s,duration)) {
+        for (const auto& s : state.segments) if (s.poi && state.usable(s,duration)) {  // melhor momento: losango amarelo na barra
+            float at=x+w*float(s.start/duration);
+            gfx::rect(g,at-3,y-3,6,10,ui::alpha(rgb(0xffd400),.95f),2);
+        }
+        for (const auto& s : state.segments) if (!s.poi && state.usable(s,duration)) {
             float start=x+w*float(s.start/duration), end=x+w*float(std::min(s.end,duration)/duration);
             gfx::rect(g,start,y,std::max(2.f,end-start),4,ui::alpha(ui::A2,.85f),1);
         }
     }
     void hud(gfx::Gfx& g, const Playback& state, int mode, double pos, double duration, uint64_t now, i18n::Lang lang) {
         bool undo=mode==AUTO && state.canUndo(now), skip=mode==BUTTON && bool(state.active(pos,duration));
-        if (!undo && !skip) return;
+        const bool best=!undo && !skip && state.highlightOffered(pos,duration,mode);
+        if (!undo && !skip && !best) return;
         prepare(g,lang);
+        if (best && bestLanguage!=lang) { bestLanguage=lang; bestLabel=i18n::get(lang,K::HighlightSkip); bestWidth=gfx::textWidth(g,ui::F_SMALL,bestLabel); }
         float d=glyphD(g);
         float h=std::max(d,g.fonts[ui::F_SMALL].lineH)+24;
-        float w=48+d+8+(undo ? skippedWidth+undoWidth+28 : skipWidth), x=ui::W-40-w, y=44;
+        float w=48+d+8+(undo ? skippedWidth+undoWidth+28 : best ? bestWidth : skipWidth), x=ui::W-40-w, y=44;
         gfx::rect(g,x,y,w,h,{0,0,0,.86f},14);
         if (undo) {
             gfx::text(g,ui::F_SMALL,skippedLabel,x+20,y+(h-g.fonts[ui::F_SMALL].size)/2,ui::TEXT);
             x+=skippedWidth+28;
         }
         buttonGlyph(g,x+20,y+(h-d)/2,"Y",XY);
-        gfx::text(g,ui::F_SMALL,undo ? undoLabel : skipLabel,x+20+d+8,y+(h-g.fonts[ui::F_SMALL].size)/2,ui::TEXT);
+        gfx::text(g,ui::F_SMALL,undo ? undoLabel : best ? bestLabel : skipLabel,x+20+d+8,y+(h-g.fonts[ui::F_SMALL].size)/2,ui::TEXT);
     }
 };
 }

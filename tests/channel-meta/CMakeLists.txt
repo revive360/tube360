@@ -1,0 +1,16 @@
+# Metadados dos vídeos da página de canal (visualizações e "há X"), lidos das gravações públicas de bench/catalog/fixtures.
+# Uso (da raiz do worktree): cmake -S tests/channel-meta -B .work/channel-meta-build && cmake --build .work/channel-meta-build -j2 && ctest --test-dir .work/channel-meta-build --output-on-failure
+cmake_minimum_required(VERSION 3.20)
+project(tube360_channel_meta C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+set(MBEDTLS_SOURCE "${root}/.work/src/mbedtls-3.6.8")
+set(CURL_SOURCE "${root}/.work/src/curl-xenon-a6b70bd06820e1c625f47fe0e592e08c5daaa6b4")
+include("${root}/client/core-check.cmake")
+add_subdirectory("${root}/client/src/yt" yt)
+add_executable(channel-meta-test test.cpp)
+target_include_directories(channel-meta-test PRIVATE "${root}/client/src" "${root}/client/third_party")
+target_compile_definitions(channel-meta-test PRIVATE PICOJSON_USE_LOCALE=0)
+target_link_libraries(channel-meta-test PRIVATE tube360-yt)
+enable_testing()
+add_test(NAME channel-meta COMMAND channel-meta-test "${root}/client/src/yt/bench/catalog/fixtures")

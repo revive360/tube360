@@ -16,6 +16,9 @@
 #include <xsdk/thread.h>
 #include <xsdk/xam.h>
 
+// O launcher não carrega regras do YouTube nem a chave delas: as requisições de atualização sempre informam o limite.
+namespace updates { int responseBytesLimit() { return 6*1024*1024; } }
+
 namespace {
 struct ReportJob {
     yt::Request request;

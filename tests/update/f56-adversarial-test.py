@@ -32,7 +32,8 @@ NATIVE = r'''
 static char image[256], expected[256];
 const char* const ExLoadedImageName=image;
 static EX_TITLE_TERMINATE_REGISTRATION* registration;
-static int in_callback, raw=-1, write_fail, registrations, removals;
+static _Thread_local int in_callback;
+static int raw=-1, write_fail, registrations, removals;
 uint64_t tube360_boot_test_time_base(void){return UINT64_C(49875000)*100;}
 FILE* __real_fopen(const char*,const char*);
 FILE* __wrap_fopen(const char* path,const char* mode) {
@@ -324,7 +325,7 @@ class Adversarial(unittest.TestCase):
                 assert content.count(needle) == 1
                 content = content.replace(needle, replacement)
                 if not replacement:
-                    anchor = '  boot_environment();'
+                    anchor = '  boot_app_environment();'
                     assert content.count(anchor) == 1
                     content = content.replace(anchor, anchor + '\n  ' + needle)
                 (source / item.name).write_text(content)
@@ -361,7 +362,7 @@ class Adversarial(unittest.TestCase):
         self.assertEqual(content.count(needle), 1, 'mutation setup: heartbeat anchor')
         content = content.replace(needle, replacement)
         if extra:
-            anchor = '  boot_environment();'
+            anchor = '  boot_app_environment();'
             self.assertEqual(content.count(anchor), 1, 'mutation setup: entry anchor')
             content = content.replace(anchor, anchor + '\n' + extra)
         (source / 'main.cpp').write_text(content)

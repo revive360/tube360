@@ -167,10 +167,19 @@ int main(int argc,char** argv) {
     dir=scenario();write(dir+"session.txt",dirty);write(dir+"startup.log","startup: Tube360 could not start\nMissing fonts\ninter-400.ttf\nCopy the folder\n");
     check(parse(reports::make(dir),doc) && text(doc,"error").find("Missing fonts")!=string::npos,"launcher startup failure supplies a useful error signature");
     dir=scenario();write(dir+"session.txt","");check(!reports::make(dir).empty(),"torn empty marker is dirty");
+    dir=scenario();write(dir+"session.txt",dirty);
+    string oldLog=string(256*1024,'x')+"\nboot app error prior.failure old session\n";
+    write(dir+"boot-app.log",oldLog);write(dir+"boot-app.log.1","previous archive");
+    check(reports::make(dir).find("prior.failure")!=string::npos,"launcher reads the old active log before rotation");
+    boot_session_begin(dir.c_str(),"launcher=1\n");
+    check(read(dir+"boot-app.log.1",oldLog.size())==oldLog && !exists(dir+"boot-app.log"),"rotation replaces the previous archive");
+    boot_open(dir.c_str(),"app");boot_event("error","gpu.current","current failure");boot_close();
+    bytes=reports::make(dir);
+    check(bytes.find("gpu.current")!=string::npos && bytes.find("prior.failure")==string::npos,"report reads new log from offset zero after rotation");
     for(int mode=0;mode<2;++mode) {
         dir=scenario();pid_t pid=fork();check(pid>=0,"fork child for abrupt exit");
-        if(!pid){boot_open(dir.c_str(),"app");boot_event("begin","fixture.stop","checkpoint durable");if(!mode)_Exit(23);for(;;)pause();}
-        if(mode){for(int i=0;i<200 && read(dir+"boot-app.log").find("fixture.stop")==string::npos;++i)usleep(10000);kill(pid,SIGKILL);}
+        if(!pid){boot_open(dir.c_str(),"app");boot_event("begin","gpu.fixture-stop","checkpoint durable");if(!mode)_Exit(23);for(;;)pause();}
+        if(mode){for(int i=0;i<200 && read(dir+"boot-app.log").find("gpu.fixture-stop")==string::npos;++i)usleep(10000);kill(pid,SIGKILL);}
         int status=0;waitpid(pid,&status,0);
         check(read(dir+"session.txt").rfind("open\n",0)==0 && !reports::make(dir).empty(),"dirty marker survives _Exit and SIGKILL");
     }

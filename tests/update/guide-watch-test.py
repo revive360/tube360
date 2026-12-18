@@ -38,16 +38,17 @@ int main() {
 }
 '''
 source = (ROOT / 'client/src/main.cpp').read_text()
-loop = re.search(r'while \(!quit\) \{', source)
+loop = re.search(r'while \(!guideWatch\.exitReady\(quitGate, quit, SDL_GetTicks\(\), guideHoldsExit, guideGaveUp\)\) \{', source)
 assert loop, 'FAIL main: render loop not found'
 body = source[loop.end():]
 beat = re.search(r'boot_session_heartbeat\(\);\s*#ifdef __XSDK__\s*guideWatch\.sample\(now,\[\]\{return xsdk_system_ui_open\(\);\}', body)
 assert beat and 'GuideWatch guideWatch;' in source[:loop.start()], 'FAIL main: the render loop must sample the Guide right after the heartbeat, on the console build only'
+assert 'guideWatch.exitReady(shutdownGate, true, now, guideHoldsExit, guideGaveUp)' in source, 'FAIL main: the shutdown timer must go through the capped Guide gate'
 print('PASS main samples the Guide (XN_SYS_UI) after the heartbeat, inside __XSDK__', flush=True)
-# No display do kernel o sinal não foi verificado: o app diz "desconhecido" uma vez, antes do laço, em vez de calar.
-unknown = re.search(r'if \(tube360_display_kernel\) LOG\("guide: desconhecido', source[:loop.start()])
-assert unknown, 'FAIL main: the kernel display mode must log guide: desconhecido before the render loop'
-print('PASS main logs guide: desconhecido before the loop when the display is the kernel one', flush=True)
+# No display do kernel o sinal não foi verificado: o app diz que o XN_SYS_UI ainda não foi confirmado uma vez, antes do laço, em vez de calar.
+unknown = re.search(r'if \(tube360_display_kernel\) LOG\("guide: display do kernel', source[:loop.start()])
+assert unknown, 'FAIL main: the kernel display mode must log guide: display do kernel before the render loop'
+print('PASS main logs guide: display do kernel before the loop when the display is the kernel one', flush=True)
 with tempfile.TemporaryDirectory(prefix='tube360-guide-watch-') as temporary:
     base = Path(temporary)
     (base / 'probe.cpp').write_text(probe)

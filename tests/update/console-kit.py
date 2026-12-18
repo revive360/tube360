@@ -94,8 +94,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         scenario = (self.root / 'scenario.txt').read_text().strip()
         label = 'fail' if scenario == 'fail' else 'good'
+        with open(self.root / 'requests.log', 'a') as log:
+            log.write(self.path + '\n')
         table = {'/app.json': label + '.json', '/app.json.sig': label + '.json.sig',
-                 '/good.xex': 'good.xex', '/fail.xex': 'fail.xex'}
+                 '/good.xex': 'good.xex', '/fail.xex': 'fail.xex', '/rules/v2/rules.v2.bin': 'rules.v2.bin'}
         if self.path not in table:
             self.send_error(404)
             return

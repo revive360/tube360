@@ -17,7 +17,7 @@ class GitHubRenderingTests(unittest.TestCase):
     def test_github_fields_are_literal_text(self):
         payload = 'failure #123 [click](../../issues/123) <a href="/relative">click</a>'
         for i in range(1, 4):
-            self.emit(i, version='0.3.3 #123', hardware=payload, build=payload,
+            self.emit(i, version='0.3.3-x.[click]', hardware=payload, build=payload,
                       error='unclean session; ' + payload, log='@someone\n' + payload + '\n```\n#456')
         self.store.deliver()
         self.assertEqual(len(FakeGitHub.issues), 1)

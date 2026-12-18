@@ -20,11 +20,17 @@ make_args=()
 case "$target" in
     xbox|scalar)
         src="$work/src/ffmpeg-$version-$target"
+        # Cópia própria: o PC continua usando a árvore oficial. NUNCA apagar $src aqui: .work/src pode ser um link para a
+        # pasta COMPARTILHADA de outras frentes. A re-extração sobrescreve os arquivos que os patches tocam (por isso os
+        # prepare-*.py aceitam reaplicar sobre a árvore recém-extraída) e não remove nada.
         mkdir -p "$src"
-        # Cópia própria: o PC continua usando a árvore oficial.
         tar -C "$src" --strip-components=1 -xf "$archive"
         patch -s -d "$src" -p1 < "$root/tools/ffmpeg-x360/h264dsp.patch"
         if [[ $target == xbox ]]; then python3 "$root/tools/ffmpeg-x360/prepare-vmx.py" "$src"; fi
+        # P (1080p60): MC de luma bilinear para quadros não referenciados; desligado até alguém chamar ff_tube360_set_fast_nonref(1).
+        if [[ $target == xbox ]]; then python3 "$root/tools/ffmpeg-x360/prepare-fastmc.py" "$src"; fi
+        # Só prepara a árvore (teste de idempotência, sem compilador).
+        [[ -z ${TUBE360_PREPARE_ONLY:-} ]] || { echo "árvore preparada em $src"; exit 0; }
         env_file=${TUBE360_BUILD_ENV:-$HOME/.config/tube360/build.env}
         [[ ! -f "$env_file" ]] || . "$env_file"
         prefix="${XSDK_TOOLCHAIN:-$HOME/xsdk-gcc}/bin/powerpc-xsdk-elf-"

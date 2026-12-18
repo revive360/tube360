@@ -1,0 +1,3 @@
+[submodule "client/src/yt"]
+	path = client/src/yt
+	url = https://github.com/revive360/tube360-core.git

@@ -54,22 +54,22 @@ print('PASS: release timestamps/timezones, offline publication override and vers
 # The changelog drives dates, order and inclusion; locale files hold reusable wording only.
 markdown=Path('CHANGELOG.md').read_text()
 releases=build.changelog_releases(markdown)
-assert [r['version'] for r in releases]==['0.4.1','0.3.3','0.3.2']
-assert [len(r['items']) for r in releases]==[7,5,7]
-assert releases[0]['date']=='2026-12-05' and releases[1]['date']=='2026-11-26' and releases[2]['date']=='2026-11-25'
+assert [r['version'] for r in releases]==['0.4.5','0.4.1','0.3.3']
+assert [len(r['items']) for r in releases]==[7,7,5]
+assert releases[0]['date']=='2026-12-18' and releases[1]['date']=='2026-12-05' and releases[2]['date']=='2026-11-26'
 for release in releases:
     for item in release['items']:
         assert markdown.splitlines()[item['line']-1].startswith('- ')
 # Removing a source change removes its summary without editing site dictionaries.
-removed=build.changelog_releases(markdown.replace('- Public search suggestions','- A different change'))
-assert 'search' not in [item['key'] for item in removed[2]['items']]
+removed=build.changelog_releases(markdown.replace('- Search results no longer leave an empty row','- A different change'))
+assert 'search_rows' not in [item['key'] for item in removed[2]['items']]
 # A new source heading/date changes the teaser and release URL automatically.
 future=build.changelog_releases(re.sub(r'^## \[\d+\.\d+\.\d+\].*$','## [0.4.2] — 2027-01-02',markdown,count=1,flags=re.M))
 for lang in ['en','pt-BR']:
     dictionary=json.loads(Path(f'site/src/i18n/{lang}.json').read_text())
     teaser,history=build.release_sections(releases,dictionary,lang)
     assert '/releases/tag/v0.3.3' in history and 'datetime="2026-11-26"' in history
-    assert 'release-0-3-2' in history and 'data-changelog-line=' in history
+    assert 'release-0-3-3' in history and 'data-changelog-line=' in history
     changed_teaser,changed_history=build.release_sections(future,dictionary,lang)
     assert '0.4.2' in changed_teaser and '/releases/tag/v0.4.2' in changed_history
     assert 'datetime="2027-01-02"' in changed_history

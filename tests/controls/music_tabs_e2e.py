@@ -13,7 +13,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 work = Path(sys.argv[1]).resolve(); work.mkdir(parents=True, exist_ok=True)
 if not (work / 'tube360-replay').exists():
-    subprocess.run([sys.executable, str(ROOT / 'bench/search-account/prepare.py'), str(work)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, str(ROOT / 'client/src/yt/bench/search-account/prepare.py'), str(work)], check=True, stdout=subprocess.DEVNULL)
 fails = []
 
 

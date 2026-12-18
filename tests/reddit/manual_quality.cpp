@@ -29,9 +29,10 @@ int main(int argc,char** argv){
   for(auto [height,tag]:{std::pair{1080,137},{720,298},{720,136},{480,135},{360,134},{240,133},{144,160}})all+=","+format(height,tag);
   for(int mode=0;mode<playback::COUNT;++mode){
     auto video=client.player("4p_9OPKgcDE",720,nullptr,mode,"original",reply(all));
-    check(video.status=="OK" && video.qualityModes==127,"all seven choices are derived from valid H264/AAC offers");
+    check(video.status=="OK" && video.qualityModes==255,"all eight choices are derived from valid H264/AAC offers");
     if(playback::manual(mode)){
       check(video.video.height==playback::fixedHeight(mode) && video.lowerVideo.empty() && video.videoLadder.size()==1,"manual picks exact height and has no automatic source ladder");
+      if(mode==playback::FIXED720)check(video.video.itag==136 && video.video.fps<=30.1,"720p30 picks the 30 fps source, never the 720p60 one");
     }else check(video.video.height==(mode==playback::FAST?720:1080) && !video.lowerVideo.empty(),"existing three adaptive profiles retain original source and ladder");
     Settings settings;settings.videoMode=mode;
     std::string path=std::string(argv[1])+"/";std::filesystem::create_directories(path);
@@ -43,6 +44,10 @@ int main(int argc,char** argv){
   auto missing=client.player("4p_9OPKgcDE",720,nullptr,playback::FIXED240,"original",sparse);
   check(missing.video.url.empty() && missing.reason=="manual_quality_unavailable","missing manual tier never substitutes 144p/480p");
   check(missing.qualityModes==((1u<<playback::AUTO)|(1u<<playback::FIXED480)|(1u<<playback::FIXED144)),"VP9 and non-direct AVC do not appear in availability");
+  auto only60=client.player("4p_9OPKgcDE",720,nullptr,playback::FIXED720,"original",reply(aac+","+format(720,298)+","+format(480,135)));
+  check(!(only60.qualityModes&(1u<<playback::FIXED720)) && (only60.qualityModes&(1u<<playback::FAST)) && only60.reason=="manual_quality_unavailable","a 60 fps-only 720p offers 720p60, not 720p30");
+  auto only30=client.player("4p_9OPKgcDE",720,nullptr,playback::AUTO,"original",reply(aac+","+format(720,136)+","+format(480,135)));
+  check((only30.qualityModes&(1u<<playback::FIXED720)) && !(only30.qualityModes&(1u<<playback::FAST)),"a 30 fps 720p offers 720p30 (it was missing from the menu)");
   auto noAudio=client.player("4p_9OPKgcDE",720,nullptr,playback::FIXED240,"original",reply(format(240,133)));
   check(noAudio.qualityModes==1 && noAudio.reason=="manual_quality_unavailable","video without AAC is unavailable rather than a broken automatic rules response");
   playback::QualityChoices choices(missing.qualityModes);

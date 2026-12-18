@@ -5,6 +5,9 @@
 #include <optional>
 #include "remote_control.hpp"
 #include "remote_net.hpp"
+#include "shorts_feed.hpp"
+#include "player_stats.hpp"
+#include "ambient_light.hpp"
 
 enum Screen { HOME, SEARCH, PLAYER, SETTINGS, NAV };
 
@@ -77,7 +80,8 @@ struct UiContext {
   std::function<void(const char*)> requestAccount;
   std::function<void(const std::string&)> requestSleep;
   // ---- Busca
-  bool& latinKeyboard;
+  bool& otherKeyboard;  // RB trocou as teclas: em árabe o teclado fica latino, nos outros idiomas fica árabe (i18n::keyboardLanguage)
+  textinput::Queue& typing;  // teclado físico (chatpad, USB, PC): o que chegou no quadro; a busca aplica, o main descarta o resto
   std::string& query;
   Screen& searchBack;
   bool& searchMusic;
@@ -123,11 +127,7 @@ struct UiContext {
   int& clockDuration;
   std::string& clockLabel;
   float& clockWidth;
-  PlayerText& commentAuthor;
-  PlayerText& commentMeta;
-  int& commentIndex;
-  std::vector<std::string>& commentLines;
-  std::string& commentPosition;
+  CommentsUI& commentsUi;
   PlayerExtras& extras;
   const char*& lastMode;
   int& lastOutput;
@@ -179,6 +179,7 @@ struct UiContext {
   std::vector<Video>& related;
   PlayerShelf& shelf;
   std::vector<Video>& shortsQueue;
+  shortsfeed::Feed& shortsFeed;
   std::vector<Video>& playedBefore;
   bool& historyBack;
   NavPage& shelfChannel;
@@ -187,7 +188,7 @@ struct UiContext {
   std::vector<std::string>& shortLines;
 
   bool settingsInside = false;      // Configurações: o foco está dentro da seção (true) ou na coluna de seções (false)
-  void refreshPage(uint64_t now);   // ui_shell.hpp: o "Atualizar" do Menu (Início e páginas de navegação)
+  void refreshPage(uint64_t now, bool quiet = false);   // ui_shell.hpp: o "Atualizar" do Menu (Início e páginas de navegação); quiet: a volta à Home, sem aviso nem mexer no foco
   void openPageMenu();              // Menu sem vídeo em foco: só as opções da página
   void pageMenuIntercept();         // chamado ANTES da cadeia de entrada: o Menu sem vídeo em foco abre o menu da página
   bool videoInFocus() const;        // o mesmo critério com que Início e coleções abrem o menu do vídeo
@@ -218,7 +219,7 @@ struct UiContext {
   // ---- Casca (ui_shell.hpp)
   void railInput();
   void railDraw(bool remoteOnline);
-  void overlaysDraw(uint64_t now, double t, bool sleepWarning, double sleepLeft);
+  void overlaysDraw(uint64_t now, double t, bool sleepWarning, double sleepLeft, const char* storageNotice);
   void sleepWarningInput();
   void sleepPanelInput(uint64_t now);
   void loginInput(uint64_t now);
@@ -227,11 +228,13 @@ struct UiContext {
   void filtersInput();
   void localInput(uint64_t now);
   void videoMenuInput(uint64_t now);
+  void speakerPickerInput(uint64_t now);  // ui_settings.hpp: o seletor de caixas, também aberto pelo painel de som
   void unsubscribeInput();
   void quitInput();
 
   // ---- Busca (ui_search.hpp)
   void searchInput(const char* const* keys);
+  void searchTyping();
   void searchDraw(const char* const* keys, double t);
 
   // ---- Páginas de navegação: entrada genérica em ui_collection.hpp, ganchos por tipo em ui_channel, ui_music e ui_search
@@ -246,7 +249,19 @@ struct UiContext {
   void searchFiltersPress(NavPage& p);
 
   // ---- Player (ui_player.hpp)
-  void playerPanelInput(uint64_t now, const display::CommentsPanel& commentPanel);
+  p123::State p123;                       // C1 C2 C3: capítulos, prévia ao buscar e retomada (player_c123.hpp)
+  void p123MediaReady();                  // ui_player_c123.hpp
+  void p123Update(uint64_t now);
+  bool p123OpenChapters(uint64_t now);
+  void p123ChaptersInput(uint64_t now);
+  void p123ChaptersDraw(uint64_t now);
+  void p123ChapterHint(float x, float y, float limit);
+  void p123SeekPreview(float bottom, float barX, float barW);
+  void p123RecoveryDraw(uint64_t now, double t);
+  void playerPanelInput(uint64_t now);
+  void commentsInput(uint64_t now);
+  void commentsDraw(uint64_t now);
+  void commentsScene(uint64_t now, double t);
   void playerNextInput();
   void ratePanelInput(uint64_t now);
   void playerNoticeDraw(uint64_t now);
@@ -269,11 +284,14 @@ struct UiContext {
   int shortsIndex() const;
   void shortsStep(int direction);
   void shortsExtend();
+  void shortsRequestMore(uint64_t now);  // pede ao worker a próxima leva de Shorts (sequência do YouTube)
+  void shortsFeedTick(uint64_t now);    // por quadro, com um Short tocando: repõe a reserva e abandona a espera longa
   void shortsInput(uint64_t now);
   void shortsDraw(uint64_t now, double t);
   void playerUpdate(uint64_t now);
-  void playerDraw(uint64_t now, double t, int optionCount, bool behindLive, const display::CommentsPanel& commentPanel,
-                  bool sleepWarning, double sleepLeft);
+  stats::Sample statsSample();
+  void statsDraw();
+  void playerDraw(uint64_t now, double t, int optionCount, bool behindLive, bool sleepWarning, double sleepLeft);
 
   // ---- Música (ui_music.hpp)
   void musicNowInput(uint64_t now);
@@ -287,4 +305,12 @@ struct UiContext {
   // ---- Início (ui_home.hpp)
   void homeInput(uint64_t now);
   void homeDraw(Shelf& cur, double t, double sleepLeft);
+
+  // ---- Miniplayer (main.cpp): o vídeo toca no quadro do canto e `screen` é a tela de navegação por baixo
+  bool miniOn = false;
+
+  // ---- Luz ambiente (main.cpp alimenta, ui_player.hpp desenha)
+  ambientlight::Light* ambientLight = nullptr;
+  void ambientDraw();
+  bool ambientActive() const;
 };

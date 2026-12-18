@@ -1,6 +1,8 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <vector>
 
 // Reduz uma imagem RGBA tirando a média dos pixels de origem de cada pixel de destino (fonte maior que o destino);
 // o vizinho mais próximo serrilhava a miniatura HD reduzida para o tamanho do cartão (#15).
@@ -29,5 +31,28 @@ inline void boxScale(const unsigned char* src, int w, int h, int cropX, int crop
       if (!n) { o[0] = o[1] = o[2] = 0; o[3] = 255; continue; }
       for (int c = 0; c < 4; ++c) o[c] = (unsigned char)((sum[c] + n / 2) / n);
     }
+  }
+}
+
+// Foto de avatar recortada em círculo na CPU: o centro da imagem (quadrado) vira `side` x `side`, o círculo ganha alfa por cobertura
+// (borda de ~1 texel, calculada pela distância ao centro) e a janela fica no centro de `dst` (dw x dh RGBA, já zerado). O círculo deixa
+// 2 texels de folga em cada borda da janela: a amostragem linear nunca puxa a vizinhança da vaga. `side` par e <= min(dw, dh).
+// Não depende do shader: o desenho é a textura com o alfa já pronto.
+inline void roundAvatar(const unsigned char* src, int w, int h, int side, unsigned char* dst, int dw, int dh) {
+  const int s = std::min(w, h), cropX = (w - s) / 2, cropY = (h - s) / 2;
+  const int ox = (dw - side) / 2, oy = (dh - side) / 2;
+  std::vector<unsigned char> square((size_t)side * side * 4);
+  if (s > side) boxScale(src, w, h, cropX, cropY, s, s, square.data(), 4 * side, side, side);
+  else for (int y = 0; y < side; ++y) for (int x = 0; x < side; ++x) {  // foto menor que a janela: vizinho mais próximo (já vem em tamanho de cartão)
+    const unsigned char* p = src + 4 * ((size_t)(cropY + y * s / side) * w + cropX + x * s / side);
+    std::copy(p, p + 4, square.data() + 4 * ((size_t)y * side + x));
+  }
+  const float c = side * 0.5f, radius = c - 2.f;
+  for (int y = 0; y < side; ++y) for (int x = 0; x < side; ++x) {
+    const float dx = x + 0.5f - c, dy = y + 0.5f - c;
+    const float cover = std::clamp(radius - std::sqrt(dx * dx + dy * dy) + 0.5f, 0.f, 1.f);
+    const unsigned char* p = square.data() + 4 * ((size_t)y * side + x);
+    unsigned char* o = dst + 4 * ((size_t)(oy + y) * dw + ox + x);
+    o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = (unsigned char)(p[3] * cover + 0.5f);
   }
 }

@@ -1,0 +1,16 @@
+ref137s frames 601 loops 2 skip_loop 48 mean_ms 33.937 p50 32.322 p95 55.168 adler cb5e7090 samples 19467
+bbb299 frames 1255 loops 2 skip_loop 48 mean_ms 20.295 p50 16.892 p95 36.347 adler e9118441 samples 28087
+live299 frames 1479 loops 2 skip_loop 48 mean_ms 21.914 p50 17.606 p95 27.340 adler 12fe7e13 samples 24365
+ref137s frames 601 loops 2 skip_loop 48 mean_ms 27.183 p50 26.532 p95 43.136 adler cb5e7090 samples 17728
+bbb299 frames 1255 loops 2 skip_loop 48 mean_ms 23.384 p50 20.721 p95 37.960 adler e9118441 samples 29212
+live299 frames 1479 loops 2 skip_loop 48 mean_ms 29.991 p50 24.851 p95 40.196 adler 12fe7e13 samples 44286
+ref137s frames 601 loops 2 skip_loop 48 mean_ms 44.676 p50 44.640 p95 64.590 adler cb5e7090 samples 25788
+bbb299 frames 1255 loops 2 skip_loop 48 mean_ms 33.001 p50 30.118 p95 49.954 adler e9118441 samples 36578
+live299 frames 1479 loops 2 skip_loop 48 mean_ms 32.576 p50 27.120 p95 39.183 adler 12fe7e13 samples 39315
+FAST bbb299 frames 1255 loops 2 skip_loop 48 mean_ms 29.710 p50 26.782 p95 44.956 adler b8546376 samples 34515
+FAST live299 frames 1479 loops 2 skip_loop 48 mean_ms 26.905 p50 20.584 p95 33.599 adler 9203a0b4 samples 33501
+FAST bbb299 frames 1255 loops 2 skip_loop 48 mean_ms 29.940 p50 27.097 p95 43.381 adler b8546376 samples 35510
+FAST live299 frames 1479 loops 2 skip_loop 48 mean_ms 25.052 p50 19.187 p95 31.068 adler 9203a0b4 samples 29171
+FAST bbb299 frames 1255 loops 2 skip_loop 48 mean_ms 22.419 p50 21.209 p95 33.689 adler b8546376 samples 27528
+FAST live299 frames 1479 loops 2 skip_loop 48 mean_ms 21.189 p50 16.109 p95 26.546 adler 9203a0b4 samples 25681
+FIM

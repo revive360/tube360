@@ -154,6 +154,9 @@ class Model:
                     state['phase'] = 'rollback'
                     self.save(state)
                     self.emit('launcher', 'rollback fim: tube360.xex')
+                if self.fault == 'launcher-rotated' and self.get('launcher.log'):
+                    self.put('launcher.log.1', self.get('launcher.log'))
+                    self.put('launcher.log', f'launcher +0ms: abertura {token}\n'.encode())
                 build = self.current_build()
                 if self.fault == 'wrong-payload' and build == 2602:
                     self.put('tube360.xex', self.installed['tube360.xex'])
@@ -386,6 +389,10 @@ def check_case(kit, installed, name, *, fault='', alias='', existing=False, expe
                 assert (output / 'preexisting/old/old.log').read_bytes().startswith(b'old logs')
             if fault in ('udp-only', 'log-locked'):
                 assert any('UDP:' in s.get('proof', '') for s in report['steps'])
+            if fault == 'launcher-rotated':
+                rollback = next(s for s in report['steps'] if s['name'] == 'rollback')
+                assert rollback['proof'].startswith('launcher.log: launcher +1ms: rollback fim:'), rollback
+                assert b'rollback fim:' in (output / 'rollback/launcher.log.1').read_bytes()
             if alias:
                 assert report['remote_root'].startswith('HDD:')
         if fault == 'trickle':
@@ -413,6 +420,7 @@ def main():
             ('hdd-414-mkdir', dict(alias='mkdir')),
             ('udp-only', dict(fault='udp-only')),
             ('log-sharing-lock-UDP', dict(fault='log-locked')),
+            ('launcher-log-rotation', dict(fault='launcher-rotated')),
             ('stale-confirm-rejected', dict(fault='stale-confirm', expected_failure='good-confirmed')),
             ('wrong-XEX-rejected', dict(fault='wrong-payload', expected_failure='good-confirmed')),
             ('missing-rollback', dict(fault='no-rollback', expected_failure='rollback')),
@@ -423,7 +431,7 @@ def main():
             ('interrupt-cleans-up', dict(interrupt=True)),
         ]:
             check_case(kit, installed, name, **options)
-    print('13 XBDM TCP mock cases passed; all connections used loopback, no physical console, GPU or XAM tested.')
+    print('14 XBDM TCP mock cases passed; all connections used loopback, no physical console, GPU or XAM tested.')
 
 
 if __name__ == '__main__':

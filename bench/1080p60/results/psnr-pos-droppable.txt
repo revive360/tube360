@@ -1,0 +1,9 @@
+== psnr ref137s
+frames 600 identicos 277 diferentes 323 (I 0/7 P 0/270 B 323/323 dif/total)
+psnr_dos_diferentes_mean 59.93 dB min 47.10 dB; psnr_do_clipe_inteiro 59.71 dB
+== psnr bbb299
+frames 1200 identicos 513 diferentes 687 (I 0/10 P 0/475 B 687/715 dif/total)
+psnr_dos_diferentes_mean 69.89 dB min 59.14 dB; psnr_do_clipe_inteiro 68.16 dB
+== psnr live299
+frames 1199 identicos 345 diferentes 854 (I 0/4 P 0/341 B 854/854 dif/total)
+psnr_dos_diferentes_mean 61.34 dB min 57.28 dB; psnr_do_clipe_inteiro 62.60 dB

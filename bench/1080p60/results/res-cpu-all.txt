@@ -1,0 +1,16 @@
+=== ref137s ALL
+frames 601 loops 2 skip_loop 48 mean_ms 45.222 p50 45.111 p95 64.211 adler cb5e7090 samples 28008
+tipo I n 14 mean_ms 42.505
+tipo P n 542 mean_ms 46.519
+tipo B n 646 mean_ms 44.192
+=== bbb299 ALL
+frames 1255 loops 2 skip_loop 48 mean_ms 33.409 p50 30.677 p95 51.262 adler e9118441 samples 41243
+tipo I n 20 mean_ms 16.744
+tipo P n 952 mean_ms 31.576
+tipo B n 1430 mean_ms 34.862
+=== live299 ALL
+frames 1479 loops 2 skip_loop 48 mean_ms 37.942 p50 31.891 p95 43.123 adler 12fe7e13 samples 46019
+tipo I n 8 mean_ms 41.706
+tipo P n 684 mean_ms 32.961
+tipo B n 1708 mean_ms 39.920
+FIM

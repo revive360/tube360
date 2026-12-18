@@ -81,7 +81,7 @@ a missing setting means on. Disabling prevents all uploads, including a pending
 report. Delete local `error-report.json` too if you want to discard that pending
 copy permanently. Normal logs and the session marker remain local for diagnosis.
 
-Open source: [launcher collection and scrubber](../client/src/update/launcher_reports.hpp),
+Source: [launcher collection and scrubber](../client/src/update/launcher_reports.hpp),
 [send policy](../client/src/update/launcher.cpp), [session marker](../client/src/boot_log.c),
 [receiver and deployment instructions](../tools/error-reports/README.md).
 The receiver repeats scrubbing as a second check. Neither the launcher nor

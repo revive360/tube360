@@ -10,7 +10,7 @@ J read(const string& name){std::ifstream in(name);std::stringstream bytes;bytes<
 int main(int argc,char** argv){
   if(argc!=2)return 2;string root=argv[1];
   for(auto tab:{"videos","live","playlists","shorts"}){
-    auto path=root+(string(tab)=="shorts"?"/fixtures/channel-":"/../catalog/fixtures/channel-")+tab+".json";
+    auto path=root+(string(tab)=="shorts"?"/fixtures/bench-local-library/channel-":"/bench/catalog/fixtures/channel-")+tab+".json";
     auto p=decode(read(path),false);check(!p.items.empty(),"each recorded channel tab has items");
     for(const auto& v:p.items){check(!v.image.empty() && imageUrl(v.image)==v.image,"every recorded card yields accepted artwork");if(string(tab)=="shorts")check(v.type=="video" && videoId(v.id) && v.title!=v.id,"recorded Shorts title and endpoint");}
     std::cout<<tab<<": "<<p.items.size()<<" cards, all image URLs accepted\n";
@@ -21,6 +21,6 @@ int main(int argc,char** argv){
   check(thumbnail(variants)=="https://i.ytimg.com/vi_webp/test0000001/hq720.webp","new image source beats secondary avatar");
   check(jpegThumbnail(thumbnail(variants))=="https://i.ytimg.com/vi/test0000001/mqdefault.jpg","webp JPEG alternative");
   check(jpegThumbnail("https://yt3.ggpht.com/vi/test0000001/image.webp").empty(),"no URL rewriting outside exact ytimg host");
-  check(thumbnail(read(root+"/fixtures/channel-shorts.json")).size()>0,"recorded thumbnailViewModel");
+  check(thumbnail(read(root+"/fixtures/bench-local-library/channel-shorts.json")).size()>0,"recorded thumbnailViewModel");
   std::cout<<checks<<" channel artwork checks passed\n";
 }

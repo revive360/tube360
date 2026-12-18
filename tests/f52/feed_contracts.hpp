@@ -224,9 +224,13 @@ static void feedContract(const std::string& dir) {
     auto feed=parseNativeFeed(home.request("/api/feed?kind=home",1000,10));
     // A conta pede a continuação sozinha enquanto a página (24 itens) não enche: 2 prateleiras + 1 da continuação.
     require(feed.items.size()==15 && !feed.more && shelves.continuations==1,"Home shelves: first page fills from the continuation (5+5+5 tiles)");
-    require(feed.items[0].section=="Prateleira A" && feed.items[4].section=="Prateleira A" && feed.items[5].section=="Prateleira B" && feed.items[10].section=="Prateleira C","Home shelves: the shelf title travels as section on the wire");
+    require(feed.items[0].section.empty() && feed.items[4].section.empty() && feed.items[5].section=="Prateleira B" && feed.items[10].section=="Prateleira C","Home shelves: the personal (first) shelf travels without a title, the theme shelves keep theirs as section on the wire");
     require(feed.items[0].dur==180 && feed.items[0].channel=="Canal f61shlfA","Home shelves: duration and channel come from the tile");
     int selected=0; feed.layout.build(feed.items,selected,4,false,2);
+    require(feed.layout.rows.size()==4 && !feed.layout.rows[0].carousel && feed.layout.rows[0].heading.empty() && feed.layout.rows[0].items.size()==4 && feed.layout.rows[1].items.size()==1 && feed.layout.rows[2].carousel && feed.layout.rows[2].heading=="Prateleira B" && feed.layout.rows[3].heading=="Prateleira C","Home shelves: the personal shelf is a plain grid, each theme shelf one scrolling row with its title");
+    for (int i=0;i<5;++i) feed.items[(size_t)i].section="Prateleira A";  // o motor das fileiras rolantes não mudou: com as três prateleiras tituladas segue o de antes
+    feed.layout.gridSize=-1;  // o ItemGrid só reconstrói quando tamanho, colunas ou modo mudam: aqui só o texto de `section` mudou
+    feed.layout.build(feed.items,selected,4,false,2);
     require(feed.layout.rows.size()==3 && feed.layout.rows[0].carousel && feed.layout.rows[0].items.size()==5 && feed.layout.rows[0].heading=="Prateleira A" && feed.layout.rows[1].heading=="Prateleira B" && feed.layout.rows[2].heading=="Prateleira C","Home shelves: one scrolling row per shelf, in YouTube's order, with its title");
     feed.layout.build(feed.items,selected,4,false,0);
     require(feed.layout.rows.size()==4 && feed.layout.rows[0].heading.empty(),"Home shelves: without grouping the list stays a plain grid");

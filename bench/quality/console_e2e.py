@@ -26,8 +26,8 @@ work = Path(sys.argv[1]).resolve()
 media, replay = work/'media', work/'replay'
 work.mkdir(parents=True, exist_ok=True)
 assert (media/'audio-pt.m4a').exists(), 'run prepare.py --mode both --audio-tracks first'
-subprocess.run([sys.executable, str(ROOT/'bench/catalog/prepare-replay.py'), str(replay)], check=True)
-subprocess.run([sys.executable, str(ROOT/'bench/catalog/build-replay.py'), str(work)], check=True)
+subprocess.run([sys.executable, str(ROOT/'client/src/yt/bench/catalog/prepare-replay.py'), str(replay)], check=True)
+subprocess.run([sys.executable, str(ROOT/'client/src/yt/bench/catalog/build-replay.py'), str(work)], check=True)
 cert, key = work/'cert.pem', work/'key.pem'
 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-subj', '/CN=cast-fixture', '-keyout', str(key), '-out', str(cert)], check=True,

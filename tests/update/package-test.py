@@ -48,6 +48,9 @@ if not a.test:
 for weight in (300, 400, 600, 700):
     assert f'inter-{weight}.ttf' in files
     assert f'noto-sans-arabic-{weight}.ttf' in files
+for name in ('GC58545542.asset', 'BK58545542.asset', 'GL58545542.asset', 'README.txt'):
+    assert files['aurora-art/' + name] == (Path(__file__).resolve().parents[2] / 'art/aurora' / name).read_bytes(), f'aurora-art/{name} differs from art/aurora'
+assert 'no-aurora-art.txt' in files['START-HERE.txt'].decode() and 'aurora-art/README.txt' in files['START-HERE.txt'].decode()
 assert "licenses/OFL-NotoSansArabic.txt" in files
 assert "licenses/FriBidi-LGPL-2.1.txt" in files
 seven = a.zip.with_suffix('.7z')

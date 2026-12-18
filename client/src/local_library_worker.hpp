@@ -28,6 +28,7 @@ public:
   }
   ~Writer(){stop();if(cv){SDL_DestroyCondition(cv);cv=nullptr;}if(mu){SDL_DestroyMutex(mu);mu=nullptr;}}
   Writer(const Writer&)=delete; Writer& operator=(const Writer&)=delete;
+  bool available() const { return thread!=nullptr; }
   void submit(const Library& library){if(!thread || quit)return;SDL_LockMutex(mu);pending=library;dirty=true;SDL_SignalCondition(cv);SDL_UnlockMutex(mu);}
   bool poll(uint64_t& revision,bool& ok){if(!thread){if(revision)return false;revision=1;ok=false;return true;}SDL_LockMutex(mu);bool changed=done && revision!=done;if(changed){revision=done;ok=success;}SDL_UnlockMutex(mu);return changed;}
 };

@@ -4,16 +4,48 @@
 #include "ui_context.hpp"
 
 inline void UiContext::searchInput(const char* const* keys) {
-  if (settings.lang==i18n::Lang::AR && ctl::hit(in, ctl::Ctx::Search, ctl::Act::NextTab)) latinKeyboard=!latinKeyboard;
+  if (ctl::hit(in, ctl::Ctx::Search, ctl::Act::NextTab)) {
+    // O árabe só entra se as fontes dele carregam: sem as Noto o aviso de fonte ausente já está na tela e as teclas ficariam em branco.
+    const bool towardsArabic = i18n::keyboardLanguage(settings.lang,!otherKeyboard)==i18n::Lang::AR;
+    if (!towardsArabic || !g.arabicAttempted || g.arabicAtlas.img) otherKeyboard=!otherKeyboard;
+  }
   if (!searchMusic && ctl::hit(in, ctl::Ctx::Search, ctl::Act::PrevTab)) searchUI.beginFilters(searchUI.filters);
   if (!searchUI.listFocus && searchUI.keyCol==0 && in.fired[Input::LEFT]) { in.hit(Input::LEFT); railFocus=true; railSel=1; }
   auto chosen=searchUI.keyboardInput(in,query,keys);
   if (!chosen.empty()) doSearch(chosen);
+  else if (searchUI.picked) { searchUI.picked=false; requestVideo(searchUI.pickedVideo,0); }  // A num resultado ao vivo abre o vídeo, sem passar pela página de resultados
   if (in.hit(Input::B)) screen=searchBack;
 }
 
+// Teclado físico (chatpad, teclado USB, teclado do PC): o texto vai à consulta, Enter busca (ou escolhe a sugestão em foco) e Esc volta.
+// Digitar devolve o foco ao teclado da tela (sai da lista de sugestões e do trilho). Com o trilho em foco só o texto vale: Backspace,
+// Enter e Esc ficam com a navegação.
+inline void UiContext::searchTyping() {
+  std::vector<textinput::Key> keys = typing.take();
+  if (railFocus) keys.erase(std::remove_if(keys.begin(), keys.end(), [](const textinput::Key& k) { return k.kind != textinput::Kind::Insert; }), keys.end());
+  const textinput::Result r = textinput::apply(keys, query, true);
+  if (r.edited) { railFocus = false; searchUI.listFocus = false; }
+  if (r.submit) {
+    const std::string chosen = searchUI.choose();  // sugestão em foco; resultado ao vivo em foco abre o vídeo; sem foco na lista, busca o que foi digitado
+    if (searchUI.picked) { searchUI.picked=false; requestVideo(searchUI.pickedVideo,0); }
+    else doSearch(!chosen.empty() ? chosen : query);
+  }
+  if (r.back) screen = searchBack;
+}
+
 inline void UiContext::searchDraw(const char* const* keys, double t) {
-  searchUI.draw(g,query,keys,settings.lang,searchMusic,railFocus,t);
+  const i18n::Lang keyboard=i18n::keyboardLanguage(settings.lang,otherKeyboard);
+#ifndef __XSDK__
+  {  // bancada: o teclado em uso e a dica do RB vão ao log quando mudam
+    static std::string logged;
+    const std::string line=std::string("teclas=")+i18n::code(keyboard)+" dica="+tr(i18n::keyboardToggleLabel(keyboard));
+    if (line!=logged) { logged=line; LOG("teclado: %s", line.c_str()); }
+    static std::string loggedLayout;
+    const std::string layout=std::string("layout=")+::keyboard::name(settings.keyboardLayout)+" linha1="+keys[0]+" linha2="+keys[1];
+    if (layout!=loggedLayout) { loggedLayout=layout; LOG("teclas: %s", layout.c_str()); }
+  }
+#endif
+  searchUI.draw(g,thumbs,thumbsWorker,frame,query,keys,settings.lang,keyboard,searchMusic,railFocus,t);
 }
 
 // Nos resultados, LB/RB trocam o chip de tipo (Tudo, Vídeos, Canais, Playlists, Ao vivo); a pílula "Filtros" na fileira de
@@ -92,8 +124,9 @@ static void featuredChannel(NavDraw& d, const NavItem& it, bool focused, float y
 // canal avulso e Shorts seguem o cartão genérico.
 static void searchCard(NavDraw& d, const NavMetrics& m, const NavItem& it, bool shorts, bool focused, float x, float y, float artW, float artH) {
   if (shorts || (it.type != "video" && it.type != "playlist")) { navCard(d, m, it, shorts, focused, x, y, artW, artH); return; }
-  CardMeta meta; meta.title = it.title; meta.channel = it.channel; meta.views = it.views; meta.date = it.date;
+  CardMeta meta; meta.title = it.type == "video" ? dearrow::title(it.id, it.title) : it.title; meta.channel = it.channel; meta.views = it.views; meta.date = it.date;
   meta.duration = it.type == "video" ? it.duration : -1; meta.members = it.members; meta.verified = it.verified;
+  if (it.type == "video" && it.duration != 0) meta.progress = local::progress(d.nav.local, d.p.music ? nullptr : d.nav.marks, it.id, 0, it.duration);
   videoCard(d.g, d.thumbs, d.worker, d.frame, d.lang, it.image, meta, d.p.direct, false, focused, x, y, artW, artH, focused ? 1.f : 0.f);
 }
 
@@ -123,18 +156,14 @@ inline float Navigation::drawSearchPage(NavDraw& d) {
   const float top = 140;
   const bool feat = !p.channels.empty();
   const float cardH = feat ? 104 + 16 : 0;
-  const float before = p.scroll;
-  auto m = navMetrics(d);  // monta as fileiras e dá o passo de rolagem sem o cartão em destaque; refaço o passo com ele
-  float want = 0;
-  if (p.zone == 3 && p.gridRow() > 0) { want = cardH; for (int row = 0; row < p.gridRow(); ++row) want += navRowHeight(m, p.rows[row]); }
-  p.scroll = before + (want - before) * 0.24f;
+  auto m = navMetrics(d, cardH);  // monta as fileiras e dá o passo de rolagem, com o cartão em destaque rolando junto
   float rowY = top + cardH - p.scroll;
   if (feat && cardH - p.scroll > 0) featuredChannel(d, p.channels[(size_t)std::min(p.channelSel, (int)p.channels.size()-1)], d.contentFocus && p.zone == 2, top - p.scroll);
-  for (const auto& row : p.rows) {
+  for (auto& row : p.rows) {
     float y = rowY, artW = row.shorts ? m.shortW : m.art, artH = row.shorts ? m.shortH : m.h;
     rowY += navRowHeight(m, row);
     if (y >= 646 && y < 646 + 2 * m.rowH && !row.shorts)
-      for (int i : row.items) if (!p.items[i].image.empty() && p.items[i].image.rfind("local:",0)) d.thumbs.get(d.worker, p.items[i].image, d.frame, p.direct);
+      for (int i : row.items) if (!p.items[i].image.empty() && p.items[i].image.rfind("local:",0) && p.items[i].type != "channel") d.thumbs.get(d.worker, p.items[i].image, d.frame, p.direct);
     if (y < top - 2 || y >= 646) continue;
     int first = 0, visible = (int)row.items.size();
     if (row.shorts) {
@@ -144,9 +173,13 @@ inline float Navigation::drawSearchPage(NavDraw& d) {
       int selected = p.gridRow() >= 0 && p.rows[p.gridRow()].shorts ? p.gridPosition() : p.shortColumn;
       first = std::clamp(selected-visible+1, 0, std::max(0, (int)row.items.size()-visible));
     }
-    for (int col = first; col < std::min((int)row.items.size(), first+visible); ++col) {
+    Slide slide{first, 0.f, false};
+    if (row.shorts) slide = slideRow(row, first, m.shortW + 24);
+    std::optional<Clip> clip;
+    if (slide.moving) clip.emplace(g, ui::RAIL, y - 14, ui::W - ui::RAIL, artH + 72);
+    for (int col = slide.from; col < std::min((int)row.items.size(), std::max(first,slide.from)+visible+(slide.moving ? 1 : 0)); ++col) {
       int i = row.items[col];
-      float x = 136 + (col-first) * ((row.shorts ? m.shortW : m.cw) + 24);
+      float x = 136 + (col-slide.from) * ((row.shorts ? m.shortW : m.cw) + 24) - slide.shift;
       searchCard(d, m, p.items[i], row.shorts, d.contentFocus && p.zone == 3 && i == p.sel, x, y, artW, artH);
     }
   }

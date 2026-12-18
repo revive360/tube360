@@ -8,12 +8,12 @@ ROOT = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else Path(__import__('tempfile').mkdtemp(prefix='tube360-f63-'))
 WANTED = set()
 OUT.mkdir(parents=True, exist_ok=True)
-A = OUT / '_A'   # bench/search (feeds publicos)
-B = OUT / '_B'   # bench/search-account (musica, player com midia sintetica)
+A = OUT / '_A'   # client/src/yt/bench/search (feeds publicos)
+B = OUT / '_B'   # client/src/yt/bench/search-account (musica, player com midia sintetica)
 if not (A / 'tube360-search-replay').exists():
-    subprocess.run([sys.executable, str(ROOT / 'bench/search/prepare.py'), str(A)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, str(ROOT / 'client/src/yt/bench/search/prepare.py'), str(A)], check=True, stdout=subprocess.DEVNULL)
 if not (B / 'tube360-replay').exists():
-    subprocess.run([sys.executable, str(ROOT / 'bench/search-account/prepare.py'), str(B)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, str(ROOT / 'client/src/yt/bench/search-account/prepare.py'), str(B)], check=True, stdout=subprocess.DEVNULL)
 
 # video estatico (barras): qualquer quadro sai igual, so o relogio e a barra de progresso dependem do instante
 for name,size,rate,dur in (('wide.mp4','1920x800',24,8),('480.mp4','854x480',30,24)):
@@ -141,6 +141,8 @@ prep_account_next()
 
 
 pedidos = lambda n: [l.split('player: pedido ')[1].split(' ')[0] for l in log_of(n).splitlines() if 'player: pedido' in l]
+# Vídeos pedidos em ordem, sem as novas tentativas do mesmo vídeo (o player tenta de novo sozinho depois de 1,5/3/6 s).
+trocas = lambda n: [v for i, v in enumerate(pedidos(n)) if i == 0 or v != pedidos(n)[i - 1]]
 def shot_of(name): return (OUT / (name + '.ppm')).read_bytes()
 def log_of(name): return (OUT / (name + '.log')).read_text(errors='replace')
 KEEP = dict(signed=True, XT_PLAY='R6MlUcmOul8')
@@ -222,17 +224,19 @@ log = log_of('f63-short-b-twice')
 assert log.index('shorts: foco 1') < log.index('shorts: foco 0'), 'B from the action column should only return focus to the video'
 assert 'shorts: foco' not in log_of('f63-short'), 'focus moved without a key'
 # Mapa único: RB = seguinte (o "a seguir"), LB volta ao anterior; X salva para depois; View abre a linha de opções (o Start pausa).
-assert len(pedidos('f63-next')) == 2 and 'R6MlUcmOul8' in pedidos('f63-next')[0], pedidos('f63-next')
-nv = pedidos('f63-next-prev')
+assert len(trocas('f63-next')) == 2 and 'R6MlUcmOul8' in trocas('f63-next')[0], pedidos('f63-next')
+nv = trocas('f63-next-prev')
 assert len(nv) == 3 and 'R6MlUcmOul8' in nv[2] and nv[1] != nv[2], nv
 assert 'local: save' in log_of('f63-later'), log_of('f63-later')[-400:]
 assert shot_of('f63-menu') != shot_of('f63-base') and 'player: pause' not in log_of('f63-menu'), 'View should open the options row without pausing'
 # Sem conta: a fileira e o RB continuam funcionando pelo caminho do console.
 assert len(pedidos('f63-unsigned-rb')) >= 1
 # Fila local: RB anda para o item seguinte da fila e LB volta ao anterior (nunca pulando).
-qa, qb, qc = pedidos('f63-q-open'), pedidos('f63-q-rb'), pedidos('f63-q-rb-lb')
-assert len(qb) == len(qa) + 1 and qb[-1] != qa[-1], (qa, qb)
-assert len(qc) == len(qb) + 1 and qc[-1] == qa[-1], (qa, qb, qc)
+# A fixture não tem mídia, então toda faixa falha; a fila do Music pula sozinha a faixa que falhou (2 s depois) e o player tenta a mesma de novo (1,5/3/6 s).
+# Por isso só vale o começo da sequência de pedidos (sem as novas tentativas), antes de qualquer salto automático: contar a janela inteira (9 s, 11 s) pega o salto.
+qa, qb, qc = trocas('f63-q-open'), trocas('f63-q-rb'), trocas('f63-q-rb-lb')
+assert len(qa) >= 1 and qb[:1] == qa[:1] and len(qb) >= 2 and qb[1] != qa[0], (qa, qb)
+assert qc[:2] == qb[:2] and len(qc) >= 3 and qc[2] == qa[0], (qa, qb, qc)
 # Volume: o salvo é só da TV; no Nest a tecla mexe na caixa a partir do nível real (0,42 -> 0,45) e a abertura nunca manda SET_VOLUME.
 vol, sets = nest_volume('f63-n-open', '', volume_line='volume=95\n')
 assert not sets and abs(vol - .42) < .001, (vol, sets)
@@ -252,7 +256,7 @@ def drawn(name):
 d1, d2 = drawn('f63-channel-shelf'), drawn('f63-channel-shelf-tab2')
 assert any(x.startswith('1:') and x.split(':')[1] in chan_ids for x in d1), d1   # aba Do canal desenha vídeos do canal
 assert any(x.startswith('2:') and x.split(':')[1] not in chan_ids for x in d2), d2  # Relacionados segue com os dele
-assert not any(x.startswith('1:') and x.split(':')[1] not in chan_ids for x in d1), d1  # nunca a lista de relacionados na aba do canal
+assert not any(x.startswith('1:') and x.split(':')[1] not in chan_ids | {'-'} for x in d1), d1  # nunca a lista de relacionados na aba do canal ('-' = fileira ainda sem itens, carregando)
 # Fileira de baixo (proposta): ao descer somem os botões e o joinha (a linha de ícones fica escura) e sobra só a linha fina de progresso.
 from PIL import Image
 def bright(name, box):

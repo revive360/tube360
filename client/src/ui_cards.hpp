@@ -2,8 +2,10 @@
 // (miniatura, andamento, duração, selo de membros e textos) da Home e das páginas de navegação. Vem depois de Thumbs,
 // Worker e das páginas (navigation.hpp), que os cartões desenham.
 #pragma once
+#include "card_preview.hpp"
 #include "music_shortcut_art.hpp"
 #include "controls.hpp"
+#include <optional>
 
 static std::string fmtTime(double s) {
   if (s < 0) s = 0;
@@ -56,14 +58,108 @@ static void memberLine(gfx::Gfx& g, yt::Membership members, i18n::Lang lang, flo
 // ---------------------------------------------------------------- peças de desenho
 static const Color XA = rgb(0x7ed957), XB = rgb(0xff5a52), XX = rgb(0x4ea8ff), XY = rgb(0xffd23f), XG = rgb(0xd4d4d8);
 
-// Botões do controle no estilo do Xbox One/Series (pedido do Pedro: nada do padrão colorido do 360): botão escuro com
+// Botões do controle. Padrão: estilo do Xbox One/Series (pedido do Pedro: nada do padrão colorido do 360): botão escuro com
 // aro fino e a letra colorida; View e Menu como ícones; LB/RB, setas e afins numa pílula escura com texto branco.
+// Opção Configurações → Ícones dos botões (ui::buttons360): o desenho do 360, com esferas coloridas, Back/Start, bumpers e gatilhos.
 // y lógico que cai em pixel inteiro da saída: as emendas de degradês e faixas empilhadas ficam nele, porque a borda suavizada das formas
 // deixa um fio claro entre duas formas coladas num pixel fracionário (acontece na TV SD, onde há margem de overscan).
 static float snapY(const gfx::Gfx& g, float y) { return (std::round(y * g.scale + g.insetY) - g.insetY) / g.scale; }
 // Diâmetro do botão: acompanha a fonte (letra de 19 px já não cabe num círculo de 24), com o piso de 36 nos modos de texto grande.
 static float glyphD(gfx::Gfx& g) { return std::max(ui::large ? 36.f : 24.f, g.fonts[ui::F_TINY].size + 10); }
+using ctl::GlyphKind; using ctl::glyphKind; using ctl::pairPart;
+// Bumper e gatilho do 360 (um só): a largura é a do texto mais o respiro; o par "LB RB" são dois, com um vão entre eles.
+static float shoulderWidth(gfx::Gfx& g, const std::string& l) { return gfx::textWidth(g, ui::F_TINY, l) + 20; }
+static const float PAIR_GAP = 4;
+// Largura que o botão de rótulo `l` ocupa no estilo em uso: buttonGlyph desenha e devolve exatamente isto, e os rodapés medem com isto
+// antes de desenhar (ctlHintWidth, painel de comentários).
+static float glyphWidth(gfx::Gfx& g, const std::string& l) {
+  const float d = glyphD(g);
+  const GlyphKind kind = glyphKind(l);
+  if (ui::buttons360) {
+    switch (kind) {
+      case GlyphKind::Face: case GlyphKind::Center: case GlyphKind::Horizontal: case GlyphKind::Vertical: return d;
+      case GlyphKind::Bumper: case GlyphKind::Trigger: return shoulderWidth(g, l);
+      case GlyphKind::Bumpers: case GlyphKind::Triggers: return shoulderWidth(g, pairPart(l, 0)) + PAIR_GAP + shoulderWidth(g, pairPart(l, 1));
+      default: break;
+    }
+  } else {
+    if (kind == GlyphKind::Face || kind == GlyphKind::Center) return d;
+    if (kind == GlyphKind::Horizontal) return 40 * d / 24;
+  }
+  return gfx::textWidth(g, ui::F_TINY, l) + 18;
+}
+
+// ---- Botões do 360: esferas e peças com aro escuro, corpo em degradê e um brilho na metade de cima.
+static Color shade(Color c, float t) { return t >= 0 ? ui::mix(c, rgb(0xffffff), t) : ui::mix(c, rgb(0x000000), -t); }
+static void glossy(gfx::Gfx& g, float x, float y, float w, float h, Color base, float r) {
+  const float k = h / 24;
+  gfx::rect(g, x, y, w, h, shade(base, -.62f), r);
+  gfx::vgrad(g, x + k, y + k, w - 2 * k, h - 2 * k, shade(base, .28f), shade(base, -.20f), r - k);
+  const float inset = r * .30f + 1.5f * k;
+  gfx::vgrad(g, x + inset, y + 2 * k, w - 2 * inset, h * .42f, {1, 1, 1, .60f}, {1, 1, 1, .05f}, h * .21f);
+}
+// A letra branca com um contorno de 1 px escuro: lê em cima do verde e do amarelo, que sozinhos não dão contraste com o branco.
+static void outlined(gfx::Gfx& g, const std::string& s, float cx, float y, Color ink, Color edge) {
+  for (const auto& o : {std::pair<float, float>{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {0, 2}}) gfx::text(g, ui::F_TINY, s, cx + o.first, y + o.second, edge, 1);
+  gfx::text(g, ui::F_TINY, s, cx, y, ink, 1);
+}
+static const Color BALL_A = rgb(0x4fae1c), BALL_B = rgb(0xdb3a2f), BALL_X = rgb(0x2f74da), BALL_Y = rgb(0xf0b10d), BALL_GRAY = rgb(0xb4b9bf),
+                   BUMPER = rgb(0xc3c8ce), TRIGGER = rgb(0x4c5158), PAD_DIM = rgb(0x8b9199), PAD_LIT = rgb(0xe6e9ec), PAD_ARROW = rgb(0x24272c);
+// A cruz do direcional com as pontas do eixo em uso acesas e as setas nelas.
+static void dpad(gfx::Gfx& g, float x, float y, float d, bool horizontal) {
+  const float t = d * .42f, k = d / 24, r = d * .12f, cx = x + d / 2, cy = y + d / 2;
+  const Color edge = shade(PAD_DIM, -.62f);
+  gfx::rect(g, x, cy - t / 2, d, t, edge, r); gfx::rect(g, cx - t / 2, y, t, d, edge, r);
+  gfx::rect(g, x + k, cy - t / 2 + k, d - 2 * k, t - 2 * k, PAD_DIM, r - k); gfx::rect(g, cx - t / 2 + k, y + k, t - 2 * k, d - 2 * k, PAD_DIM, r - k);
+  if (horizontal) gfx::rect(g, x + k, cy - t / 2 + k, d - 2 * k, t - 2 * k, PAD_LIT, r - k);
+  else gfx::rect(g, cx - t / 2 + k, y + k, t - 2 * k, d - 2 * k, PAD_LIT, r - k);
+  const float a = d * .19f, e = d * .08f;  // meia largura das setas e o recuo da ponta
+  if (horizontal) {
+    gfx::triangle(g, x + e, cy, x + e + a * 1.1f, cy - a, x + e + a * 1.1f, cy + a, PAD_ARROW);
+    gfx::triangle(g, x + d - e, cy, x + d - e - a * 1.1f, cy - a, x + d - e - a * 1.1f, cy + a, PAD_ARROW);
+  } else {
+    gfx::triangle(g, cx, y + e, cx - a, y + e + a * 1.1f, cx + a, y + e + a * 1.1f, PAD_ARROW);
+    gfx::triangle(g, cx, y + d - e, cx - a, y + d - e - a * 1.1f, cx + a, y + d - e - a * 1.1f, PAD_ARROW);
+  }
+}
+static float glyph360(gfx::Gfx& g, float x, float y, const std::string& l) {
+  const float d = glyphD(g), textY = y + (d - g.fonts[ui::F_TINY].lineH) / 2 + 1;
+  const GlyphKind kind = glyphKind(l);
+  switch (kind) {
+    case GlyphKind::Face: {
+      const Color base = l == "A" ? BALL_A : l == "B" ? BALL_B : l == "X" ? BALL_X : BALL_Y;
+      glossy(g, x, y, d, d, base, d / 2);
+      outlined(g, l, x + d / 2, textY, rgb(0xffffff), shade(base, -.72f));
+      return d;
+    }
+    case GlyphKind::Center: {  // Back (◀) e Start (▶): botões cinza pequenos do meio do controle
+      glossy(g, x, y, d, d, BALL_GRAY, d / 2);
+      const float cx = x + d / 2, cy = y + d / 2, h = d * .22f, w = d * .30f, dir = l == "Menu" ? 1.f : -1.f;
+      gfx::triangle(g, cx + dir * w * .55f, cy, cx - dir * w * .45f, cy - h, cx - dir * w * .45f, cy + h, PAD_ARROW);
+      return d;
+    }
+    case GlyphKind::Horizontal: case GlyphKind::Vertical: dpad(g, x, y, d, kind == GlyphKind::Horizontal); return d;
+    case GlyphKind::Bumper: case GlyphKind::Trigger: {
+      const float w = shoulderWidth(g, l);
+      if (kind == GlyphKind::Bumper) { glossy(g, x, y, w, d, BUMPER, d * .34f); gfx::text(g, ui::F_TINY, l, x + w / 2, textY, rgb(0x15181c), 1); }
+      else { glossy(g, x, y, w, d, TRIGGER, d * .28f); gfx::text(g, ui::F_TINY, l, x + w / 2, textY, rgb(0xf4f5f6), 1); }
+      return w;
+    }
+    case GlyphKind::Bumpers: case GlyphKind::Triggers: {
+      const std::string a = pairPart(l, 0), b = pairPart(l, 1);
+      const float first = glyph360(g, x, y, a);
+      return first + PAIR_GAP + glyph360(g, x + first + PAIR_GAP, y, b);
+    }
+    default: {
+      const float w = glyphWidth(g, l);
+      glossy(g, x, y, w, d, BUMPER, d / 2);
+      gfx::text(g, ui::F_TINY, l, x + w / 2, textY, rgb(0x15181c), 1);
+      return w;
+    }
+  }
+}
 static float buttonGlyph(gfx::Gfx& g, float x, float y, const char* label, Color c) {
+  if (ui::buttons360) return glyph360(g, x, y, label);
   const Color body = rgb(0x18181b), ring = ui::alpha(rgb(0xffffff), 0.22f);
   float d=glyphD(g), k=d/24;
   float textY=y+(d-g.fonts[ui::F_TINY].lineH)/2+1;
@@ -99,34 +195,25 @@ static float buttonGlyph(gfx::Gfx& g, float x, float y, const char* label, Color
   return w;
 }
 // `ink` troca a cor do rótulo (o player, sobre o vídeo, usa um tom mais claro que o cinza das outras telas).
-static float hint(gfx::Gfx& g, float x, float y, const char* btn, Color bc, const char* label, Color ink = ui::MUTED) {
+static float hint(gfx::Gfx& g, float x, float y, const char* btn, Color bc, const char* label, Color ink = ui::MUTED, int font = ui::F_SMALL) {
   float w = buttonGlyph(g, x, y, btn, bc);
-  return x + w + 8 + gfx::text(g, ui::F_SMALL, label, x + w + 8, y + (glyphD(g) - g.fonts[ui::F_SMALL].lineH) / 2, ink) + 26;
+  return x + w + 8 + gfx::text(g, font, label, x + w + 8, y + (glyphD(g) - g.fonts[font].lineH) / 2, ink) + 26;
 }
 // Dica do mapa único (controls.hpp): botão e rótulo vêm da tabela do contexto; `text` troca o rótulo (ex.: "Tocar tudo").
 // A ação sem botão no contexto não desenha nada e devolve o x. A 2ª metade de um par (RB, RT) não tem dica própria.
-static float ctlHint(gfx::Gfx& g, float x, float y, ctl::Ctx c, ctl::Act a, i18n::Lang lang, K text = K::None, Color ink = ui::MUTED) {
+static float ctlHint(gfx::Gfx& g, float x, float y, ctl::Ctx c, ctl::Act a, i18n::Lang lang, K text = K::None, Color ink = ui::MUTED, int font = ui::F_SMALL) {
   ctl::Btn b = ctl::button(c, a);
   if (b == ctl::Btn::Count || ctl::pairSecond(a)) return x;
-  const bool pairLB = b == ctl::Btn::LB, pairLT = b == ctl::Btn::LT;
-  const char* glyph = pairLB ? i18n::get(i18n::Lang::EN, K::BtnShoulders) : pairLT ? i18n::get(i18n::Lang::EN, K::BtnTriggers) :
-      b == ctl::Btn::A ? "A" : b == ctl::Btn::B ? "B" : b == ctl::Btn::X ? "X" : b == ctl::Btn::Y ? "Y" : b == ctl::Btn::Menu ? "Menu" :
-      b == ctl::Btn::View ? "View" : b == ctl::Btn::RB ? "RB" : "RT";
+  const char* glyph = ctl::glyphLabel(b);
   Color color = b == ctl::Btn::A ? XA : b == ctl::Btn::B ? XB : b == ctl::Btn::X ? XX : b == ctl::Btn::Y ? XY : XG;
-  return hint(g, x, y, glyph, color, i18n::get(lang, text != K::None ? text : ctl::label(a)), ink);
+  return hint(g, x, y, glyph, color, i18n::get(lang, text != K::None ? text : ctl::label(a)), ink, font);
 }
 // Largura que `ctlHint` ocupa (0 se a ação não tem dica no contexto): o rodapé usa para decidir o que cabe antes de desenhar.
-static float ctlHintWidth(gfx::Gfx& g, ctl::Ctx c, ctl::Act a, i18n::Lang lang, K text = K::None) {
+static float ctlHintWidth(gfx::Gfx& g, ctl::Ctx c, ctl::Act a, i18n::Lang lang, K text = K::None, int font = ui::F_SMALL) {
   ctl::Btn b = ctl::button(c, a);
   if (b == ctl::Btn::Count || ctl::pairSecond(a)) return 0;
-  const bool pairLB = b == ctl::Btn::LB, pairLT = b == ctl::Btn::LT;
-  const char* glyph = pairLB ? i18n::get(i18n::Lang::EN, K::BtnShoulders) : pairLT ? i18n::get(i18n::Lang::EN, K::BtnTriggers) :
-      b == ctl::Btn::A ? "A" : b == ctl::Btn::B ? "B" : b == ctl::Btn::X ? "X" : b == ctl::Btn::Y ? "Y" : b == ctl::Btn::Menu ? "Menu" :
-      b == ctl::Btn::View ? "View" : b == ctl::Btn::RB ? "RB" : "RT";
-  const float d = glyphD(g);
-  const bool round = b == ctl::Btn::A || b == ctl::Btn::B || b == ctl::Btn::X || b == ctl::Btn::Y || b == ctl::Btn::Menu || b == ctl::Btn::View;
-  const float glyphW = round ? d : gfx::textWidth(g, ui::F_TINY, glyph) + 18;
-  return glyphW + 8 + gfx::textWidth(g, ui::F_SMALL, i18n::get(lang, text != K::None ? text : ctl::label(a))) + 26;
+  const char* glyph = ctl::glyphLabel(b);
+  return glyphWidth(g, glyph) + 8 + gfx::textWidth(g, font, i18n::get(lang, text != K::None ? text : ctl::label(a))) + 26;
 }
 // Uma fileira de dicas, na ordem dada.
 [[maybe_unused]] static float ctlFooter(gfx::Gfx& g, float x, float y, ctl::Ctx c, i18n::Lang lang, std::initializer_list<ctl::Act> acts) {
@@ -246,6 +333,30 @@ static void icon(gfx::Gfx& g, int which, float cx, float cy, Color c, Color bg) 
   }
 }
 
+// Recorte retangular em coordenadas lógicas, só dentro do escopo: a fileira ou a lista que desliza passa pela borda da área sem sujar o que está fora
+// (o recorte vale para todos os desenhos, texto e imagem inclusive). Só se abre com a lista em movimento; parada, nada muda no quadro.
+struct Clip {
+  gfx::Gfx& g;
+  Clip(gfx::Gfx& gfx, float x, float y, float w, float h) : g(gfx) {
+    const float x0 = std::max(0.f, std::floor(x * g.scaleX + g.insetX)), y0 = std::max(0.f, std::floor(y * g.scale + g.insetY));
+    const float x1 = std::min((float)g.extent.width, std::ceil((x + w) * g.scaleX + g.insetX)), y1 = std::min((float)g.extent.height, std::ceil((y + h) * g.scale + g.insetY));
+    g.scissor[0] = (uint32_t)x0; g.scissor[1] = (uint32_t)y0; g.scissor[2] = (uint32_t)std::max(1.f, x1 - x0); g.scissor[3] = (uint32_t)std::max(1.f, y1 - y0);
+  }
+  ~Clip() { g.scissor[0] = g.scissor[1] = g.scissor[2] = g.scissor[3] = 0; }
+  Clip(const Clip&) = delete; Clip& operator=(const Clip&) = delete;
+};
+
+// Fileira rolável na horizontal (prateleira do Início, Shorts): `first` é a 1ª coluna que o foco deixa à vista e salta de uma em uma; o desenho
+// anda até ela por tempo. `from` é a 1ª coluna a desenhar e `shift` quantos pixels ela fica à esquerda do lugar de repouso; parada, from == first e shift == 0.
+struct Slide { int from; float shift; bool moving; };
+static Slide slideRow(ItemGrid::GridRow& row, int first, float pitch) {
+  if (!row.slid) { row.slide = (float)first; row.slid = true; }
+  row.slide = row.slideGlide.step(row.slide, (float)first, 1.f);
+  if (std::fabs(row.slide - (float)first) <= .002f) { row.slide = (float)first; return {first, 0.f, false}; }
+  const int from = std::max(0, (int)std::floor(row.slide));
+  return {from, (row.slide - (float)from) * pitch, true};
+}
+
 static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
   for (int i = 0; i < 12; i++) {
     float a = (float)(i / 12.0 * 6.2831853 + t * 4.5);
@@ -255,13 +366,57 @@ static void spinner(gfx::Gfx& g, float cx, float cy, float r, double t) {
   }
 }
 
+// Esqueleto de carregamento (como o YouTube TV): cartões cinza no molde do cartão real (miniatura de raio 12, duas barras de texto) no lugar do spinner.
+// O brilho é uma onda diagonal que só muda a COR do bloco: nenhum pixel a mais é escrito por quadro, e o relógio manda (`t` em segundos), não o quadro.
+static void skeletonCard(gfx::Gfx& g, float x, float y, float w, float h, double t, float phase, float bottom) {
+  if (y + 8 >= bottom) return;
+  const float glow = 0.5f + 0.5f * std::sin((float)(t * 3.2) - phase);
+  gfx::rect(g, x, y, w, std::min(h, bottom - y), ui::mix(ui::SURFACE, ui::SURFACE2, 0.18f + 0.55f * glow), 12);
+  const Color bar = ui::mix(ui::SURFACE, ui::SURFACE2, 0.12f + 0.4f * glow);
+  const float ty = y + h + 16;
+  if (ty + 16 < bottom) gfx::rect(g, x, ty, w * 0.92f, 16, bar, 8);
+  if (ty + 40 < bottom) gfx::rect(g, x, ty + 26, w * 0.60f, 14, bar, 7);
+}
+// Grade de esqueletos: `rowH` é a altura de uma fileira (miniatura + bloco de texto), como a do cartão real, para o conteúdo entrar no mesmo lugar.
+static void skeletonGrid(gfx::Gfx& g, int cols, float x0, float top, float cw, float th, float gap, float rowH, double t, float bottom) {
+  for (int row = 0; top + row * rowH < bottom; ++row)
+    for (int col = 0; col < cols; ++col) skeletonCard(g, x0 + col * (cw + gap), top + row * rowH, cw, th, t, 0.9f * (float)col + 0.7f * (float)row, bottom);
+}
+
 // ---------------------------------------------------------------- cartões
 // Miniatura recortada para o formato do cartão (retrato para Shorts, quadrada para música); sem imagem, um bloco liso (cortado pela borda de baixo, ele esmaece).
+// Chave de cache e pedido da foto redonda de diâmetro w (lógico): "^lado:endereço". O lado é o menor degrau de {48, 80, 128, 180} que cobre
+// ~1,25× o tamanho físico: poucos degraus para a mesma foto (cabeçalho, faixa de inscrições, busca) cair numa vaga só em cada saída.
+static std::string avatarKey(const gfx::Gfx& g, const Thumbs& thumbs, float w, const std::string& id, int* sideOut = nullptr) {
+  const int phys = (int)std::lround(w * std::max(g.scaleX, g.scale) * 1.25f), cap = std::min(thumbs.width, thumbs.height) & ~1;
+  int side = cap;
+  for (int step : {48, 80, 128, 180}) if (phys <= step) { side = step; break; }
+  side = std::min(side, cap);
+  if (sideOut) *sideOut = side;
+  return "^" + std::to_string(side) + ":" + id;
+}
+// Avatar (round): sempre um círculo de diâmetro min(w,h), centrado na caixa; a caixa 16:9 de um canal na grade não vira pílula esticada.
+// A foto vem do Worker já recortada em círculo (alfa por cobertura, na CPU, ver roundAvatar) no lado ≈ 1,25× o tamanho físico, pedida com a
+// chave "^lado:endereço"; o desenho é só a textura (sem distância assinada no shader). Sem a foto ainda, o bloco liso redondo de sempre.
 static void artwork(gfx::Gfx& g, Thumbs& thumbs, Worker& worker, const std::string& id, uint64_t frame, float x, float y, float w, float h, bool square = false, bool round = false, bool direct = false, bool portrait = false, float bottom = 1e9f) {
+  if (round && w != h) {
+    const float d = std::min(w, h);
+    artwork(g, thumbs, worker, id, frame, x + (w - d) / 2, y + (h - d) / 2, d, d, square, round, direct, portrait, bottom);
+    return;
+  }
   float visibleH=std::min(h,bottom-y);
   if (visibleH <= 0) return;
   if (visibleH == h && musicShortcutArt(g,id,x,y,w,h)) return;
   float radius = round ? w / 2 : square ? 6 : 12;
+  if (round && !direct && !id.empty()) {
+    int side = 0;
+    if (const auto* c = thumbs.get(worker, avatarKey(g, thumbs, w, id, &side), frame)) {
+      const float W = (float)thumbs.width, H = (float)thumbs.height, u0 = ((W - side) / 2) / W, v0 = ((H - side) / 2) / H, u1 = u0 + side / W, v1 = v0 + side / H;
+      const float q = w * side / (side - 4), qx = x - (q - w) / 2, qy = y - (q - w) / 2, shown = std::min(q, bottom - qy);  // o círculo tem 2 texels de folga por lado
+      if (shown > 0) gfx::imagePart(g, c->tex, qx, qy, q, shown, u0, v0, u1, v0 + (v1 - v0) * shown / q, {1,1,1,1});
+    } else gfx::rect(g, x, y, w, visibleH, ui::SURFACE2, radius);  // visibleH < h: o bloco fica cortado pela borda de baixo
+    return;
+  }
   const auto* s = id.empty() ? nullptr : thumbs.get(worker, id, frame, direct);
   if (s) {
     float crop = portrait ? (float)thumbs.height / thumbs.width * 9/16 : square ? (float)thumbs.height / thumbs.width : 1;
@@ -295,11 +450,22 @@ static void cardDuration(gfx::Gfx& g, i18n::Lang lang, int duration, bool live, 
   gfx::text(g, ui::F_TINY, d, ix + w - dw / 2 - 7, badgeY + (badgeH - g.fonts[ui::F_TINY].size) / 2, rgb(0xffffff), 1);
 }
 
+// Selo "Privado" / "Não listado" no canto de cima da miniatura (cartões de "Seus vídeos"); o canto de baixo é da duração.
+static void cardPrivacy(gfx::Gfx& g, i18n::Lang lang, const std::string& privacy, float ix, float iy, float w, float h) {
+  if (privacy.empty() || iy + h > ui::bottom) return;
+  std::string label = i18n::get(lang, privacy == "private" ? K::BadgePrivate : K::BadgeUnlisted);
+  float dw = gfx::textWidth(g, ui::F_TINY, label) + 14, badgeH = ui::large ? 36 : 22, bx = g.rtlText ? ix + w - dw - 7 : ix + 7, by = iy + 7;
+  gfx::rect(g, bx, by, dw, badgeH, {0,0,0,.82f}, 5);
+  gfx::text(g, ui::F_TINY, label, bx + dw / 2, by + (badgeH - g.fonts[ui::F_TINY].size) / 2, rgb(0xffffff), 1);
+}
+
 // Miniatura + barra de andamento + duração. A miniatura é pedida em HD e reduzida ao tamanho do cartão pelo Worker.
 static void cardThumb(gfx::Gfx& g, Thumbs& thumbs, Worker& worker, uint64_t frame, i18n::Lang lang, const std::string& id, const CardMeta& m,
-                      bool direct, bool shorts, float ix, float iy, float w, float h) {
+                      bool direct, bool shorts, float ix, float iy, float w, float h, bool focused = false) {
   artwork(g, thumbs, worker, id, frame, ix, iy, w, h, false, false, direct, shorts, ui::bottom);
-  if (m.progress > 0 && iy + h <= ui::bottom) {
+  // Prévia animada do cartão em foco (card_preview.hpp): só vídeo comum inteiro na tela; a barra de andamento e a duração ficam por cima.
+  if (focused && !shorts && cardpreview::active && id.size() == 11 && iy + h <= ui::bottom) cardpreview::active->overlay(g, id, ix, iy, w, h, SDL_GetTicks());
+  if (m.progress > 0 && !m.live && iy + h <= ui::bottom) {  // ao vivo não tem andamento: o histórico da conta traz 100 para a live vista
     gfx::rect(g, ix + 4, iy + h - 5, w - 8, 4, {0,0,0,.6f}, 2);
     gfx::rect(g, ix + 4, iy + h - 5, std::max(4.f, (w - 8) * std::clamp(m.progress, 0.f, 1.f)), 4, ui::A1, 2);
   }
@@ -361,17 +527,16 @@ static void videoCard(gfx::Gfx& g, Thumbs& thumbs, Worker& worker, uint64_t fram
     if (iy-24>=140 && iy+h+32<=ui::bottom) gfx::shadow(g,ix,iy+10,w,h,14,22,.6f*an);
     gfx::rect(g,ix-4,iy-4,w+8,std::min(h+8,ui::bottom-iy+4),ui::alpha(rgb(0xffffff),an),16);
   }
-  cardThumb(g, thumbs, worker, frame, lang, id, m, direct, shorts, ix, iy, w, h);
+  cardThumb(g, thumbs, worker, frame, lang, id, m, direct, shorts, ix, iy, w, h, focused);
   cardText(g, lang, m, x, y+artH+(shorts ? 16 : 14), artW, shorts ? ui::F_SMALL : ui::F_CARD, shorts ? ui::F_TINY : ui::F_SMALL, focused, shorts);
 }
 
-// Cartão de vídeo da Home (fina camada sobre videoCard). saved = registro do histórico local (andamento e duração), se a lista é local.
+// Cartão de vídeo da Home (fina camada sobre videoCard). progress = local::progress (0 a 1; o histórico local, depois a conta, depois o item).
 static void homeCard(gfx::Gfx& g, Thumbs& thumbs, Worker& worker, uint64_t frame, i18n::Lang lang, const Video& v, bool direct, bool shorts,
-                     bool focused, float x, float y, float artW, float artH, float an, const local::Entry* saved) {
-  CardMeta m; m.title = v.title; m.channel = v.channel; m.views = v.views; m.date = v.date; m.members = v.members;
+                     bool focused, float x, float y, float artW, float artH, float an, float progress) {
+  CardMeta m; m.title = dearrow::title(v.id, v.title); m.channel = v.channel; m.views = v.views; m.date = v.date; m.members = v.members;
   m.duration = std::max(0, v.dur); m.live = v.live;
-  double pos = saved ? saved->position : v.pos, dur = saved ? saved->duration : v.dur;
-  m.progress = pos > 0 && dur > 0 ? (float)std::clamp(pos / dur, 0.0, 1.0) : 0;
+  m.progress = progress;
   videoCard(g, thumbs, worker, frame, lang, v.id, m, direct, shorts, focused, x, y, artW, artH, an);
 }
 
@@ -379,7 +544,7 @@ static void homeCard(gfx::Gfx& g, Thumbs& thumbs, Worker& worker, uint64_t frame
 struct NavMetrics { int cols; float cw, art, h, rowH, shortW, shortH, shortHeading, shortRowH, groupH; };
 // Altura de uma fileira da grade, com o título do grupo (dia do Histórico) quando ela abre um.
 static float navRowHeight(const NavMetrics& m, const ItemGrid::GridRow& row) { return (row.shorts ? m.shortRowH : m.rowH) + (row.heading.empty() ? 0.f : m.groupH); }
-static NavMetrics navMetrics(NavDraw& d) {
+static NavMetrics navMetrics(NavDraw& d, float lead = 0) {  // lead: o que fica ACIMA da 1ª fileira e rola junto (o cartão de canal da busca)
   auto& g = d.g; auto& p = d.p;
   NavMetrics m;
   m.cols=ui::columns(d.nav.columnsSetting); m.cw=std::floor((ui::W-200-(m.cols-1)*24)/m.cols); m.art=p.music ? std::min(m.cw,246.f) : m.cw; m.h=p.music ? m.art : m.cw*9/16;
@@ -387,8 +552,8 @@ static NavMetrics navMetrics(NavDraw& d) {
   p.grid(m.cols,d.hideShorts);
   m.shortW=std::min(m.cw*.5f,112.f); m.shortH=m.shortW*16/9; m.shortHeading=std::max(30.f,g.fonts[ui::F_KEY].lineH+8); m.shortRowH=m.shortHeading+m.shortH+(ui::large ? 124 : 100); m.groupH=std::max(40.f,g.fonts[ui::F_KEY].lineH+14);
   float want = 0;
-  if (p.zone == 3) for (int row=0; row<p.gridRow(); ++row) want += navRowHeight(m,p.rows[row]);
-  p.scroll += (want - p.scroll) * 0.24f;
+  if (p.zone == 3) { if (p.gridRow() > 0) want = lead; for (int row=0; row<p.gridRow(); ++row) want += navRowHeight(m,p.rows[row]); }
+  p.scroll = p.scrollGlide.step(p.scroll, want, m.rowH);
   return m;
 }
 
@@ -397,12 +562,24 @@ static void navCard(NavDraw& d, const NavMetrics& m, const NavItem& item, bool s
   auto& g = d.g; auto& p = d.p; auto& nav = d.nav;
   auto tr = [&](K k) { return d.tr(k); };
   const float cw = m.cw, art = m.art, h = m.h;
-  if (focused && y-5 < 646) gfx::rect(g, x - 5, y - 5, artW + 10, std::min(artH+10,646-y+5), ui::TEXT, 12);
+  const float disc = std::min(artW, artH);
+  if (focused && y-5 < 646) {
+    if (item.type == "channel" || item.type == "artist") {  // avatar: anel redondo (recortado na borda de baixo), não a caixa
+      const float rx = x + (artW - disc) / 2 - 5, ry = y + (artH - disc) / 2 - 5;
+      if (ry + disc + 10 > 646) {  // cartão cortado embaixo: o mesmo anel, com o recorte da tela
+        const float ux = g.scaleX, uy = g.scale;
+        g.scissor[0] = (uint32_t)std::max(0.f, std::floor(rx * ux + g.insetX)); g.scissor[1] = (uint32_t)std::max(0.f, std::floor(ry * uy + g.insetY));
+        g.scissor[2] = (uint32_t)std::ceil((disc + 10) * ux) + 1; g.scissor[3] = (uint32_t)std::max(1.f, std::ceil((646 - ry) * uy));
+        gfx::rect(g, rx, ry, disc + 10, disc + 10, ui::TEXT, disc / 2 + 5);
+        g.scissor[0] = g.scissor[1] = g.scissor[2] = g.scissor[3] = 0;
+      } else gfx::rect(g, rx, ry, disc + 10, disc + 10, ui::TEXT, disc / 2 + 5);
+    } else gfx::rect(g, x - 5, y - 5, artW + 10, std::min(artH+10,646-y+5), ui::TEXT, 12);
+  }
   artwork(g, d.thumbs, d.worker, item.image, d.frame, x, y, artW, artH, p.music || item.type == "channel" || item.type == "artist", item.type == "channel" || item.type == "artist", p.direct, shorts, 646);
   if (item.type == "video" && !shorts && !p.music && p.kind != "library") cardDuration(g, d.lang, item.duration, item.duration == 0, x, y, artW, artH);
-  const auto* saved=nav.local && (!nav.signedIn || p.kind=="local_later" || p.kind=="local_history")?local::Library::find(nav.local->history,item.id):nullptr;
-  double pos=saved?saved->position:0,duration=saved?saved->duration:item.duration;
-  if(item.type=="video" && pos>0 && duration>0 && y+artH <= 646){gfx::rect(g,x+4,y+artH-6,artW-8,4,ui::SURFACE2,2);gfx::rect(g,x+4,y+artH-6,(artW-8)*float(std::clamp(pos/duration,0.0,1.0)),4,ui::A1,2);}
+  if (item.type == "video" && !item.privacy.empty() && !shorts) cardPrivacy(g, d.lang, item.privacy, x, y, artW, artH);
+  const float watched=item.type=="video" && item.duration!=0 ? local::progress(nav.local,p.music ? nullptr : nav.marks,item.id,0,item.duration,shorts) : 0.f;
+  if(watched>0 && y+artH <= 646){gfx::rect(g,x+4,y+artH-6,artW-8,4,ui::SURFACE2,2);gfx::rect(g,x+4,y+artH-6,std::max(4.f,(artW-8)*watched),4,ui::A1,2);}
   if (p.kind == "library" && !shorts) {
     gfx::vgrad(g, x, y, art, h, {0,0,0,0}, {0,0,0,0.94f}, 12);
     float labelY = y + h - 12 - 27 * item.titleLines.size();
@@ -415,11 +592,29 @@ static void navCard(NavDraw& d, const NavMetrics& m, const NavItem& item, bool s
   }
   float ty = y + artH + 16, textW=shorts ? m.shortW : cw;
   int titleFont=shorts ? ui::F_SMALL : ui::F_KEY, bylineFont=shorts ? ui::F_TINY : ui::F_CHAN;
-  for (const auto& line : item.titleLines) {
+  // Com o DeArrow ligado e um título da comunidade para este vídeo, a quebra é refeita aqui (as linhas de `format` são do original).
+  const std::string& community = item.type == "video" && !p.music ? dearrow::title(item.id, item.title) : item.title;
+  const bool swapped = &community != &item.title;
+  const std::vector<std::string> communityLines = swapped ? gfx::wrap(g, titleFont, community, textW, 2) : std::vector<std::string>{};
+  for (const auto& line : swapped ? communityLines : item.titleLines) {
     if (ty+g.fonts[titleFont].lineH <= 646) gfx::textBox(g, titleFont, line, x, ty, textW, ui::TEXT);
     ty += ui::large ? 34 : 27;
   }
-  if (ty+4+g.fonts[bylineFont].lineH <= 646) gfx::textBox(g, bylineFont, item.byline, x, ty + 4, textW, ui::MUTED);
+  // Página de canal: "visualizações · data" (a contagem de vídeos, na playlist) no lugar do nome do canal, que já é o título da página.
+  // Coluna estreita: as visualizações na linha do canal e a data na linha de baixo (a reserva dos membros), como o cartão da Home; o Short mostra só as visualizações.
+  std::string metaLine = item.byline, metaLine2; int metaFont = bylineFont;
+  if (p.kind == "channel" && !p.music && (item.type == "video" || item.type == "playlist")) {
+    std::string tail = item.views;
+    if (!shorts && !item.date.empty()) tail += (tail.empty() ? "" : "  \xC2\xB7  ") + item.date;
+    if (!tail.empty()) {
+      metaLine = tail;
+      if (!shorts && gfx::textWidth(g, metaFont, metaLine) > textW && !item.views.empty() && !item.date.empty() && item.members == yt::Membership::None) { metaLine = item.views; metaLine2 = item.date; }
+      metaLine = gfx::ellipsize(g, metaFont, metaLine, textW);
+      if (!metaLine2.empty()) metaLine2 = gfx::ellipsize(g, metaFont, metaLine2, textW);
+    }
+  }
+  if (ty+4+g.fonts[metaFont].lineH <= 646) gfx::textBox(g, metaFont, metaLine, x, ty + 4, textW, ui::MUTED);
+  if (!metaLine2.empty() && ty+6+2*g.fonts[metaFont].lineH <= 646) gfx::textBox(g, metaFont, metaLine2, x, ty + 6 + g.fonts[metaFont].lineH, textW, ui::MUTED);
   ty += 4 + g.fonts[bylineFont].lineH + 2;
   if (item.members != yt::Membership::None && ty + g.fonts[ui::F_TINY].lineH <= 646) memberLine(g, item.members, d.lang, x, ty, textW);
 }
@@ -428,12 +623,12 @@ static void navCard(NavDraw& d, const NavMetrics& m, const NavItem& item, bool s
 static void navGrid(NavDraw& d, float top, const NavMetrics& m) {
   auto& g = d.g; auto& p = d.p;
   float rowY = top-p.scroll;
-  for (const auto& row : p.rows) {
+  for (auto& row : p.rows) {
     float y=rowY, artW=row.shorts ? m.shortW : m.art, artH=row.shorts ? m.shortH : m.h;
     rowY += navRowHeight(m,row);
     // Pré-carrega as miniaturas das duas fileiras logo abaixo da tela, para já estarem prontas ao rolar (#28).
     if (y >= 646 && y < 646 + 2 * m.rowH && !row.shorts)
-      for (int i : row.items) if (!p.items[i].image.empty() && p.items[i].image.rfind("local:",0)) d.thumbs.get(d.worker, p.items[i].image, d.frame, p.direct);
+      for (int i : row.items) if (!p.items[i].image.empty() && p.items[i].image.rfind("local:",0) && p.items[i].type != "channel" && p.items[i].type != "artist") d.thumbs.get(d.worker, p.items[i].image, d.frame, p.direct);
     if (y < top-2 || y >= 646 - std::min(60.f, m.h * .4f)) continue;  // sem tira de miniatura sobre a barra de dicas
     if (!row.heading.empty()) {
       if (y+g.fonts[ui::F_KEY].lineH <= 646) gfx::textBox(g,ui::F_KEY,gfx::ellipsize(g,ui::F_KEY,row.heading,ui::W-200),136,y,ui::W-200,ui::TEXT);
@@ -448,9 +643,13 @@ static void navGrid(NavDraw& d, float top, const NavMetrics& m) {
       int selected=p.gridRow()>=0 && p.rows[p.gridRow()].shorts ? p.gridPosition() : p.shortColumn;
       first=std::clamp(selected-visible+1,0,std::max(0,(int)row.items.size()-visible));
     }
-    for (int col=first; col<std::min((int)row.items.size(),first+visible); ++col) {
+    Slide slide{first, 0.f, false};
+    if (row.shorts) slide = slideRow(row, first, m.shortW + 24);
+    std::optional<Clip> clip;
+    if (slide.moving) clip.emplace(g, ui::RAIL, y - 14, ui::W - ui::RAIL, artH + 72);
+    for (int col=slide.from; col<std::min((int)row.items.size(),std::max(first,slide.from)+visible+(slide.moving ? 1 : 0)); ++col) {
       int i=row.items[col];
-      float x = 136 + (col-first) * ((row.shorts ? m.shortW : m.cw) + 24);
+      float x = 136 + (col-slide.from) * ((row.shorts ? m.shortW : m.cw) + 24) - slide.shift;
       bool f = d.contentFocus && p.zone == 3 && (int)i == p.sel;
       navCard(d, m, p.items[i], row.shorts, f, x, y, artW, artH);
     }

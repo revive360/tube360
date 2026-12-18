@@ -23,6 +23,17 @@ int main(int argc,char** argv) {
             return 0;
         }
         if(mode=="reject") {check(wait(idle),"untrusted manifest not offered");return 0;}
+        if(mode=="rules") {   // build com a chave das regras v2: o pacote cifrado do servidor passa pela assinatura e ativa
+            check(wait([&]{return rules()->version==5;}),"sealed rules fetched, opened and activated");
+            check(read(dir+"update.log").find("rules v2 aceitas version=5")!=string::npos,"accepted rules logged");
+            return 0;
+        }
+        if(mode=="nokey") {   // build sem chave: nunca pede o pacote v2 e registra que as regras remotas estão desligadas
+            check(wait(idle),"check finishes");
+            check(rules()->version==1,"embedded rules stay");
+            check(read(dir+"update.log").find("rules remotas desligadas")!=string::npos,"disabled remote rules logged");
+            return 0;
+        }
         check(wait([&]{return status.state==State::AVAILABLE;}),"signed newer build offered");
         check(status.app.build==6000 && status.app.size>1024*1024,"signed version and byte size exposed");
         if(mode=="cancel") {

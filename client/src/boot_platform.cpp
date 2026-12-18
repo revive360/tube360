@@ -30,7 +30,7 @@ const char* drive(const char* image) {
     return "unknown";
 }
 }
-extern "C" void boot_environment() {
+static void environment(bool queryVolume) {
     tube360_video_policy_init();
     tube360_video_policy_log();
     tube360_video_policy_normal_log();
@@ -41,9 +41,11 @@ extern "C" void boot_environment() {
     const char* image="desktop";
 #endif
     boot_event("info","storage.paths","image=%s drive=%s cwd=%s log=%s; game: is title folder, not a fixed HDD drive",image,drive(image),current,boot_log_path());
-    boot_event("begin","storage.volume","filesystem=unknown; no disk scan or format assumptions");
-    struct statvfs volume{};int result=statvfs(current,&volume);
-    boot_event("end","storage.volume","result=%d errno=%d block_bytes=%lu available_blocks=%llu name_max=%lu; FAT32 file limit not inferred",result,result?errno:0,(unsigned long)volume.f_frsize,(unsigned long long)volume.f_bavail,(unsigned long)volume.f_namemax);
+    if(queryVolume) {
+        boot_event("begin","storage.volume","filesystem=unknown; no disk scan or format assumptions");
+        struct statvfs volume{};int result=statvfs(current,&volume);
+        boot_event("end","storage.volume","result=%d errno=%d block_bytes=%lu available_blocks=%llu name_max=%lu; FAT32 file limit not inferred",result,result?errno:0,(unsigned long)volume.f_frsize,(unsigned long long)volume.f_bavail,(unsigned long)volume.f_namemax);
+    }
 #ifdef __XSDK__
     boot_event("info","environment.policy","exploit=unknown; no BadUpdate detection or kernel/HV patch; XBDM and dbgprint not required");
     boot_event("begin","environment.xbdm","optional module lookup, no XBDM calls");
@@ -69,6 +71,8 @@ extern "C" void boot_environment() {
 #endif
     boot_event("end","environment","optional diagnostics complete; no exploit compatibility claim");
 }
+extern "C" void boot_app_environment() { environment(false); }
+extern "C" void boot_environment() { environment(true); }
 extern "C" void boot_network() {
     boot_event("begin","network.init","BSD socket probe; no remote connection or Xbox Live login");
     int fd=socket(AF_INET,SOCK_STREAM,0),error=fd<0?errno:0;

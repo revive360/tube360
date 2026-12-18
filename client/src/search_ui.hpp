@@ -1,5 +1,6 @@
 #pragma once
 #include "search_worker.hpp"
+#include "text_input.hpp"
 
 struct SearchUI {
     yt::search::Filters filters, draft;
@@ -15,7 +16,34 @@ struct SearchUI {
     float listWidth=0;
     i18n::Lang cachedLanguage=i18n::Lang::EN;
     std::string heading;
+    // Resultados ao vivo (busca instantânea): main.cpp aponta para a lista do pedido que corre enquanto se digita; aqui ficam só os 3 primeiros
+    // vídeos comuns, que dividem o painel da direita com as sugestões (4 linhas no lugar de 8). Na tela estreita (4:3) não há espaço: só as sugestões.
+    static constexpr int instantMax=3, suggestionsWithInstant=4;
+    const std::vector<Video>* instant=nullptr; bool instantDirect=true;
+    std::vector<Video> instantShown;
+    bool picked=false; Video pickedVideo;  // A num resultado: o vídeo para abrir (a UiContext consome)
+    int suggestionRows() const { return instantShown.empty() ? int(entries.size()) : std::min(suggestionsWithInstant,int(entries.size())); }
+    int listCount() const { return suggestionRows()+int(instantShown.size()); }
     void resetFocus() { keyRow=keyCol=selected=0; listFocus=false; }
+    void refreshInstant(bool active) {
+        instantShown.clear();
+        if (!active || !instant || ui::narrow) return;
+        // Foco numa sugestão que ficaria escondida (as sugestões caem de 8 para 4 linhas com os resultados): os resultados esperam o foco voltar às 4 primeiras.
+        // Sem isto o índice do foco passaria a apontar para um vídeo e o A abriria o vídeo em vez de buscar a sugestão.
+        if (listFocus && selected>=suggestionsWithInstant && selected<int(entries.size())) return;
+        for (const auto& v:*instant) {
+            if (v.shortForm || v.id.size()!=11 || v.title.empty()) continue;
+            instantShown.push_back(v);
+            if (int(instantShown.size())==instantMax) break;
+        }
+    }
+    // Enter no teclado físico ou A na lista: o item em foco é uma sugestão (devolve o texto) ou um resultado (marca `picked`).
+    std::string choose() {
+        if (!listFocus || selected>=listCount()) return {};
+        if (selected<suggestionRows()) return entries[selected].text;
+        pickedVideo=instantShown[size_t(selected-suggestionRows())]; picked=true;
+        return {};
+    }
     static K value(const yt::search::Filters& f,int row) {
         const K types[]={K::AllResults,K::Videos,K::Channel,K::Playlists,K::Live};
         const K durations[]={K::SearchAny,K::SearchShort,K::SearchMedium,K::SearchLong};
@@ -56,6 +84,9 @@ struct SearchUI {
             lastActive=active; lastQuery=query; lastLanguage=language; remote.clear();
             if (worker.thread) worker.select(active ? query : "",language);
         }
+        refreshInstant(active);
+        selected=std::clamp(selected,0,std::max(0,listCount()-1));
+        if (listCount()==0) listFocus=false;
         changed=worker.poll(remote) || changed;
         float width=ui::narrow ? ui::W-200 : ui::W-910;
         changed=changed || fontRevision!=g.fontRevision || listWidth!=width || cachedLanguage!=lang;
@@ -72,13 +103,12 @@ struct SearchUI {
         if (entries.empty()) listFocus=false;
     }
     std::string keyboardInput(Input& in,std::string& query,const char* const* keys) {
-        auto backspace=[&]() { if (!query.empty()) { size_t i=query.size()-1; while (i && ((unsigned char)query[i]&0xc0)==0x80) --i; query.resize(i); } };
         std::string chosen;
         if (listFocus) {
             if (in.hit(Input::UP)) selected=std::max(0,selected-1);
-            if (in.hit(Input::DOWN)) selected=std::min(std::max(0,int(entries.size())-1),selected+1);
+            if (in.hit(Input::DOWN)) selected=std::min(std::max(0,listCount()-1),selected+1);
             if (in.hit(Input::LEFT)) listFocus=false;
-            if (in.hit(Input::A) && selected<int(entries.size())) chosen=entries[selected].text;
+            if (in.hit(Input::A)) chosen=choose();
         } else {
             int cols=keyRow<4 ? 10 : 3;
             if (in.hit(Input::UP) && keyRow>0) { if (keyRow==4) keyCol=keyCol*3+1; --keyRow; }
@@ -86,23 +116,23 @@ struct SearchUI {
             if (in.hit(Input::LEFT) && keyCol>0) --keyCol;
             if (in.hit(Input::RIGHT)) {
                 if (keyCol+1<cols) ++keyCol;
-                else if (!entries.empty()) { listFocus=true; selected=0; }
+                else if (listCount()>0) { listFocus=true; selected=0; }
             }
             if (in.hit(Input::A)) {
                 if (keyRow<4) {
                     const char* row=keys[keyRow]; int ci=0; size_t i=0;
-                    while (row[i]) { size_t start=i; gfx::utf8(row,i); if (ci++==keyCol) { if (query.size()<256) query.append(row+start,i-start); break; } }
-                } else if (keyCol==0) { if (query.size()<256) query+=' '; }
-                else if (keyCol==1) backspace();
+                    while (row[i]) { size_t start=i; gfx::utf8(row,i); if (ci++==keyCol) { textinput::insert(query,std::string(row+start,i-start)); break; } }
+                } else if (keyCol==0) textinput::insert(query," ");
+                else if (keyCol==1) textinput::backspace(query);
                 else chosen=query;
             }
         }
-        if (in.hit(Input::X)) backspace();
-        if (in.hit(Input::Y) && query.size()<256) query+=' ';
+        if (in.hit(Input::X)) textinput::backspace(query);
+        if (in.hit(Input::Y)) textinput::insert(query," ");
         if (in.hit(Input::START)) chosen=query;
         return chosen;
     }
-    void draw(gfx::Gfx& g,const std::string& query,const char* const* keys,i18n::Lang lang,bool music,bool railFocus,double t) {
+    void draw(gfx::Gfx& g,Thumbs& thumbs,Worker& thumbsWorker,uint64_t frame,const std::string& query,const char* const* keys,i18n::Lang lang,i18n::Lang keyboard,bool music,bool railFocus,double t) {
         auto tr=[&](K key) { return i18n::get(lang,key); };
         gfx::rect(g,0,0,ui::W,ui::H,ui::alpha(ui::BG,0.55f));
         gfx::textBox(g,ui::F_BIG,tr(K::Search),ui::X0,40,ui::W-200,ui::TEXT);
@@ -134,22 +164,37 @@ struct SearchUI {
         }
         float rx=ui::narrow ? ui::X0 : 846, top=ui::narrow ? 536 : 198;
         gfx::textBox(g,ui::F_H2,heading,rx,top,listWidth,ui::TEXT);
-        int visible=ui::narrow ? 1 : 8;
-        int first=listFocus ? std::max(0,selected-visible+1) : 0;
+        const int rows=suggestionRows();
+        int visible=ui::narrow ? 1 : instantShown.empty() ? 8 : suggestionsWithInstant;
+        int first=listFocus && selected<rows ? std::max(0,selected-visible+1) : 0;
         float rowHeight=ui::large ? 49 : 45;
-        for (int i=first;i<std::min(first+visible,int(entries.size()));++i) {
+        for (int i=first;i<std::min(first+visible,rows);++i) {
             const auto& entry=entries[i]; bool focus=listFocus && !railFocus && i==selected;
             float y=top+40+(i-first)*rowHeight;
             gfx::rect(g,rx,y,listWidth,rowHeight-5,focus ? ui::TEXT : ui::SURFACE2,16);
             gfx::textBox(g,ui::F_BODY,entry.shown,rx+16,y+9,listWidth-(entry.recent ? 126 : 36),focus ? ui::INK : ui::TEXT);
             if (entry.recent) gfx::textBox(g,ui::F_TINY,tr(K::SearchRecentTag),rx+listWidth-104,y+12,92,focus ? ui::INK : ui::MUTED);
         }
-        if (entries.empty()) gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,tr(K::RecentEmpty),listWidth),rx,top+40,listWidth,ui::FAINT);
+        if (entries.empty() && instantShown.empty()) gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,tr(K::RecentEmpty),listWidth),rx,top+40,listWidth,ui::FAINT);
+        if (!instantShown.empty()) {  // resultados enquanto digita: miniatura, título e canal; A abre o vídeo
+            const float ry=top+40+std::min(visible,std::max(0,rows))*rowHeight+8, rowH=62, thumbW=96, thumbH=54;
+            gfx::textBox(g,ui::F_SMALL,tr(K::Results),rx,ry,listWidth,ui::MUTED);
+            for (size_t i=0;i<instantShown.size();++i) {
+                const Video& v=instantShown[i]; const bool focus=listFocus && !railFocus && selected==rows+int(i);
+                const float y=ry+26+float(i)*rowH;
+                gfx::rect(g,rx,y,listWidth,rowH-6,focus ? ui::TEXT : ui::SURFACE2,16);
+                artwork(g,thumbs,thumbsWorker,v.id,frame,rx+8,y+(rowH-6-thumbH)/2,thumbW,thumbH,false,false,instantDirect);
+                const float tx=rx+8+thumbW+12, tw=listWidth-thumbW-36;
+                gfx::textBox(g,ui::F_SMALL,gfx::ellipsize(g,ui::F_SMALL,v.title,tw),tx,y+8,tw,focus ? ui::INK : ui::TEXT);
+                std::string meta=v.channel; if (!v.views.empty()) meta+=(meta.empty() ? "" : "  \xC2\xB7  ")+v.views;
+                gfx::textBox(g,ui::F_TINY,gfx::ellipsize(g,ui::F_TINY,meta,tw),tx,y+8+g.fonts[ui::F_SMALL].lineH+4,tw,focus ? ui::INK : ui::MUTED);
+            }
+        }
         float hx=hint(g,ui::X0,ui::H-40,"A",XA,tr(listFocus ? K::Search : K::Type));
         hx=hint(g,hx,ui::H-40,"X",XX,tr(K::Delete));
         hx=hint(g,hx,ui::H-40,"Menu",XG,tr(K::Search));
         hx=hint(g,hx,ui::H-40,"B",XB,tr(K::Back));
-        if (lang==i18n::Lang::AR) hint(g,ui::X0,ui::H-82,"RB",XG,tr(K::KeyboardToggle));
+        hint(g,ui::X0,ui::H-82,"RB",XG,tr(i18n::keyboardToggleLabel(keyboard)));  // diz para onde o RB leva, em qualquer idioma
     }
     void drawFilters(gfx::Gfx& g,i18n::Lang lang) {
         auto tr=[&](K key) { return i18n::get(lang,key); };

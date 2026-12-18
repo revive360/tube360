@@ -51,7 +51,7 @@ def same(a, b):
 
 
 def reads(log, file):
-    line = next(l for l in log.splitlines() if 'end fonts.read' in l and f'file={file} ' in l)
+    line = next(l for l in log.splitlines() if 'fonts.read state=end' in l and f'file={file} ' in l)
     return 'embedded=1' in line
 
 

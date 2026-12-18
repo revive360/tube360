@@ -7,7 +7,9 @@
 inline std::string pageErrorText(i18n::Lang lang) {
   std::string text = i18n::get(lang, K::PageError);
   const auto at = text.find("{btn}");
-  if (at != std::string::npos) text.replace(at, 5, ctl::button(ctl::Ctx::Home, ctl::Act::Options) == ctl::Btn::View ? "View" : "Menu");
+  const bool view = ctl::button(ctl::Ctx::Home, ctl::Act::Options) == ctl::Btn::View;
+  // Com os ícones do 360 (Configurações → Ícones dos botões) a dica desenha Back/Start: o texto chama o botão pelo mesmo nome.
+  if (at != std::string::npos) text.replace(at, 5, ui::buttons360 ? (view ? "Back" : "Start") : (view ? "View" : "Menu"));
   return text;
 }
 
@@ -20,8 +22,11 @@ inline int UiContext::homeShelves(const Shelf& cur) const {
 }
 
 inline void UiContext::homeInput(uint64_t now) {
-  // Voltar ao Início depois de um tempo fora (player, busca, coleção) atualiza o feed sozinho, o que o X fazia antes.
-  if (!inResults && homeSeenAt && now > homeSeenAt + 30000 && cats[(size_t)cat].stamp) refreshPage(now);
+  // Voltar ao Início depois de sair dele (vídeo, busca, coleção, Configurações) atualiza o feed por trás, sem aviso e sem mexer no foco: a lista fica,
+  // o feed novo entra pelo id (main.cpp). Quase nunca pede de novo: o pedido anterior tem de ter saído há 20 s (30 s se ele falhou, sem rede), e só um
+  // pedido por vez; com o foco além da 1ª página (páginas seguintes já carregadas) não atualiza: o pedido traz só a 1ª e tiraria o usuário do lugar. Sem rede com a Home na tela a falha só acende o aviso (a lista nunca é apagada).
+  const Shelf& shelf = cats[(size_t)cat];
+  if (!inResults && homeSeenAt && now > homeSeenAt + 2000 && shelf.stamp && !shelf.feed.loading && !(shelf.feed.firstPage && shelf.sel >= (int)shelf.feed.firstPage) && now >= shelf.tryAt + (shelf.failed ? 30000u : 20000u)) refreshPage(now, true);
   homeSeenAt = now;
   Shelf& cur = inResults ? results : cats[(size_t)cat];
   auto& grid=cur.feed.layout;
@@ -56,7 +61,7 @@ inline void UiContext::homeInput(uint64_t now) {
     }
   }
   if (cur.sel != previousSel) LOG("home: categoria %d, foco %d/%d", cat, cur.sel + 1, n);
-  if (ctl::hit(in, ctl::Ctx::Home, ctl::Act::Options) && hasItems && zone == 0) { const auto& v = cur.feed.items[(size_t)cur.sel]; nav.menuItem = {"video",v.id,v.title,v.channel,v.id,"","",v.dur}; nav.menuSel = 0; nav.menu = true; }
+  if (ctl::hit(in, ctl::Ctx::Home, ctl::Act::Options) && hasItems && zone == 0) { const auto& v = cur.feed.items[(size_t)cur.sel]; nav.menuItem = {"video",v.id,v.title,v.channel,v.id,"","",v.dur}; nav.menuItem.shortForm = v.shortForm; nav.menuMusic = false; nav.menuSel = 0; nav.menu = true; }
   if (in.hit(Input::Y)) openSearch();
   // X = Assistir mais tarde no vídeo em foco; atualizar vive nas opções (View) e acontece sozinho ao voltar para o Início
   if (ctl::hit(in, ctl::Ctx::Home, ctl::Act::WatchLater) && hasItems && zone == 0 && !railFocus) {
@@ -77,12 +82,15 @@ inline void UiContext::homeDraw(Shelf& cur, double t, double sleepLeft) {
   auto rowHeight=[&](const ItemGrid::GridRow& r) { return (r.shorts ? shortRowH : rowH)+(r.heading.empty() ? 0.f : groupH); };
   float want=0;
   if (zone==0) for (int row=0;row<grid.gridRow(cur.sel);++row) want+=rowHeight(grid.rows[row]);
-  scroll+=(want-scroll)*.2f;
+  { static ui::Glide glide; scroll=glide.step(scroll,want,rowH); }
+#ifndef __XSDK__
+  { static const bool trace=std::getenv("XT_SCROLL_LOG"); if (trace && std::fabs(want-scroll)>.2f) LOG("rolagem: t=%llu pos=%.2f alvo=%.2f dt=%.1f", (unsigned long long)SDL_GetTicks(), scroll, want, ui::frameDt*1000); }
+#endif  // por tempo (smooth.hpp), igual em 30 e 60 quadros
   float rowY=top-scroll;
   int cardsDrawn=0, noImage=0, noImageClipped=0;  // para o log abaixo
   const float bottom=(ui::large || ui::narrow) ? 646.f : ui::H;  // as dicas de botão só descem para o pé com texto grande ou tela estreita
   ui::bottom=bottom;
-  for (const auto& row:grid.rows) {
+  for (auto& row:grid.rows) {
     float y=rowY;
     rowY+=rowHeight(row);
     // Fileira que só aparece como uma tira na borda de baixo (cartões ou Shorts) some até a rolagem trazê-la: a tira, sem imagem, era a faixa cinza.
@@ -107,15 +115,18 @@ inline void UiContext::homeDraw(Shelf& cur, double t, double sleepLeft) {
     }
     // Prateleira rolável com mais itens à direita: o cartão seguinte aparece pela borda (como a fileira do player), sem seta nem texto.
     const int peek=row.carousel && first+visible<(int)row.items.size() ? 1 : 0;
-    for (int col=first;col<std::min((int)row.items.size(),first+visible+peek);++col) {
+    Slide slide{first,0.f,false};
+    if (row.carousel || row.shorts) slide=slideRow(row,first,(row.shorts ? shortW : cw)+gap);
+    std::optional<Clip> clip;
+    if (slide.moving) clip.emplace(g,ui::RAIL,y-26,ui::W-ui::RAIL,(row.shorts ? shortH : th)+cardTextBlock(g,false)+40);  // 26 acima: a sombra do cartão em foco (que cresce e sobe) não é cortada
+    for (int col=slide.from;col<std::min((int)row.items.size(),std::max(first,slide.from)+visible+peek+(slide.moving ? 1 : 0));++col) {
       int i=row.items[col];
       const Video& v=cur.feed.items[(size_t)i];
       float artW=row.shorts ? shortW : cw, artH=row.shorts ? shortH : th;
-      float x=ui::X0+(col-first)*(artW+gap);
+      float x=ui::X0+(col-slide.from)*(artW+gap)-slide.shift;
       bool focused=zone==0 && !railFocus && i==cur.sel;
-      float& an=selAnim[i%600]; an+=((focused ? 1.f : 0.f)-an)*.25f;
-      const auto* saved=(!account.signedIn() || cur.kind=="local_later" || cur.kind=="local_history")?local::Library::find(localUI.library.history,v.id):nullptr;
-      homeCard(g,thumbs,thumbsWorker,frame,settings.lang,v,cur.feed.direct,row.shorts,focused,x,y,artW,artH,an,saved);
+      float& an=selAnim[i%600]; an=ui::follow(an,focused ? 1.f : 0.f,.058f);
+      homeCard(g,thumbs,thumbsWorker,frame,settings.lang,v,cur.feed.direct,row.shorts,focused,x,y,artW,artH,an,local::progress(&localUI.library,&localUI.marks,v.id,v.pos,v.dur,v.shortForm));
       ++cardsDrawn;
       if (!thumbs.byId.count(v.id)) { ++noImage; if (y+artH>bottom) ++noImageClipped; }
     }
@@ -132,7 +143,7 @@ inline void UiContext::homeDraw(Shelf& cur, double t, double sleepLeft) {
     }
   }
   if (grid.rows.empty()) {
-    if (cur.feed.loading || cur.feed.loadingMore) { spinner(g, ui::X0 + (ui::W - ui::X0) / 2 - 32, 380, 22, t); gfx::text(g, ui::F_BODY, tr(K::LoadingVideos), ui::X0 + (ui::W - ui::X0) / 2 - 32, 420, ui::MUTED, 1); }
+    if (cur.feed.loading || cur.feed.loadingMore) skeletonGrid(g,cols,ui::X0,top,cw,th,gap,rowH,t,bottom);  // esqueleto no lugar do spinner: a grade nasce no molde do cartão
     else if (cur.feed.error != K::None) {
       float y=190;
 #ifndef __XSDK__

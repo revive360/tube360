@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT/'.work/extras-e2e'
 MEDIA = ROOT/'.work/extras-media'
 WORK.mkdir(parents=True, exist_ok=True)
-for f in (ROOT/'bench/player-extras/fixtures').glob('*.json'):
+for f in (ROOT/'client/src/yt/fixtures/bench-player-extras').glob('*.json'):
     shutil.copyfile(f, MEDIA/f.name)
 results = json.loads((WORK/"results.json").read_text()) if (WORK/"results.json").exists() else []
 

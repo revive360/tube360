@@ -8,7 +8,7 @@ ou a um Nest real. Os receptores Cast são TLS em loopback.
 cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
 cmake --build client/build -j4 --target tube360 player-extras-test player-extras-worker-test player-extras-bench tube360-extras-fixture h264-cadence-test player-state-test
 client/build/player-extras-test
-client/build/player-extras-test --shape bench/player-extras/fixtures/public-shape-sanitized.json
+client/build/player-extras-test --shape client/src/yt/fixtures/bench-player-extras/public-shape-sanitized.json
 client/build/player-extras-worker-test
 client/build/h264-cadence-test
 client/build/player-state-test

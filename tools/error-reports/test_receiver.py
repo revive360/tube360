@@ -93,6 +93,15 @@ class ReceiverTests(unittest.TestCase):
         self.store = r.Store(self.temp.name, clock=lambda: self.now[0], github=github)
         self.http.store = self.store
 
+    def test_foreign_builds_are_answered_but_never_stored(self):
+        for version in ('0.3.3-mod', '7.1.7', '4.5.2', '0.4.1-ultra', 'Replay 360 Ultra 7.2'):
+            status, result = self.store.accept('foreign-' + version, json.dumps({**self.data, 'version': version}))
+            self.assertEqual(status, 200); self.assertTrue(result['code'].startswith('T360-'))
+        self.assertEqual(self.store.db.execute('SELECT count(*) FROM reports').fetchone()[0], 0)
+        self.assertEqual(self.store.db.execute('SELECT count(*) FROM counts').fetchone()[0], 0)
+        for version in ('0.4.1', '0.4.3-test', '0.4.1-local.a834937', '0.4.1-probe.[video]', '0.4.3-ci.12'):
+            self.emit(version=version)
+        self.assertEqual(self.store.db.execute('SELECT count(*) FROM reports').fetchone()[0], 5)
     def test_threshold_distinct_installations_and_latest_log(self):
         first = self.emit(1, log='first log')
         self.assertRegex(first['code'], r'^T360-[A-F0-9]{8}$')

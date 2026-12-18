@@ -42,48 +42,21 @@ is required for the coordinator's final distributable. App packaging deliberatel
 
 ## Matching source and relink materials
 
-The current [third-party notice](../THIRD_PARTY.md#xbox-release-and-relinking) calls for matching source and a
-relink kit beside each public binary. The app ZIP alone is not that full distribution. Prepare these again
-from the final integrated commit, after addressing the findings in [the audit](PRIVACY-AUDIT.md):
+From 0.4.3 the release workflow builds and attaches these itself; nothing is assembled by hand.
 
-1. Export the exact Tube360 source tree at the release commit (no `.git`, personal files or worktree metadata).
-   Include all build scripts, headers, shaders, license texts and this relink script. Do not rewrite history
-   to remove findings without a separate coordinated decision.
-2. Supply `.work/src/ffmpeg-7.1.5.tar.xz`, `tools/build-ffmpeg-x360.sh`, `tools/ffmpeg-x360/` and the dated build
-   configuration. Preserve the pinned source digest from the script. Include Mbed TLS/curl sources and the
-   private modified xsdk/vulkan4xenon source copies used by this build, with their upstream notices and SDL
-   revision/source. Record toolchain version and source revisions without private host paths.
-3. Place the following *matching* products in a relink kit (regular files, no links back into a developer's HOME):
+- `tube360-source.tar.gz`: `git archive` of this public repository at the release commit. The YouTube core
+  (`client/src/yt`, a private submodule) is not part of it.
+- `tube360-relink.tar.gz`: one stripped relocatable object per program (`app-tube360.o`,
+  `app-tube360-launcher.o`) that exports only the symbols the libraries need, the four FFmpeg archives under
+  `ffmpeg-lib/`, the other link inputs (Mbed TLS, curl, libxsdk, SDL3, vulkan4xenon, fribidi as
+  `libtube360-text.a`, …), `commands.json`, `relink.py` and `README.txt`. Replace `ffmpeg-lib/*.a` or the fribidi
+  archive and run `XSDK_TOOLCHAIN=<prefix> python3 relink.py` inside the attested devkit image recorded in
+  `CI-BUILD.json`; convert the resulting ELF files with xsdk's `elf2xex` as the build does. The kit carries no
+  core source, no ELF and no rules key (its key library is the empty one).
+- `tube360-dependencies-source.tar.gz`: the xsdk, vulkan4xenon and SDL-xenon sources used by the build.
 
-| Kit path | Build source |
-|---|---|
-| `objects/main.cpp.obj` | `client/build-x360/CMakeFiles/tube360.dir/…/client/src/main.cpp.obj` |
-| `objects/shaders_bundle.c.obj` | `client/build-x360/CMakeFiles/tube360.dir/shaders_bundle.c.obj` |
-| `objects/ffmpeg-libc.c.obj` | `client/build-x360/CMakeFiles/tube360.dir/ffmpeg-libc.c.obj` |
-| `objects/player-fault.c.obj` | `client/build-x360/CMakeFiles/tube360.dir/player-fault.c.obj` |
-| `support/xsdk.ld`, `support/libxsdk.a` | `.work/native-display/xsdk/src/xsdk.ld`, `build/libxsdk.a` |
-| `support/libvulkan4xenon.a` | `.work/native-display/vulkan4xenon/build/libvulkan4xenon.a` |
-| `support/libSDL3.a` | The SDL library identified by this build's link command/cache |
-| `objects/launcher.cpp.obj` | `client/build-x360/CMakeFiles/tube360-launcher.dir/…/client/src/update/launcher.cpp.obj` |
-| `support/libtube360-update.a`, `libtube360-update-core.a` | `client/build-x360/libtube360-update.a`, `client/build-x360/yt/libtube360-update-core.a` |
-| `support/libtube360-yt.a` | `client/build-x360/yt/libtube360-yt.a` |
-| `support/libtube360-text.a` | `client/build-x360/libtube360-text.a` (FriBidi; include vendored source, COPYING and `client/text.cmake`) |
-| `support/libtube360-cast.a` | `client/build-x360/libtube360-cast.a` |
-| `support/libcurl.a` | `client/build-x360/yt/curl/lib/libcurl.a` |
-| `support/libmbedtls.a`, `libmbedx509.a`, `libmbedcrypto.a` | `client/build-x360/yt/tls/upstream/library/` |
-| `support/libeverest.a` | `client/build-x360/yt/tls/upstream/3rdparty/everest/libeverest.a` |
-| `support/libp256m.a` | `client/build-x360/yt/tls/upstream/3rdparty/p256-m/libp256m.a` |
-| `ffmpeg-lib/libavformat.a`, `libavcodec.a`, `libswresample.a`, `libavutil.a` | `.work/ffmpeg-xbox/lib/` |
-| `relink.sh` | `tools/ffmpeg-x360/relink.sh` |
-
-4. Include the corresponding SDK/support licenses, application/source hashes and instructions. With the
-   matching GCC and xsdk installed, `XSDK_TOOLCHAIN=<gcc-root> XSDK_DIR=<xsdk-source> ./relink.sh` links a
-   replacement title. `FFMPEG_LIB=<modified-library-directory>` selects replacement FFmpeg archives. Exercise
-   this command before publishing the kit, then package/sanitize the resulting executable and audit archives
-   for diagnostic paths. Do not strip or replace required copyright/attribution notices.
-
-The XEX metadata version remains `1.0.0.0`; `0.3.2` is the distribution version. A source ZIP generated from an
-unreviewed checkout or from an earlier branch is not matching release source.
+The workflow first relinks with the real objects and checks that the result matches the build's program
+layout, then publishes only the kit without the key.
 
 ## Integration acceptance
 
@@ -111,8 +84,21 @@ See [screenshot provenance](SCREENSHOTS.md).
 
 ## Signed release handoff
 
-The final 0.3.2 uses build ID 7, provided no ID ≥7 has already been offered. Public 0.3.0/0.3.1 packages used the app directly as `default.xex` and require a complete manual package upgrade. Keep the stable launcher as `default.xex`; the update payload is the sanitized `.work/releases/tube360.xex`, identical to `Tube360/tube360.xex` in the ZIP/7z. Never sign the raw private build and then publish a different sanitized payload.
+The release workflow needs two repository secrets: `TUBE360_CORE_TOKEN` (read access to the private core) and
+`TUBE360_RULES_KEY_HEX` (the key that seals the rules). It fails early without them, so a pull request from a
+fork does not build in CI.
 
-On the public repository's `rules` branch publish `rules.json`, `rules.json.sig`, `app.json`, `app.json.sig` at the root, preserving the exact signed bytes. Embedded defaults use version 1; choose a remote rule version higher than every version already offered, including rejected versions. The app manifest points to the v0.3.2 release asset `tube360.xex`. Build 7 does not offer itself as an upgrade; future releases need strictly higher build IDs in both binary and manifest. Rule versions must also increase, including after a rejected update. Do not publish desktop QA payloads or the private signing key. See [UPDATES.md](UPDATES.md).
+Keep the stable launcher as `default.xex`; the update payload is the sanitized `tube360.xex` attached to the
+release, identical to `Tube360/tube360.xex` in the ZIP/7z. Never sign one file and publish another. Build IDs
+must be strictly higher than every build already offered, in both binary and manifest.
 
-Release assets: `tube360-v0.3.2-xbox360.zip`, `.zip.sha256`, `tube360-v0.3.2-xbox360.7z`, `.7z.sha256`, `tube360.xex`, `tube360.xex.sha256`, plus the corresponding source/relink materials described above. Install complete archives once for older single-XEX installations. The exact local artifact paths and checksums are recorded in the coordinator's integration report. This preparation performs no publication.
+- **App manifest:** sign `app.json` and publish `app.json` + `app.json.sig` together, unchanged, at the root of
+  the public `rules` branch (older apps keep finding new versions there). See [UPDATES.md](UPDATES.md).
+- **Rules (0.4.3 and later):** `python3 tools/sign-updates.py --key <ed25519.pem> rules-v2 rules.json --min-app 0.4.3 --output-dir out/`
+  (reads the sealing key from `~/.config/tube360/rules-v2.key`) and publish `rules.v2.bin` at
+  `https://tube360.hypermind.space/rules/v2/`. The `rules.json` files on the `rules` branch only serve apps up to
+  0.4.1 and are retired once 0.4.3 has reached them through the automatic update.
+
+Release assets: `tube360-v<version>-xbox360.zip` and `.7z` with their `.sha256`, `tube360.xex` and `.sha256`,
+`SHA256SUMS`, `CI-BUILD.json`, the attestation and the source/relink archives above. Install complete archives
+once for older single-XEX installations. Never publish the private signing or sealing keys.
