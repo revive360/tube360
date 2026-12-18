@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "kind": "tube360-app",
-  "build": 108,
-  "version": "0.4.1",
-  "url": "https://github.com/revive360/tube360/releases/download/v0.4.1/tube360.xex",
-  "size": 13271040,
-  "sha256": "ef299e22bfb64a5fdaa595496a57633908d74e722033b21b95c12090390e73da",
+  "build": 109,
+  "version": "0.4.5",
+  "url": "https://github.com/revive360/tube360/releases/download/v0.4.5/tube360.xex",
+  "size": 14024704,
+  "sha256": "ec27fd29a838d842e0f1147a503812ba72ff2ba4188468d096c0d09eb8d240f5",
   "notes": {
-    "en": "New Home, Shorts player, channel pages, YouTube Music rebuilt, phone remote, text size, SD crash fixed.",
-    "pt": "Início novo, player de Shorts, páginas de canal, YouTube Music refeito, celular como controle, tamanho do texto, travamento do SD corrigido."
+    "en": "Miniplayer, stats for nerds, Music speed and gapless playback, Podcasts tab, smoother lists, stable volume, comments with replies, synced lyrics, 4:3 TVs, faster start.",
+    "pt": "Miniplayer, estatísticas para nerds, velocidade e faixas sem pausa no Music, aba Podcasts, listas mais suaves, volume estável, comentários com respostas, letra sincronizada, TVs 4:3, abertura mais rápida."
   }
 }
