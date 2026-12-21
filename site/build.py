@@ -239,6 +239,9 @@ RELEASE_TOPICS = (
     ("smooth_lists", r"^Lists and grids now scroll by time"),
     ("stable_volume", r"^Stable volume \(Settings"),
     ("comments_replies", r"^Comments, rebuilt"),
+    ("session_swap", r"^Videos that stopped around the first minute"),
+    ("media_remote", r"^Xbox 360 Media Remote \(\[#13\]"),
+    ("music_eu", r"^YouTube Music in the European Union"),
 )
 
 
@@ -346,7 +349,7 @@ def main():
         if demo:
             values["demo_section"] = render('''<section class="demo-section section-wrap" id="demo" aria-labelledby="recording-title">
 <div class="recording-copy"><h2 id="recording-title">{{demo_title}}</h2><p>{{demo_description}}</p></div>
-<video class="recording-frame" poster="/assets/img/player.jpg" controls playsinline preload="none" width="1280" height="720" aria-label="{{demo_title}}"><source src="/assets/demo.mp4" type="video/mp4"></video>
+<video class="recording-frame" poster="/assets/img/demo-poster.jpg" controls playsinline preload="none" width="1280" height="720" aria-label="{{demo_title}}"><source src="/assets/demo.mp4" type="video/mp4"></video>
 </section>''', values)
         output = DIST / route.lstrip("/") / "index.html"
         output.parent.mkdir(parents=True, exist_ok=True)

@@ -220,8 +220,8 @@
   "copy_3": "Copiar comando de instalação dos serviços",
   "copy_error": "Selecione o comando e copie manualmente.",
   "no_js_alt": "Tela inicial do Tube360. Ative o JavaScript para testar a prévia interativa.",
-  "demo_title": "Tube360 0.4.1 em 66 segundos",
-  "demo_description": "Um passeio rápido pelo app de verdade: Início novo, Shorts, o celular como controle e o YouTube Music. Música do vídeo: Kaue MC & WR Original, \"Pique Anos 80\".",
+  "demo_title": "Tube360 0.4.5 em 64 segundos",
+  "demo_description": "Um passeio rápido pelo app de verdade: abertura mais rápida, listas suaves a 60 fps, busca instantânea, velocidade e crossfade no Music, letra sincronizada, Shorts sem parar e o Guide do Xbox por cima do app. Música do vídeo: Mu540, MATVEÏ & Yuri Redicopa, \"Marcação\".",
   "resume_preview": "Continuar prévia",
   "preview_prefix": "Prévia",
   "thumbnail": "Miniatura de vídeo de",
@@ -443,7 +443,10 @@
     "podcasts": "Aba Podcasts na Música, e o episódio parado no meio continua de onde estava.",
     "smooth_lists": "Listas mais fluidas em tudo, cartões provisórios enquanto carrega e resultados enquanto você digita.",
     "stable_volume": "Volume estável, ligado por padrão: vídeos e músicas altos descem para um nível comum.",
-    "comments_replies": "Comentários ao lado do vídeo, com respostas, Principais e Mais recentes, e votos quando logado."
+    "comments_replies": "Comentários ao lado do vídeo, com respostas, Principais e Mais recentes, e votos quando logado.",
+    "session_swap": "Vídeos que paravam perto do primeiro minuto agora continuam: o player abre uma sessão nova do YouTube quando o fluxo é cortado.",
+    "media_remote": "Media Remote: OK, Back, Info, Play, Pause, Stop, avançar, voltar e volume funcionam no app.",
+    "music_eu": "O YouTube Music volta a abrir na União Europeia."
   },
   "news_nav": "Novidades",
   "native_playback": "H.264 + AAC nativos",

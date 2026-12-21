@@ -1,36 +1,56 @@
 {
-  "tag_name": "v0.3.2",
-  "download_url": "https://github.com/revive360/tube360/releases/download/v0.3.2/tube360-v0.3.2-xbox360.zip",
-  "size": 6516532,
-  "stargazers_count": 11,
-  "download_count": 240,
+  "tag_name": "v0.4.6",
+  "download_url": "https://github.com/revive360/tube360/releases/download/v0.4.6/tube360-v0.4.6-xbox360.zip",
+  "size": 8663992,
+  "stargazers_count": 60,
+  "download_count": 2844,
   "version_downloads": [
     {
+      "tag_name": "v0.4.6",
+      "downloads": 0,
+      "published_at": "2026-12-21T22:09:36Z"
+    },
+    {
+      "tag_name": "v0.4.5",
+      "downloads": 479,
+      "published_at": "2026-12-18T14:14:49Z"
+    },
+    {
+      "tag_name": "v0.4.1",
+      "downloads": 1051,
+      "published_at": "2026-12-05T14:57:51Z"
+    },
+    {
+      "tag_name": "v0.3.3",
+      "downloads": 720,
+      "published_at": "2026-11-27T00:43:46Z"
+    },
+    {
       "tag_name": "v0.3.2",
-      "downloads": 1,
+      "downloads": 321,
       "published_at": "2026-11-25T18:47:20Z"
     },
     {
       "tag_name": "v0.3.1",
-      "downloads": 142,
+      "downloads": 151,
       "published_at": "2026-11-24T23:00:34Z"
     },
     {
       "tag_name": "v0.3.0",
-      "downloads": 75,
+      "downloads": 94,
       "published_at": "2026-11-24T15:03:48Z"
     },
     {
       "tag_name": "v0.2.0",
-      "downloads": 19,
+      "downloads": 22,
       "published_at": "2026-11-22T16:53:50Z"
     },
     {
       "tag_name": "v0.1.0",
-      "downloads": 3,
+      "downloads": 6,
       "published_at": "2026-11-22T07:46:36Z"
     }
   ],
-  "published_at": "2026-11-25T18:47:20Z",
-  "fetched_at": "2026-11-25T19:00:32.505927+00:00"
+  "published_at": "2026-12-21T22:09:36Z",
+  "fetched_at": "2026-12-21T22:12:43.534621+00:00"
 }
