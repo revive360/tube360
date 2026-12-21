@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <strings.h>
 #define LOG(...) SDL_Log(__VA_ARGS__)
 #include "player.hpp"
 #include "i18n.hpp"
@@ -22,6 +23,10 @@ static bool urlHasN = false;
 static int iframeRequests = 0;
 // F67: com `solveN` o fixture serve um player TV sintético (o mesmo formato de tests/f67/nsig_test.cpp) e o `n` resolve.
 static bool solveN = false, probeOk = false;
+// Caminho público (sem conta): a página do vídeo dá a sessão de visitante, numerada a cada pedido, e o /player sai sem Bearer.
+static bool publicSession = false;
+static int pages = 0;
+static std::string playerVisitor;
 static std::string tvScript() {
     return "(function(g){\n\"use strict\";\nvar CFG={signatureTimestamp:20779,x:1};\nfunction U(u){this.m={};this.u=u}\n"
         "U.prototype.set=function(k,v){this.m[k]=v};\nU.prototype.get=function(k){return this.m[k]};\nU.prototype.clone=function(){return this};\n"
@@ -29,8 +34,10 @@ static std::string tvScript() {
         "function B(a,b,c){var x=new U(a);x.set(\"alr\",\"yes\");return x}\nvar PAD=\"" + std::string(120000, 'p') + "\";\nnoise(1);\n}).call(this);\n";
 }
 
+static int transports = 0;
 struct Http final : yt::Transport {
     const std::atomic_bool* stopped;
+    int serial = ++transports;  // identidade do transporte: endereço pode ser reaproveitado
     bool aborted = false;
     explicit Http(const std::atomic_bool* flag = nullptr) : stopped(flag) {}
     bool cancelled() const override { return aborted || (stopped && *stopped); }
@@ -40,10 +47,20 @@ struct Http final : yt::Transport {
     }
     yt::Response send(const yt::Request& r) override {
         if (cancelled()) return {0, {}, "cancelled"};
+        if (publicSession && r.url.find("/watch?v=") != std::string::npos) {
+            ++pages;
+            return {200, "<script>ytcfg.set({\"VISITOR_DATA\":\"CgtWaXNpdG9y" + std::to_string(pages) + "\",\"jsUrl\":\"/s/player/fixture/base.js\"})</script>"};
+        }
+        if (publicSession && r.url.find("/s/player/fixture/base.js") != std::string::npos) return {200, tvScript()};
+        if (publicSession && r.url.find("/player?") != std::string::npos) {
+            playerVisitor.clear();
+            for (const auto& h : r.headers) if (!strncasecmp(h.c_str(), "X-Goog-Visitor-Id:", 18)) playerVisitor = h.substr(18);
+            check(r.body.find("TVHTML5") == std::string::npos && !playerVisitor.empty(), "public player request carries the visitor session");
+        }
         if (r.url.find("/player?") != std::string::npos) {
             ++players;
-            check(r.body.find("TVHTML5") != std::string::npos, "TV account player identity");
-            check(std::find(r.headers.begin(), r.headers.end(), "Authorization: Bearer fake-a") != r.headers.end(), "authenticated player request");
+            if (!publicSession) check(r.body.find("TVHTML5") != std::string::npos, "TV account player identity");
+            if (!publicSession) check(std::find(r.headers.begin(), r.headers.end(), "Authorization: Bearer fake-a") != r.headers.end(), "authenticated player request");
             if (mediaFixture == Fixture::LIVE_SEGMENTS)
                 return {200, R"({
                     "playabilityStatus":{"status":"OK"},
@@ -190,6 +207,34 @@ static void retry(const std::string& directory, bool transient) {
     p.halt(); SDL_DestroyMutex(p.mu); SDL_DestroyCondition(p.cv); SDL_DestroyMutex(p.nmu);
     solveN = probeOk = urlHasN = false;
 }
+// 403 fora de membros, pelo caminho real sem conta: cada renovação pede a página do vídeo de novo (sessão de visitante nova, que vai no
+// /player), até duas vezes por vídeo; o terceiro 403 renova sem trocar e, com a renovação ainda fresca, vira a falha comum do console.
+static void sessionSwap() {
+    failingTrack = "video"; failureStatus = 403; mediaFixture = Fixture::MP4; publicSession = true;
+    players = videos = audios = playlists = pages = 0;
+    player::Player p;
+    p.mu = SDL_CreateMutex(); p.cv = SDL_CreateCondition(); p.nmu = SDL_CreateMutex();
+    p.id = "member00001"; p.state = player::BUFFERING; p.output = player::Player::LOCAL; p.openedMs = SDL_GetTicks();
+    p.decodeOriginal();
+    check(pages == 1 && players == 1 && playerVisitor == " CgtWaXNpdG9y1", "the first open asks the watch page and sends its visitor to /player");
+    check(p.renew && p.freshSession && p.sessionSwaps == 1 && p.state != player::FAILED, "first ordinary 403 renews asking for a fresh session");
+    for (int swap = 2; swap <= 3; ++swap) {
+        // O que take() decide e start(renewing=true) faz: renova mesmo com a renovação fresca quando a sessão vai ser trocada.
+        p.refreshed = true;
+        check(p.mayRenew(), "a pending fresh session renews even right after a renewal");
+        p.renew = false; p.validUntil = 0; p.state = player::BUFFERING;
+        p.decodeOriginal();
+        check(pages == swap && players == swap, "the renewal asks the watch page again (new visitor session) and a new /player");
+        check(playerVisitor == " CgtWaXNpdG9y" + std::to_string(swap), "the new /player carries the new visitor, not the marked one");
+        check(p.renew && p.sessionSwaps == 2 && p.freshSession == (swap == 2), "at most two fresh sessions per video");
+    }
+    p.refreshed = true;
+    check(!p.mayRenew() && !p.take() && p.state == player::FAILED && p.error == "console" && !p.renew, "third 403 with a fresh renewal ends in the console failure");
+    check(videos == 3, "one media request per session");
+    std::cout << "PASS ordinary 403 swaps the visitor session twice, then fails pages=" << pages << " players=" << players << " videos=" << videos << '\n';
+    p.halt(); SDL_DestroyMutex(p.mu); SDL_DestroyCondition(p.cv); SDL_DestroyMutex(p.nmu);
+    publicSession = false;
+}
 int main(int argc, char** argv) {
     check(argc == 2 && SDL_Init(SDL_INIT_AUDIO), "fixture directory and SDL audio required");
     std::ifstream input(std::string(argv[1]) + "/video.mp4", std::ios::binary);
@@ -210,6 +255,7 @@ int main(int argc, char** argv) {
         run(argv[1], true, "video", 200, Fixture::LIVE_SEGMENTS, mode);
         run(argv[1], false, "video", 200, Fixture::LIVE_SEGMENTS, mode);
     }
+    sessionSwap();
     retry(argv[1], false);
     retry(argv[1], true);
     yt::nsig::resetForTest();   // o serviço guarda o player do caso anterior: aqui o `n` não pode resolver

@@ -232,12 +232,15 @@ int main() {
     CHECK(ev.size() == 3 && ev[0].cls == Class::Pad && !ev[0].remoteAct && !ev[1].remoteAct);
     ev.clear(); f.q = {key(0x5810), key(0x5811), key(0x5812), key(0x5813), key(0x5800), key(0x5801), key(0x5802), key(0x5803), key(0x5814), key(0x5815)};
     s.pump(f, ev, false);                                             // SDL calado: é o remote
-    const int want[] = {UP, DOWN, LEFT, RIGHT, A, B, X, Y, START, BACK};
+    const int want[] = {UP, DOWN, LEFT, RIGHT, A, B, X, Y, A, B};  // o OK (VK_PAD_START) seleciona e o Back (VK_PAD_BACK) volta; Menu e View não existem no remote
     CHECK(ev.size() == 10);
     for (size_t i = 0; i < ev.size() && i < 10; ++i) CHECK(ev[i].cls == Class::Remote && ev[i].remoteAct && ev[i].button == want[i]);
     ev.clear(); f.q = {key(0x5810, 0, 2), key(0x5810, 0, 4), key(0x5806), key(0x5816)};  // soltar (com o aperto já visto): nada; repetir: age; gatilho e clique do analógico: sem ação
     s.pump(f, ev, false);
     CHECK(ev.size() == 4 && !ev[0].remoteAct && ev[1].remoteAct && ev[1].button == UP && !ev[2].remoteAct && !ev[3].remoteAct);
+    ev.clear(); f.q = {key(0x5814, 0, 5), key(0x5800, 0, 5), key(0x5801, 0, 5), key(0x5811, 0, 5)};  // segurar: só o direcional repete; OK, A e B agem uma vez por aperto
+    s.pump(f, ev, false);
+    CHECK(ev.size() == 4 && !ev[0].remoteAct && !ev[1].remoteAct && !ev[2].remoteAct && ev[3].remoteAct && ev[3].button == DOWN);
     CHECK(has(all(s), "primeira tecla de controle") && has(all(s), "primeira tecla de remote (variante A): vk=0x5810"));
     CHECK(count(all(s), "primeira tecla de remote") == 1 && count(all(s), "primeira tecla de controle") == 1);
     // com o bit REMOTE das flags (valor só de teste; no app o bit é 0 = desconhecido): a tecla é remote mesmo com o controle do SDL ocupado
@@ -248,6 +251,61 @@ int main() {
     Selector z; std::vector<Event> ez;                                // sem o bit conhecido, a flag 0x80 sozinha não faz remote
     f.q = {key(0x5813, 0, 0x0081)}; z.pump(f, ez, true);
     CHECK(ez.size() == 1 && ez[0].cls == Class::Pad && !ez[0].remoteAct);
+  }
+  {  // Media Remote (#13): o tube360.log do arek0041-debug reproduzido na fila (variante A, usuário 0xFF, flags 0x8000 + KEYDOWN 1 / REPEAT 5 / KEYUP 2)
+    auto press = [](Fake& f, uint16_t vk, uint8_t hid, bool repeat) {
+      f.q.push_back(key(vk, 0, 0x8001, 0xFF, hid)); if (repeat) f.q.push_back(key(vk, 0, 0x8005, 0xFF, hid)); f.q.push_back(key(vk, 0, 0x8002, 0xFF, hid));
+    };
+    auto replay = [&](Fake& f) {  // a ordem do log: Play Pause Stop FF Rew Next Prev OK Info Title Display Vol+ Vol- Mute 1..9 0
+      press(f, 0xFA, 0x16, false); press(f, 0x13, 0x18, false); press(f, 0x5876, 0x19, true); press(f, 0x5878, 0x14, false); press(f, 0x5879, 0x15, false);
+      press(f, 0x587A, 0x1A, false); press(f, 0x587B, 0x1B, false); press(f, 0x5814, 0x22, true); press(f, 0x587C, 0x0F, true); press(f, 0x5887, 0x51, true);
+      press(f, 0x5875, 0x4F, true); press(f, 0xAF, 0x10, true); press(f, 0xAE, 0x11, false); press(f, 0xAD, 0x0E, false);
+      for (int d = 1; d <= 9; ++d) press(f, (uint16_t)(0x30 + d), (uint8_t)d, false);
+      press(f, 0x30, 0xFF, false);
+    };
+    auto acts = [](const std::vector<Event>& ev) {  // o que o main faria: botão do mapa ou tecla de mídia
+      std::string r; for (const Event& e : ev) { if (e.mediaAct) r += std::string(mediaName(e.media)) + " "; else if (e.remoteAct) r += std::string(btnName(e.button)) + " "; } return r;
+    };
+    Fake f; f.sees = "|A|"; Selector s; std::vector<Event> ev; replay(f);
+    s.pump(f, ev, false, 200);                                        // o controle do SDL calado
+    CHECK(ev.size() == 54);                                           // 24 teclas: as que repetiram no log têm 3 eventos, as outras 2
+    CHECK(acts(ev) == "Play Pause Stop avancar voltar proximo anterior A View B volume+ volume+ volume- ");
+    for (const Event& e : ev) {                                       // os 0x58xx são remote; Play, Pause, volume e dígitos chegam como tecla de teclado; só o 1º aperto age
+      const uint16_t vk = e.key.virtualKey;
+      if ((vk & 0xFF00) == 0x5800) CHECK(e.cls == Class::Remote); else CHECK(e.cls == Class::Keyboard);
+      if (e.phase == Phase::Up) CHECK(!e.mediaAct && !e.remoteAct);
+      if (e.phase == Phase::Repeat && (vk == 0x5876 || vk == 0x5814 || vk == 0x587C || vk == 0x5887)) CHECK(!e.mediaAct && !e.remoteAct);
+      if (vk >= 0x30 && vk <= 0x39) CHECK(e.media == Media::None && !e.remoteAct);
+      if (vk == 0xAD || vk == 0x5875) CHECK(e.media == Media::None && !e.remoteAct);
+    }
+    CHECK(has(all(s), "pad vk=0x5876 flags=0x8001 classe=remote controle_ocupado=0 sdl_ha_ms=-1 acao=- (variante A) = Stop"));
+    CHECK(has(all(s), "pad vk=0x587C flags=0x8001 classe=remote controle_ocupado=0 sdl_ha_ms=-1 acao=View (variante A) = Info"));
+    CHECK(has(all(s), "pad vk=0x5887 flags=0x8001 classe=remote controle_ocupado=0 sdl_ha_ms=-1 acao=B (variante A) = Title"));
+    CHECK(has(all(s), "pad vk=0x5875 flags=0x8001 classe=remote controle_ocupado=0 sdl_ha_ms=-1 acao=- (variante A) = Display"));
+    CHECK(has(all(s), "pad vk=0x5814 flags=0x8001 classe=remote controle_ocupado=0 sdl_ha_ms=-1 acao=A (variante A)"));
+    CHECK(has(all(s), "vk desconhecido 0x00AD") && has(all(s), "= VK_VOLUME_MUTE") && has(all(s), "vk desconhecido 0x00FA") && has(all(s), "= VK_PLAY"));
+    // com o controle do SDL ocupado, as teclas que nenhum controle manda continuam sendo do remote; só o OK (o mesmo código do Start do controle) é eco e não age
+    Fake g; g.sees = "|A|"; Selector t; std::vector<Event> et; replay(g);
+    t.pump(g, et, true, 200);
+    CHECK(acts(et) == "Play Pause Stop avancar voltar proximo anterior View B volume+ volume+ volume- ");
+    // o Start de verdade do controle (o SDL vê) nunca vira A
+    Fake h; h.sees = "|A|"; Selector u; std::vector<Event> eu; h.q = {key(0x5814, 0, 0x8001), key(0x5814, 0, 0x8002)};
+    u.pump(h, eu, true);
+    CHECK(eu.size() == 2 && eu[0].cls == Class::Pad && !eu[0].remoteAct && !eu[0].mediaAct);
+  }
+  {  // Hold: FF e Rew seguram o gatilho enquanto a tecla está apertada
+    Hold h; CHECK(h.frame(0) == 0);
+    h.press(1, 100); CHECK(h.frame(116) == 1 && h.frame(132) == 1);
+    h.press(1, 140); CHECK(h.frame(150) == 1);                          // REPETIR só renova
+    h.release(); CHECK(h.frame(166) == 0 && h.frame(182) == 0);          // soltou: o gatilho cai no quadro seguinte e fica solto
+    h.press(-1, 1000); h.release();                                      // aperto e soltura no MESMO quadro (quadro lento): segura um quadro inteiro
+    CHECK(h.frame(1016) == -1 && h.frame(1032) == 0);
+    h.press(1, 2000); CHECK(h.frame(2016) == 1); h.release(); h.press(1, 2020);  // soltou e apertou de novo antes do quadro: continua
+    CHECK(h.frame(2032) == 1 && h.frame(2048) == 1);
+    h.press(-1, 2100); CHECK(h.frame(2116) == -1);                        // trocar de direção
+    h.press(1, 2120); h.release(); CHECK(h.frame(2130) == 1 && h.frame(2140) == 0);   // a nova direção também segura um quadro, mesmo solta logo
+    h.press(1, 3000); CHECK(h.frame(3016) == 1);                          // KEYUP perdido: solta sozinho depois de 1,5 s sem aperto nem repetição
+    CHECK(h.frame(4500) == 1 && h.frame(4501) == 0 && h.frame(4517) == 0);
   }
   {  // vk desconhecido: um log por código, com o nome quando o Windows tem um; texto e botão do controle não entram
     Fake f; f.sees = "|A|"; Selector s; std::vector<Event> ev;

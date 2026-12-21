@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/revive360/catalog/blob/main/generated/apps/tube360.md"><img src="https://raw.githubusercontent.com/revive360/catalog/main/generated/badges/tube360.svg" alt="Revive360 Official" height="28"></a><br>
-  <a href="https://github.com/revive360/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.4.5"></a>
+  <a href="https://github.com/revive360/tube360/releases/latest"><img src="docs/img/badges/release.svg" alt="Release v0.4.6"></a>
   <img src="docs/img/badges/xbox360.svg" alt="Xbox 360">
   <img src="docs/img/badges/console-first.svg" alt="Console-first H.264">
   <a href="LICENSE"><img src="docs/img/badges/license-pt.svg" alt="Código aberto para leitura"></a>
@@ -32,11 +32,19 @@ Sem TV stick, sem smart TV, sem navegador. Só o Xbox 360 que você já tem.
 
 > **Privacidade:** relatórios automáticos de falhas vêm ligados. Depois de um travamento ou de uma abertura que falhou, na próxima abertura o launcher envia versão, modelo/placa, tela, erro e até 300 linhas de log limpas para `tube360.hypermind.space`. IPs, IDs de vídeo, nomes Cast e tokens são removidos antes do envio. Desligue em **Configurações → Relatórios de erro** ou crie `no-error-reports.txt` junto de `default.xex`. [Dados, retenção e código da limpeza](docs/PRIVACY.md).
 
-## Novidades da 0.4.5
+## Novidades da 0.4.6
 
-A primeira versão desde a 0.4.1. A 0.4.2, a 0.4.3 e a 0.4.4 não saíram sozinhas, então esta atualização traz todas.
+**Corrigido na 0.4.6**
+
+- **Vídeos que paravam perto do primeiro minuto** ([#94](https://github.com/revive360/tube360/issues/94)): o YouTube corta algumas sessões depois do primeiro megabyte, e agora o player abre uma sessão nova e continua, em vez de parar até você reabrir o app
+- **Botões do Media Remote** ([#13](https://github.com/revive360/tube360/issues/13)): OK seleciona, Back e Title voltam, Info abre as opções, e Play, Pause, Stop, avançar, voltar, próximo, anterior e volume agem no player. Valeu ao arek0041-debug (Nextell_2077) e ao theholyjosh1 pelos logs
+- **YouTube Music na Europa** ([#90](https://github.com/revive360/tube360/issues/90)): volta a abrir, em vez de "Sem resposta do YouTube"
+- **Sem conexão** no player e nos Shorts agora diz isso e oferece tentar de novo, em vez de culpar a qualidade escolhida
+- **"Salvo neste console"** só aparece quando você mesmo salva algo, não sem parar enquanto assiste
 
 **Novo na 0.4.5**
+
+A primeira versão desde a 0.4.1. A 0.4.2, a 0.4.3 e a 0.4.4 não saíram sozinhas, então esta atualização traz todas.
 
 - **Miniplayer**: clique o analógico esquerdo (L3) num vídeo e ele continua tocando num quadro pequeno enquanto você navega; L3 de novo amplia, R3 fecha
 - **Estatísticas para nerds**: no painel de Qualidade (Y), resolução, codec, quadros, quadros perdidos, buffer e rede
@@ -331,7 +339,7 @@ tools/           builds e empacotamento
 
 Na fila:
 
-- [ ] Media Remote do Xbox 360: Play, Pause, Stop, Info e os números, e confirmar o chatpad e o controle em consoles de verdade ([#13](https://github.com/revive360/tube360/issues/13), [#85](https://github.com/revive360/tube360/issues/85), precisa de ajuda)
+- [ ] Media Remote do Xbox 360: confirmar a tecla Back e o mapa novo, e o chatpad, em consoles de verdade ([#13](https://github.com/revive360/tube360/issues/13), [#85](https://github.com/revive360/tube360/issues/85), precisa de ajuda)
 - [ ] Lives com menos atraso e som no Nest durante a live ([#44](https://github.com/revive360/tube360/issues/44))
 - [ ] Banner do canal que carrega tarde ([#25](https://github.com/revive360/tube360/issues/25))
 - [ ] Testes físicos em consoles Fat, com os logs que vocês mandarem

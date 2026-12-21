@@ -1063,6 +1063,7 @@ int run(int argc, char** argv) {
   textinput::Queue typing;  // teclado físico do quadro: chatpad e teclado USB (fila do XAM) e teclado do PC (SDL); só a busca aplica
   xaminput::Selector xamKeys;  // no PC só a bancada (XT_XAM) o usa
   std::vector<xaminput::Event> xamEvents; xaminput::PadActivity xamPad;
+  std::vector<xaminput::Event> remoteMedia; xaminput::Hold remoteHold; bool remoteHeld = false;  // Media Remote (#13): teclas de mídia do quadro; FF e Rew seguram LT/RT
   xamKeys.skip = xaminput::loadSkip(assets);
   xamKeys.before = [&assets](const xaminput::Variant& v) {  // ANTES da 1a chamada: se o console travar dentro dela, o log e o marcador no HD dizem qual foi
     LOG("input: tentando variante %s (XamInputGetKeystrokeEx user 0x%X flags 0x%X)", v.name, (unsigned)v.user, (unsigned)v.flags);
@@ -1186,6 +1187,7 @@ int run(int argc, char** argv) {
     if (pl.requestLanguage != i18n::code(settings.lang)) { pl.halt(); pl.requestLanguage=i18n::code(settings.lang); }
     pl.liveLowLatency = false;  // atraso mínimo fora da 0.4 (engasga ao alcançar o ao vivo no console); a linha 19 volta às Configurações quando acertar
     pl.outputHeight = (int)g.extent.height;
+    pl.shortForm = v.shortForm;
     pl.start(v.id, t, v.title, v.dur, quality, nestOut && nestAvailable && !nestSkip, false, settings.videoMode, track, v.members != yt::Membership::None);
     if (pl.speakerMissing) { toast = tr(K::NoSpeaker); toastUntil = SDL_GetTicks() + 3000; }  // a caixa sumiu da configuração: toca na TV e avisa
     if (!onScreen) { backTo = screen; nav.musicNow = nav.musicSession; }
@@ -1615,7 +1617,8 @@ int run(int argc, char** argv) {
     // o controle do SDL não explica (Media Remote) dispara o botão do mapa.
     {
       bool padHeld = false;
-      for (int b = 0; b < Input::N; ++b) if (in.held[b]) padHeld = true;
+      // sem controle, LT/RT que sobraram do quadro anterior são o FF/Rew do Media Remote (Hold), não um controle: contá-los faria o próprio remote virar eco
+      for (int b = 0; b < Input::N; ++b) if (in.held[b] && (pad || !remoteHeld || (b != Input::LT && b != Input::RT))) padHeld = true;
 #ifndef __XSDK__
       // bancada: XT_XAM_PAD = faixas "de-ate" (ms depois do início, separadas por vírgula) em que o SDL "vê" um botão do controle; entra na MESMA conta de controle
       // ocupado do Xbox. XT_XAM_STALL = "ms:duração": um quadro lento (SDL_Delay no fim daquele quadro).
@@ -1667,6 +1670,7 @@ int run(int argc, char** argv) {
     for (const xaminput::Event& ev : xamEvents) {
       if (auto key = textinput::fromKeystroke(ev.key)) typing.push(std::move(*key));
       if (ev.remoteAct) in.fired[ev.button] = true;
+      if (ev.media != xaminput::Media::None && remoteMedia.size() < 16) remoteMedia.push_back(ev);
     }
     xamEvents.clear();
     for (const std::string& l : xamKeys.lines) LOG("input: %s", l.c_str());
@@ -2185,6 +2189,54 @@ int run(int argc, char** argv) {
                                    e.action == phonectl::Action::Down || e.action == phonectl::Action::Left || e.action == phonectl::Action::Right;
         if (!modal || movesOrCloses) phonectl::inject(e, in, ctx, ports);
       }
+    }
+    {  // Media Remote (#13): Play, Pause, Stop, avançar, voltar, próximo, anterior e volume. OK, Back, Title e Info já viraram botão do mapa em input_xam.hpp. Com um painel por cima
+       // (a mesma lista do celular) só o botão age; as teclas de mídia esperam. Cada tecla vira o botão do mapa do contexto ou a ação que o app já tem para ela.
+      const ctl::Ctx ctx = screen == PLAYER ? (nav.musicNow ? ctl::Ctx::Music : playing.shortForm ? ctl::Ctx::Shorts : ctl::Ctx::Player)
+                         : screen == SETTINGS ? ctl::Ctx::Settings : screen == SEARCH ? ctl::Ctx::Search : ctl::Ctx::Home;
+      const bool playerPanel = screen == PLAYER && (playerUI.panel != PlayerUI::NONE || nextAt);
+      const bool overlay = phonePanel || loginPanel || logoutPanel || quitPanel || nav.menu || nav.unsubscribe || searchUI.filterOpen || localUI.resume || localUI.clear >= 0 ||
+                           speakerPicker.open || sleepPanel || ratePanel || sleepWarning || shutdownAt || updateUI.open || sponsorUI.open || screens.remotePanelOpen;
+      const bool onPlayer = screen == PLAYER || mini;
+      for (const xaminput::Event& ev : remoteMedia) {
+        using xaminput::Media;
+        const bool seek = ev.media == Media::Forward || ev.media == Media::Rewind;
+        if (seek && ev.phase == xaminput::Phase::Up) { remoteHold.release(); continue; }
+        if (!ev.mediaAct || overlay || (playerPanel && ev.media != Media::Stop)) continue;
+        const char* what = nullptr;
+        switch (ev.media) {
+          case Media::Play: case Media::Pause:  // as duas alternam, como o Menu (Start), que também não age durante a busca
+            if (onPlayer && !seekHold.active && screens.togglePause()) what = "pausa/retoma";
+            break;
+          case Media::Stop:  // sai do vídeo (no miniplayer, fecha o quadro); com um painel do player (ou o próximo vídeo) por cima é o B, que fecha o painel
+            if (playerPanel) { in.fired[Input::B] = true; what = "fecha o painel"; }
+            else if (onPlayer) { stopVideo(); what = "sai do video"; }
+            break;
+          case Media::Forward: case Media::Rewind:  // segura LT/RT: a busca por segurar do player (10 s por aperto, acelera segurando)
+            if (ctx == ctl::Ctx::Player) { remoteHold.press(ev.media == Media::Forward ? 1 : -1, now); what = "busca"; }
+            break;
+          case Media::Next: case Media::Prev: {  // o botão de próximo/anterior do contexto (LB/RB no player, nos Shorts e na Música); sem ele, nada
+            const ctl::Btn b = ctl::button(ctx, ev.media == Media::Next ? ctl::Act::NextItem : ctl::Act::PrevItem);
+            if (b != ctl::Btn::Count) { in.fired[ctl::inputIndex<Input>(b)] = true; what = "proximo/anterior"; }
+            break;
+          }
+          case Media::VolUp: case Media::VolDown: {  // o volume do app, como o do celular: o botão de volume do contexto (Shorts) ou o passo direto; só no player
+            if (!onPlayer) break;
+            phonectl::Ports ports; ports.volume = [&](int step) { screens.adjustVolume(now, step); };
+            phonectl::Event e; e.action = ev.media == Media::VolUp ? phonectl::Action::VolumeUp : phonectl::Action::VolumeDown;
+            phonectl::inject(e, in, ctx, ports); what = "volume";
+            break;
+          }
+          default: break;
+        }
+        if (what && ev.phase == xaminput::Phase::Down) LOG("remote: tecla %s (vk=0x%04X) -> %s", xaminput::mediaName(ev.media), (unsigned)ev.key.virtualKey, what);
+      }
+      remoteMedia.clear();
+      // FF/Rew: LT/RT segurados enquanto a tecla está apertada. Fora do player (ou com painel por cima) a busca cai; com o controle do SDL ligado ele reescreve LT/RT todo quadro
+      int dir = remoteHold.frame(now);
+      if (dir && (ctx != ctl::Ctx::Player || overlay || playerPanel)) { remoteHold = {}; dir = 0; }
+      if (dir) { in.held[Input::LT] = dir < 0; in.held[Input::RT] = dir > 0; remoteHeld = true; }
+      else if (remoteHeld) { remoteHeld = false; if (!pad) in.held[Input::LT] = in.held[Input::RT] = false; }
     }
     if (screens.volumeSaveAt && now >= screens.volumeSaveAt) { screens.volumeSaveAt = 0; saveSettings(); }
     if (!shutdownAt) shutdownGate = {};

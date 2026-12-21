@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.6] — 2026-12-21
+
+A fix release for 0.4.5.
+
+- Videos that stopped around the first minute, or right away in 720p, until the app was reopened ([#94](https://github.com/revive360/tube360/issues/94)): YouTube cuts some sessions after the first megabyte of every stream, and the app kept renewing the link on that same session. When the stream is refused now, the player opens a new session (up to twice per video) and goes on from where it stopped.
+- Xbox 360 Media Remote ([#13](https://github.com/revive360/tube360/issues/13)): OK selects (it reached the app as Start and opened the menu), Back and Title go back, Info opens the options. Play and Pause toggle pause, Stop leaves the video or closes the panel on top of it, fast-forward and rewind seek like the triggers (a tap jumps 10 s, holding speeds up), next and previous act like the bumpers, and Vol+ and Vol- change the app volume. Display, Mute and the digits do nothing yet. The Back key's code is inferred, since it never showed up in a log: if Back does nothing on your remote, attach `tube360.log` to #13. Thanks to arek0041-debug (Nextell_2077) for the log with every key and to theholyjosh1 for testing.
+- YouTube Music in the European Union ([#90](https://github.com/revive360/tube360/issues/90)): Music answered "No response from YouTube" because YouTube sent the app to its cookie consent page first. The app now sends the same consent answer that yt-dlp and ytmusicapi send without an account, so Music opens again. If it still fails, the log line says `codigo=consent_required`.
+- Player and Shorts: when the network drops, the notice now says there is no connection and offers to try again, instead of saying the chosen quality is not available. A Short that does not have the quality you picked plays in the nearest one, with no notice.
+- "Saved on this console" no longer pops up at the top while you watch without an account. It shows only when you save something yourself (Watch later, clearing the history or the list); a save that fails still warns you.
+
 ## [0.4.5] — 2026-12-18
 
 The first release since 0.4.1. Versions 0.4.2, 0.4.3 and 0.4.4 were never released on their own, so this entry covers everything since 0.4.1: the 0.4.4 and 0.4.5 work first, then what was ready for 0.4.3.
