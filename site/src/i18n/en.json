@@ -443,7 +443,10 @@
     "podcasts": "A Podcasts tab in Music, and an episode you stopped halfway picks up where it was.",
     "smooth_lists": "Smoother lists everywhere, placeholder cards while loading, and results while you type.",
     "stable_volume": "Stable volume, on by default: loud videos and songs come down to a common level.",
-    "comments_replies": "Comments beside the video, with replies, Top and Newest, and votes when signed in."
+    "comments_replies": "Comments beside the video, with replies, Top and Newest, and votes when signed in.",
+    "session_swap": "Videos that stopped around the first minute now carry on: the player opens a new YouTube session when the stream is cut.",
+    "media_remote": "Media Remote: OK, Back, Info, Play, Pause, Stop, fast-forward, rewind and volume work in the app.",
+    "music_eu": "YouTube Music opens again in the European Union."
   },
   "news_nav": "Updates",
   "native_playback": "Native H.264 + AAC",

@@ -239,6 +239,9 @@ RELEASE_TOPICS = (
     ("smooth_lists", r"^Lists and grids now scroll by time"),
     ("stable_volume", r"^Stable volume \(Settings"),
     ("comments_replies", r"^Comments, rebuilt"),
+    ("session_swap", r"^Videos that stopped around the first minute"),
+    ("media_remote", r"^Xbox 360 Media Remote \(\[#13\]"),
+    ("music_eu", r"^YouTube Music in the European Union"),
 )
 
 

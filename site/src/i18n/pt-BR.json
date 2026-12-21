@@ -443,7 +443,10 @@
     "podcasts": "Aba Podcasts na Música, e o episódio parado no meio continua de onde estava.",
     "smooth_lists": "Listas mais fluidas em tudo, cartões provisórios enquanto carrega e resultados enquanto você digita.",
     "stable_volume": "Volume estável, ligado por padrão: vídeos e músicas altos descem para um nível comum.",
-    "comments_replies": "Comentários ao lado do vídeo, com respostas, Principais e Mais recentes, e votos quando logado."
+    "comments_replies": "Comentários ao lado do vídeo, com respostas, Principais e Mais recentes, e votos quando logado.",
+    "session_swap": "Vídeos que paravam perto do primeiro minuto agora continuam: o player abre uma sessão nova do YouTube quando o fluxo é cortado.",
+    "media_remote": "Media Remote: OK, Back, Info, Play, Pause, Stop, avançar, voltar e volume funcionam no app.",
+    "music_eu": "O YouTube Music volta a abrir na União Europeia."
   },
   "news_nav": "Novidades",
   "native_playback": "H.264 + AAC nativos",
