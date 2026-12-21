@@ -33,8 +33,11 @@ struct LocalLibraryUI {
     LOG("local: save revision=%llu ok=%d later=%u history=%u",(unsigned long long)completed,ok,unsigned(library.later.size()),unsigned(library.history.size()));
     bool manual=manualSaveRevision && completed>=manualSaveRevision;
     if(manual)manualSaveRevision=0;
+    // Checkpoint do histórico (record() durante a reprodução) salvo: sem aviso, ele não foi pedido.
+    if(ok && !manual)return true;
     // Falhas dos checkpoints já passam pelo aviso de armazenamento.
     if(!ok && !manual && writer.available())return true;
+    LOG("local: aviso %s manual=%d",ok?"salvo":"falha",manual);
     toast=i18n::get(lang,ok?K::LocalSaved:K::LocalSaveFailed);until=now+(ok?2500:7000);return true;
   }
   void draw(gfx::Gfx& g,i18n::Lang lang) {

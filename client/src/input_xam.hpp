@@ -46,21 +46,58 @@ constexpr bool isPadVk(uint16_t vk) { return (vk & 0xFF00) == 0x5800; }
 // Botões do mapa do app, na MESMA ordem do enum de Input em main.cpp (main.cpp confere com static_assert).
 enum Btn { UP, DOWN, LEFT, RIGHT, A, B, X, Y, START, BACK, LB, RB, LT, RT, NONE = -1 };
 
-// Tecla do Media Remote -> botão do app. SÓ códigos com fonte pública: VK_PAD_* (o remote entra na mesma fila que o controle; fontes no relatório
-// da Frente X). Play, Pause, Stop, Info, Display e números NÃO têm código público confirmado para o remote do 360: ficam sem ação e o log
-// grava o vk de cada um (`input: vk desconhecido`). Só KEYDOWN e REPEAT agem; soltar a tecla não faz nada.
+// Teclas do Media Remote que não são botão do controle. Os códigos vêm do tube360.log anexado à issue #13 (arek0041-debug, 0.4.5 num console com o remote): Play
+// e Pause chegam como tecla de teclado (VK_PLAY, VK_PAUSE), o volume como VK_VOLUME_*, os dígitos como 0x30 a 0x39; Stop, avançar, voltar, próximo, anterior,
+// Info, Title e Display chegam na faixa 0x58xx dos botões do controle, mas com códigos que nenhum controle manda (por isso valem como remote mesmo com o SDL
+// vendo o controle). Todas mandam KEYDOWN, REPEAT (se segurar) e KEYUP.
+enum class Media { None, Play, Pause, Stop, Forward, Rewind, Next, Prev, VolUp, VolDown };
+inline Media mediaKey(uint16_t vk) {
+  switch (vk) {
+    case 0x00FA: return Media::Play;     // VK_PLAY
+    case 0x0013: return Media::Pause;    // VK_PAUSE
+    case 0x5876: return Media::Stop;
+    case 0x5878: return Media::Forward;
+    case 0x5879: return Media::Rewind;
+    case 0x587A: return Media::Next;     // o salto da direita
+    case 0x587B: return Media::Prev;     // o salto da esquerda
+    case 0x00AF: return Media::VolUp;    // VK_VOLUME_UP
+    case 0x00AE: return Media::VolDown;  // VK_VOLUME_DOWN
+    default: return Media::None;
+  }
+}
+// Segurar repete só o que é contínuo (volume, busca); Play, Pause, Stop e os saltos agem uma vez por aperto.
+constexpr bool repeats(Media m) { return m == Media::Forward || m == Media::Rewind || m == Media::VolUp || m == Media::VolDown; }
+constexpr const char* mediaName(Media m) {
+  constexpr const char* N[] = {"-", "Play", "Pause", "Stop", "avancar", "voltar", "proximo", "anterior", "volume+", "volume-"};
+  return N[(int)m];
+}
+// Nome da tecla do remote na faixa 0x58xx ("" se o código não é de remote): só para o log; quem não tem ação (Display) também aparece.
+inline const char* remoteKeyName(uint16_t vk) {
+  switch (vk) {
+    case 0x5875: return "Display"; case 0x5876: return "Stop"; case 0x5878: return "avancar"; case 0x5879: return "voltar"; case 0x587A: return "proximo";
+    case 0x587B: return "anterior"; case 0x587C: return "Info"; case 0x5887: return "Title";
+    default: return "";
+  }
+}
+
+// Tecla do Media Remote -> botão do app (o remote entra na mesma fila que o controle). OK chega como VK_PAD_START (log da #13, e dois testadores viram o
+// Menu abrir em vez de selecionar), então vale A; Back e Title voltam (B); Info abre as opções do contexto (View), que o Back do remote abria antes. Os outros
+// botões do controle (Menu, View, gatilhos, analógico) não existem no remote. Só KEYDOWN age, e REPEAT só nos direcionais (como no controle, só eles repetem):
+// o OK segurado por meio segundo não seleciona duas vezes.
 inline int remoteButton(uint16_t vk) {
   switch (vk) {
     case 0x5810: return UP;     // VK_PAD_DPAD_UP
     case 0x5811: return DOWN;   // VK_PAD_DPAD_DOWN
     case 0x5812: return LEFT;   // VK_PAD_DPAD_LEFT
     case 0x5813: return RIGHT;  // VK_PAD_DPAD_RIGHT
-    case 0x5800: return A;      // VK_PAD_A (OK)
-    case 0x5801: return B;      // VK_PAD_B (Voltar)
+    case 0x5800: return A;      // VK_PAD_A
+    case 0x5801: return B;      // VK_PAD_B
     case 0x5802: return X;      // VK_PAD_X
     case 0x5803: return Y;      // VK_PAD_Y
-    case 0x5814: return START;  // VK_PAD_START
-    case 0x5815: return BACK;   // VK_PAD_BACK
+    case 0x5814: return A;      // VK_PAD_START: o OK do remote (log da #13)
+    case 0x5815: return B;      // VK_PAD_BACK: o Back do remote (inferido: não está no log, mas dois testadores viram o Back abrir as opções, que é o View)
+    case 0x5887: return B;      // Title
+    case 0x587C: return BACK;   // Info (View: opções)
     default: return NONE;
   }
 }
@@ -68,7 +105,7 @@ inline int remoteButton(uint16_t vk) {
 // Nome só para o log (Windows VK; xenia-canary virtual_key.h): ajuda a ler o que o remote mandou sem ação mapeada.
 inline const char* vkName(uint16_t vk) {
   switch (vk) {
-    case 0x13: return "VK_PAUSE"; case 0x25: return "VK_LEFT"; case 0x26: return "VK_UP"; case 0x27: return "VK_RIGHT"; case 0x28: return "VK_DOWN";
+    case 0x13: return "VK_PAUSE"; case 0xFA: return "VK_PLAY"; case 0x25: return "VK_LEFT"; case 0x26: return "VK_UP"; case 0x27: return "VK_RIGHT"; case 0x28: return "VK_DOWN";
     case 0x21: return "VK_PRIOR"; case 0x22: return "VK_NEXT"; case 0x24: return "VK_HOME"; case 0x23: return "VK_END"; case 0x2D: return "VK_INSERT";
     case 0xA6: return "VK_BROWSER_BACK"; case 0xAC: return "VK_BROWSER_HOME"; case 0xAD: return "VK_VOLUME_MUTE"; case 0xAE: return "VK_VOLUME_DOWN";
     case 0xAF: return "VK_VOLUME_UP"; case 0xB0: return "VK_MEDIA_NEXT_TRACK"; case 0xB1: return "VK_MEDIA_PREV_TRACK"; case 0xB2: return "VK_MEDIA_STOP";
@@ -78,12 +115,33 @@ inline const char* vkName(uint16_t vk) {
   }
 }
 
+enum class Phase { Down, Repeat, Up };
+
 struct Event {
   char variant = '?';
   Keystroke key;
   Class cls = Class::Keyboard;
-  bool remoteAct = false;  // tecla de remote com botão mapeado: o main dispara `button` (só KEYDOWN/REPEAT)
+  bool remoteAct = false;  // tecla de remote com botão mapeado: o main dispara `button` (KEYDOWN; REPEAT só nos direcionais)
   int button = NONE;
+  Phase phase = Phase::Down;
+  Media media = Media::None;  // tecla de mídia (remote ou teclado USB), em qualquer fase; fora do controle
+  bool mediaAct = false;      // `media` deve agir agora: KEYDOWN, ou REPEAT de tecla que repete. Soltar só interessa à busca (Hold)
+};
+
+// FF e Rew seguram LT/RT (a busca por segurar do player) enquanto a tecla está apertada: o app chama `frame` uma vez por quadro e põe o gatilho segundo a direção
+// devolvida (1 avançar, -1 voltar, 0 solto). Aperto e soltura no mesmo quadro (quadro lento) ainda seguram um quadro inteiro, senão o player nunca veria o gatilho.
+// Se o KEYUP se perder, solta sozinho depois de FAILSAFE_MS sem aperto nem repetição.
+struct Hold {
+  static constexpr uint64_t FAILSAFE_MS = 1500;
+  int dir = 0; bool seen = false, ending = false; uint64_t lastMs = 0;
+  void press(int d, uint64_t nowMs) { if (d != dir) seen = false; dir = d; ending = false; lastMs = nowMs; }
+  void release() { ending = dir != 0; }
+  int frame(uint64_t nowMs) {
+    if (!dir) return 0;
+    if ((ending && seen) || nowMs - lastMs > FAILSAFE_MS) { dir = 0; seen = ending = false; return 0; }
+    seen = true;
+    return dir;
+  }
 };
 
 constexpr const char* btnName(int b) {
@@ -259,14 +317,21 @@ class Selector {
     const bool orphanUp = pad && up && !seenDown;
     if (pad && !up && !seenDown && down_.size() < 64) down_.push_back(k.virtualKey);
     const bool remoteFlag = remoteBit && (k.flags & remoteBit);
+    const bool remoteOnly = *remoteKeyName(k.virtualKey) != 0;  // 0x58xx que nenhum controle manda: não é eco do controle, mesmo com o SDL vendo botão
+    const bool repeat = k.flags & 0x0004;
     // O remote chega na mesma fila que o controle, com os mesmos VK_PAD_*. Sem o valor do bit REMOTE (nenhuma fonte pública), o que o distingue é o
     // controle lido pelo SDL não ter mexido há pouco: botão que a fila entrega e o SDL não viu é do remote (ou de um controle que o SDL não enxerga,
     // e aí também vale como entrada).
-    if (remoteFlag || (pad && !padBusy && !orphanUp)) e.cls = Class::Remote;
+    if (remoteFlag || remoteOnly || (pad && !padBusy && !orphanUp)) e.cls = Class::Remote;
     else e.cls = pad ? Class::Pad : Class::Keyboard;
+    e.phase = up ? Phase::Up : repeat ? Phase::Repeat : Phase::Down;
     if (e.cls == Class::Remote && !up) {
       e.button = remoteButton(k.virtualKey);
-      e.remoteAct = e.button != NONE;
+      e.remoteAct = e.button != NONE && (!repeat || e.button <= RIGHT);
+    }
+    if (e.cls != Class::Pad) {
+      e.media = mediaKey(k.virtualKey);
+      e.mediaAct = e.media != Media::None && (e.phase == Phase::Down || (e.phase == Phase::Repeat && repeats(e.media)));
     }
     char extra[24] = "";
     if (k.flags & ~(uint16_t)0x0007) std::snprintf(extra, sizeof extra, " extras=0x%04X", (unsigned)(k.flags & ~(uint16_t)0x0007));
@@ -282,6 +347,7 @@ class Selector {
       ++padLogged_;
       note("pad vk=0x%04X flags=0x%04X classe=%s controle_ocupado=%d sdl_ha_ms=%lld acao=%s (variante %s)", (unsigned)k.virtualKey, (unsigned)k.flags, className(e.cls), padBusy ? 1 : 0,
            padAgeMs == UINT64_MAX ? -1LL : (long long)padAgeMs, e.remoteAct ? btnName(e.button) : "-", v.name);
+      if (remoteOnly) lines.back() += std::string(" = ") + remoteKeyName(k.virtualKey);
     }
     // vk que o app não entende: um por código, para o teste final dizer o que o remote mandou. Texto digitado nunca entra (unicode imprimível).
     const bool text = textinput::printable(k.unicode) || k.virtualKey == textinput::VK_BACK || k.virtualKey == textinput::VK_RETURN ||

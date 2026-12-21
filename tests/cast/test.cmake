@@ -9,6 +9,11 @@ target_include_directories(member-playback-test PRIVATE "${CMAKE_CURRENT_LIST_DI
   "${CMAKE_CURRENT_LIST_DIR}/../../client/third_party")
 target_link_libraries(member-playback-test PRIVATE tube360-cast tube360-yt tube360-ffmpeg SDL3::SDL3)
 
+add_executable(manual-network-test EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/../player/manual_network.cpp")
+target_include_directories(manual-network-test PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../client/src"
+  "${CMAKE_CURRENT_LIST_DIR}/../../client/third_party")
+target_link_libraries(manual-network-test PRIVATE tube360-cast tube360-yt tube360-ffmpeg SDL3::SDL3)
+
 add_executable(cast-test-app EXCLUDE_FROM_ALL
   $<TARGET_OBJECTS:tube360-main>
   "${CMAKE_CURRENT_LIST_DIR}/../../client/src/cast/discovery.cpp"

@@ -7,7 +7,8 @@
 namespace player {
 
 inline void Player::directFailed() {
-  if (playback::manual(videoMode)) { error = "manual_quality_failed"; state = FAILED; return; }
+  // Rede, relógio e vídeo removido têm aviso próprio; "qualidade" só quando a rede funcionava e a fonte escolhida não se sustentou.
+  if (playback::manual(videoMode) && failureKind == FAIL_CONSOLE) { error = "manual_quality_failed"; state = FAILED; return; }
   if (!stop) {
     LOG("console: opcoes diretas esgotadas");
     consoleFailure = true;
@@ -76,6 +77,10 @@ inline void Player::decodeOriginal() {
     file.aheadEnabled=true;
     return result;
   };
+  if (freshSession.exchange(false)) {
+    LOG("console: sessao de visitante nova (troca %d de 2)", sessionSwaps);
+    youtube.reset(); transport.reset();
+  }
   if (!youtube) {
     transport = yt::https(&stop);
     youtube = std::make_unique<yt::Client>(*transport, cacheBase);
@@ -133,6 +138,22 @@ inline void Player::decodeOriginal() {
     }
   }
   if (stop) return;
+  if (media.status == "OK" && shortForm && playback::manual(videoMode) && (media.video.url.empty() || !(media.qualityModes&(1u<<videoMode))) && media.hls.empty()) {
+    // Short é vertical: a qualidade manual que não existe nele cai sozinha na mais próxima (empate, a menor), sem aviso.
+    int best = playback::AUTO, want = playback::fixedHeight(videoMode), gap = 1 << 30;
+    for (int m = playback::FIXED720; m < playback::COUNT; ++m) {
+      if (!(media.qualityModes&(1u<<m))) continue;
+      int d = std::abs(playback::fixedHeight(m) - want);
+      if (d < gap || (d == gap && playback::fixedHeight(m) < playback::fixedHeight(best))) { gap = d; best = m; }
+    }
+    LOG("qualidade: Short sem %s; usando %s", playback::modeName(videoMode), playback::modeName(best));
+    videoMode = best; presentFps = playback::rate(videoMode);
+    media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse(),stableOn);
+    capSource();
+    validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
+    cachedVideoMode = videoMode;
+    if (stop) return;
+  }
   if (sourceLimit < quality) LOG("qualidade: saida SD %dp, teto automatico da fonte %dp (sem subir acima)", outputHeight.load(), sourceLimit);
   qualityAvailable=media.qualityModes;qualityModesReady=true;
   if (media.status != "OK") {
@@ -717,6 +738,10 @@ inline void Player::decodeOriginal() {
   if (memberVideo && forbidden) {
     LOG("console: video de membros HTTP=403; encerrando sem renovar URL");
     error = accountRefusal.empty() ? "members_unsupported" : "console"; renew = consoleFailure = false; state = FAILED; return;
+  }
+  if (forbidden && sessionSwaps < 2) {
+    LOG("console: HTTP 403 fora de membros; renovando com sessao nova");
+    ++sessionSwaps; freshSession = true; renew = true; return;
   }
   if ((forbidden || ((media.ttl || media.expiresAt) && SDL_GetTicks() >= validUntil))) { renew = true; return; }
   if (r < 0) {

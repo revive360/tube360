@@ -63,6 +63,7 @@ struct Player {
   int quality = 720;
   std::atomic<int> outputHeight{0};  // altura do framebuffer, gravada pela thread principal antes de start(); 0 = desconhecida
   int videoMode = playback::AUTO, cachedVideoMode = -1;
+  bool shortForm = false;  // Short: qualidade manual ausente cai na mais próxima, sem aviso
   std::string audioSelection = "original", cachedAudio;
   bool cachedStable = true;  // a opção do /player em cache: a faixa DRC só entra com o Volume estável ligado (vale a partir do próximo /player)
   std::vector<yt::AudioTrack> audioTracks;
@@ -97,6 +98,12 @@ struct Player {
   const char* failureCode() const { int k = failureKind; return k == FAIL_OFFLINE ? "offline" : k == FAIL_CLOCK ? "clock" : k == FAIL_GONE ? "gone" : "console"; }
   bool refreshed = false;
   bool sameUrlRetry = false;  // vídeo de membros: o 403 foi passageiro, a renovação reaproveita a mesma URL
+  // 403 fora de membros: o YouTube marca algumas sessões de visitante e corta todo pedido a partir de 1 MiB, com qualquer cliente e URL
+  // nova; só uma sessão nova escapa. A renovação troca a sessão (cookies e Visitor-Id), até duas vezes por vídeo: a conta só zera quando
+  // o vídeo muda, para a retomada automática e a troca de qualidade não somarem trocas no mesmo vídeo.
+  std::atomic<bool> freshSession{false};
+  int sessionSwaps = 0;
+  bool mayRenew() const { return !refreshed || freshSession; }
   std::string cacheBase, requestLanguage = "en";
   std::shared_ptr<yt::ConsoleAccount> memberAccount;
   bool memberVideo = false;
@@ -311,7 +318,7 @@ struct Player {
     if(newQualitySession) observed1080Ms=0;
     if(newQualitySession)qualityRecovery=playback::QualityRecovery(SDL_GetTicks());
     memberVideo = members || (vid == id && memberVideo);
-    if (vid != id) accountRefusal.clear();
+    if (vid != id) { accountRefusal.clear(); sessionSwaps = 0; }  // depois do halt: a decodificação grava sessionSwaps
 
     tempo.reset(speed);
     if (mode >= 0) videoMode=mode;
@@ -518,7 +525,7 @@ struct Player {
     wantedOffsetMs = (int)std::lround(nestOffset * 1000);
     if (refreshed && shownFrames > 150) refreshed = false;
     if (!paused && (renew || consoleFailure)) {
-      if (renew && !refreshed) {
+      if (renew && mayRenew()) {
         LOG("console: renovando URL em %.3f s", position());
         start(id, position(), title, duration, quality, speakerRequested, true);
       } else { if (audio) SDL_PauseAudioStreamDevice(audio); error = failureCode(); state = FAILED; consoleFailure = renew = false; }
