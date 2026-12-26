@@ -159,7 +159,10 @@ inline void UiContext::playerInput(uint64_t now, int optionCount) {
       toast = tr(K::PlayerLiveSeek); toastUntil = now + 2500;
     } else if (pl.state != player::FAILED) {
       double to = std::clamp(pl.position() + jump, 0.0, pl.duration > 0 ? std::max(0.0, pl.duration - 3) : 1e9);
+      const bool paused=pl.paused;
       startVideo(playing, to, playerFromRemote);
+      pl.setPaused(paused);
+      LOG("player: seek target=%.3f paused=%d",to,int(paused));
     }
     any = true;
   }

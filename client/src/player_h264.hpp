@@ -348,7 +348,7 @@ inline void Player::decodeOriginal() {
     return h264::dropAtRate(std::llround((pts - phase) * av_q2d(base) * sourceRate),sourceRate,speed==1 ? 30 : target);
   };
   uint64_t ns = 0, copyNs = 0, flushNs = 0, since = SDL_GetTicks();
-  int directFrames = 0, skippedLoopPackets = 0;
+  int directFrames = 0, nonrefFilterPackets = 0;
   int queueHeight = 0;
   size_t memoryFloor = SIZE_MAX;
   double videoSeconds = 0, handoffFloor = -1;
@@ -369,7 +369,7 @@ inline void Player::decodeOriginal() {
     bool video = codec == s.video;
     if (video && packet) {
       ++packets;
-      if (codec->skip_loop_filter==AVDISCARD_ALL) ++skippedLoopPackets;
+      if (codec->skip_loop_filter==AVDISCARD_NONREF) ++nonrefFilterPackets;
       AVRational base = input.fmt->streams[input.vi]->time_base;
       if (packet->duration > 0) {
         double measured = 1.0 / (packet->duration * av_q2d(base));
@@ -398,8 +398,8 @@ inline void Player::decodeOriginal() {
       if (!std::isfinite(origin)) origin = pts;
       pts -= origin;
       if (live) pts = std::remainder(pts, double(1LL<<33)/90000);
-      if (!std::isfinite(pts) || f->decode_error_flags) {
-        LOG("decod: quadro %s invalido, pts %.3f, flags %d", video ? "AVC" : "AAC", pts, f->decode_error_flags);
+      if (!std::isfinite(pts) || f->decode_error_flags || (video && (f->flags & AV_FRAME_FLAG_CORRUPT))) {
+        LOG("decod: quadro %s invalido, pts %.3f, flags %d, frame_flags %d", video ? "AVC" : "AAC", pts, f->decode_error_flags, f->flags);
         return AVERROR_INVALIDDATA;
       }
       if (video) {
@@ -555,8 +555,8 @@ inline void Player::decodeOriginal() {
       LOG("qualidade: %s %dp %.3f fps, alvo %d, %.1f fps na TV, pacotes %d, decodificados %d, filtrados %d, decode %.1f ms/s de video, copia %.2f ms/quadro, perdidos +%lld",
           broadcast || liveSeq ? "live" : "VOD", actualHeight.load(), sourceRate, presentFps.load(), displayRate, packets, decoded, filtered,
           videoSeconds > 0 ? ns / 1e6 / videoSeconds : 0, count ? copyNs / 1e6 / count : 0, lost - previousLost);
-      LOG("decod-memoria: direto %d/%d, flush %.3f ms/quadro, loop ALL %d/%d pacotes, tipo %d, workers %d",
-          directFrames,count,count ? flushNs/1e6/count : 0,skippedLoopPackets,packets,s.video ? s.video->active_thread_type : 0,threads);
+      LOG("decod-memoria: direto %d/%d, flush %.3f ms/quadro, loop NONREF %d/%d pacotes, tipo %d, workers %d",
+          directFrames,count,count ? flushNs/1e6/count : 0,nonrefFilterPackets,packets,s.video ? s.video->active_thread_type : 0,threads);
 #ifdef __XSDK__
       size_t freeMemory = video::titleFreeBytes(); memoryFloor = std::min(memoryFloor,freeMemory);
       LOG("decod-orcamento: livres %u MiB, minimo amostrado %u MiB, fila teto %d",
@@ -711,7 +711,7 @@ inline void Player::decodeOriginal() {
         LOG("qualidade: opcoes locais esgotadas sob pressao; %d janelas, rede %d, fila %d",slow,(int)networkPressure,minimum);
         slow=0;
       }
-      since = SDL_GetTicks(); count = packets = decoded = filtered = directFrames = skippedLoopPackets = 0; ns = copyNs = flushNs = 0; videoSeconds = 0;
+      since = SDL_GetTicks(); count = packets = decoded = filtered = directFrames = nonrefFilterPackets = 0; ns = copyNs = flushNs = 0; videoSeconds = 0;
     }
   }
   if (reader) {

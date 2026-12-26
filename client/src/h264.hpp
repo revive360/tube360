@@ -126,7 +126,8 @@ struct Stream {
       if (!(fps>0)) fps=sourceRate;
       policy=enable1080Profile ? playback::h264Policy(height,fps,fullLoopFilter,threads,presentRate) : playback::H264Policy{threads,false,false};
       threads=policy.threads;
-      ctx->skip_loop_filter=policy.skipLoop ? AVDISCARD_ALL : AVDISCARD_DEFAULT;
+      // Keep reference pictures filtered so prediction errors cannot accumulate across frames.
+      ctx->skip_loop_filter=policy.skipLoop ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
     }
     ctx->thread_count = threads;
     ctx->thread_type = id==AV_CODEC_ID_H264 && policy.spread ? FF_THREAD_FRAME : threadType;

@@ -610,6 +610,7 @@ struct Input {
 #include "sponsorblock_ui.hpp"
 #include "search_ui.hpp"
 #include "input_xam.hpp"  // fila de teclas do XAM autodiagnosticada (Frente X)
+#include "playback_activity.hpp"
 #include "player_c123.hpp"  // C1 C2 C3
 #include "ui_context.hpp"
 #include "ui_home.hpp"
@@ -1083,6 +1084,7 @@ int run(int argc, char** argv) {
   if (const char* text=std::getenv("XT_SEARCH_TEXT")) query=text;
   if (g.win) SDL_StartTextInput(g.win);
 #endif
+  playback_activity::KeepAwake playbackAwake;
   uint64_t historyAt = 0; std::string historyVideo; bool historyStarted = false;
   auto recordLocal = [&]() {
     // Podcast guarda onde parou no histórico local só sem conta (com conta o YouTube guarda e a Biblioteca não enche de episódios); música não entra
@@ -1219,10 +1221,14 @@ int run(int argc, char** argv) {
     playerUI.panel=PlayerUI::QUALITY;playerUI.panelSel=offeredQualities.index(settings.videoMode);playerUI.touch(SDL_GetTicks());
     qualityHelpLines=gfx::wrap(g,ui::F_SMALL,tr(K::ManualQualityHelp),648,2);
   };
-  auto sponsorSeek = [&](sponsorblock::Action action) {
+  auto sponsorSeek = [&](sponsorblock::Action action, bool automatic=false) {
     bool paused=pl.paused;
+    const PlayerUI previousControls=playerUI;
     LOG("SponsorBlock: %s %.3f -> %.3f",action.kind==sponsorblock::Action::UNDO ? "undo" : "skip",pl.position(),action.target);
     startVideo(playing,action.target,playerFromRemote); pl.setPaused(paused);
+    // An automatic skip is not an input event. Keep hidden controls hidden and
+    // retain an already open menu/deadline; manual skip/undo keeps normal feedback.
+    if(automatic)playerUI=previousControls;
   };
   auto stopVideo = [&]() {
     seekHold.cancel();
@@ -2122,7 +2128,7 @@ int run(int argc, char** argv) {
       LOG("SponsorBlock: %u trechos pos=%.3f estado=%d %s",(unsigned)sponsors.segments.size(),pl.position(),(int)pl.state,sponsorWorker.diagnostic.line().c_str());
     if ((screen==PLAYER||mini) && !pl.live && !nav.musicNow && !shutdownAt) {
       auto action=sponsors.update(pl.position(),pl.duration,now,settings.sponsorBlock,pl.state==player::PLAYING && !pl.paused);
-      if (action) sponsorSeek(action);
+      if (action) sponsorSeek(action,true);
     }
     int optionCount = behindLive ? PlayerUI::COUNT : PlayerUI::EDGE;
     if (playerUI.selected >= optionCount) playerUI.selected = PlayerUI::CHANNEL;
@@ -2491,6 +2497,7 @@ int run(int argc, char** argv) {
     if (sleep.active && screen == PLAYER && nav.musicNow) {
       screens.musicSleepDraw(sleepLeft);
     }
+    playbackAwake.update(now, (screen == PLAYER || mini) && pl.state == player::PLAYING && !pl.paused.load() && !pl.playingAudio && !shutdownAt);
     if (mini) miniplayerDraw(g, settings.lang, dearrow::title(playing.id, !captions.title.empty() ? captions.title : pl.title.empty() ? playing.title : pl.title, true), pl.position(), pl.duration,
                              pl.paused, pl.waiting(), screen == HOME || screen == NAV, now, miniSince, t, ui::RAIL + (ui::large ? 270.f : 200.f) * railOpen);
     auto storageWarning=storageToast.update(now);

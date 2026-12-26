@@ -24,7 +24,7 @@ inline QueueBudget decodeQueue(int height, double fps, size_t freeBytes, int pre
   // P: 1080p60 (aposta, mesmo interruptor `spread1080p60`): fila 24/12 (400 ms a 60 fps); 14 superfícies extras de 4 MiB + 64 MiB retidos.
   if (playback::spread1080p60 && playback::source1080p60(height,fps,presentFps) && freeBytes >= (128u << 20)) return {24,12};
   // O-player: 720p60 apresentado a 60 fps usa a fila 16/8 junto da política espalhada (mesmo interruptor).
-  if (playback::spread720p60 && playback::source720p60(height,fps,presentFps) && freeBytes >= (96u << 20)) return {16,8};
+  if (presentFps > 30 && playback::spread720p60 && playback::source720p60(height,fps,presentFps) && freeBytes >= (96u << 20)) return {16,8};
   return {};
 }
 }
