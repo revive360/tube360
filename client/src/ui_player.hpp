@@ -96,7 +96,7 @@ inline void UiContext::soundPanelInput(SoundPanel& p, uint64_t now) {
 inline void UiContext::soundPanelDraw(const SoundPanel& p, uint64_t now) {
   (void)now;
   const float w = 720, h = 330, x = (ui::W - w) / 2, y = 190;
-  gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.55f});
+  gfx::screenFill(g,{0, 0, 0, 0.55f});
   gfx::shadow(g, x, y + 10, w, h, 24, 32, 0.6f);
   gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
   gfx::text(g, ui::F_BIG, tr(K::Sound), x + 36, y + 28, ui::TEXT);
@@ -386,9 +386,10 @@ inline void UiContext::playerShelfDraw(uint64_t now) {
   auto shade = [&](float a) { Color c = ink; c.a = a; return c; };
   // Escurecimento em dois degraus com cortes em pixel inteiro (corte fracionário deixava uma linha fina atravessando a tela).
   const float y1 = snapY(g, std::round(ui::H * .38f)), y2 = snapY(g, std::round(ui::H * .62f));
-  gfx::vgrad(g, 0, 0, ui::W, y1, shade(.15f), shade(.55f));
-  gfx::vgrad(g, 0, y1, ui::W, y2 - y1, shade(.55f), shade(.96f));
-  gfx::rect(g, 0, y2, ui::W, ui::H - y2, shade(.96f));
+  const float frameY1 = y1 * g.scale + g.insetY, frameY2 = y2 * g.scale + g.insetY;
+  gfx::screenVgradBand(g, 0, frameY1, shade(.15f), shade(.55f));
+  gfx::screenVgradBand(g, frameY1, frameY2, shade(.55f), shade(.96f));
+  gfx::screenVgradBand(g, frameY2, g.extent.height, shade(.96f), shade(.96f));
   // abas
   const K names[3] = {K::PlayerShelfNext, K::PlayerShelfChannel, K::PlayerShelfRelated};
   float tx = rtl ? ui::W - left : left;
@@ -551,7 +552,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
   }
   if (shortScene) { shortsDraw(now, t); if (playerUI.panel == PlayerUI::NONE) return; }
   else {
-    gfx::rect(g, 0, 0, ui::W, ui::H, rgb(0x000000), 0);
+    gfx::screenFill(g,rgb(0x000000));
     float scale=g.scale, scaleX=g.scaleX, insetX=g.insetX, insetY=g.insetY;
     g.scaleX=g.scale=1; g.insetX=g.insetY=0;
     gfx::rect(g,0,0,g.extent.width,g.extent.height,rgb(0x000000));
@@ -589,9 +590,10 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     captionLimit = std::min(482.f, hintY - 12);
     // Degradê de fundo: já forte na linha das dicas (alfa ~0,6 no topo delas, ~0,8 no título), para o texto passar de 4,5:1 até sobre vídeo claro.
     const float s0 = snapY(g, std::max(0.f, hintY - 100)), s1 = snapY(g, hintY - 20), s2 = snapY(g, titleY);  // emendas em pixel inteiro
-    gfx::vgrad(g, 0, s0, ui::W, s1 - s0, {0,0,0,0}, {0,0,0,.5f});
-    gfx::vgrad(g, 0, s1, ui::W, s2 - s1, {0,0,0,.5f}, {0,0,0,.82f});
-    gfx::vgrad(g, 0, s2, ui::W, 720 - s2, {0,0,0,.82f}, {0,0,0,.9f});
+    const float frameS0 = s0 * g.scale + g.insetY, frameS1 = s1 * g.scale + g.insetY, frameS2 = s2 * g.scale + g.insetY;
+    gfx::screenVgradBand(g, frameS0, frameS1, {0,0,0,0}, {0,0,0,.5f});
+    gfx::screenVgradBand(g, frameS1, frameS2, {0,0,0,.5f}, {0,0,0,.82f});
+    gfx::screenVgradBand(g, frameS2, g.extent.height, {0,0,0,.82f}, {0,0,0,.9f});
     // A dica do botão de pausar (foco inicial da linha de ícones) vai ao lado da ilha da esquerda quando cabe entre as duas ilhas; em cima
     // dela cobria o começo da barra de progresso (a bolinha no começo do vídeo). Sem espaço (4:3), fica em cima e a meta começa depois dela.
     static float metaShiftDrawn = -1;  // largura com que a meta foi composta pela última vez
@@ -776,7 +778,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
   }
   if (playerUI.panel==PlayerUI::SPEED_PANEL) {
     float w=ui::large ? std::min(760.f,ui::W-80) : 580, x=(ui::W-w)/2, y=155, h=370, step=(w-72)/4;
-    gfx::rect(g,0,0,ui::W,ui::H,{0,0,0,.55f}); gfx::shadow(g,x,y+10,w,h,24,32,.6f);
+    gfx::screenFill(g,{0,0,0,.55f}); gfx::shadow(g,x,y+10,w,h,24,32,.6f);
     gfx::rect(g,x,y,w,h,ui::SURFACE,24); gfx::text(g,ui::F_BIG,tr(K::PlaybackSpeed),x+36,y+26,ui::TEXT);
     for (int i=0;i<8;++i) {
       float bx=x+36+(i%4)*step,by=y+105+(i/4)*66; bool focus=playerUI.panelSel==i;
@@ -795,7 +797,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
   } else if (playerUI.panel != PlayerUI::NONE) {
     bool list=playerUI.panel==PlayerUI::TRACKS || playerUI.panel==PlayerUI::QUALITY;
     float w = 720, h = playerUI.panel==PlayerUI::QUALITY?490:list?430:330, x = (ui::W - w) / 2, y = playerUI.panel==PlayerUI::QUALITY?100:list?140:190;
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.55f});
+    gfx::screenFill(g,{0, 0, 0, 0.55f});
     gfx::shadow(g, x, y + 10, w, h, 24, 32, 0.6f);
     gfx::rect(g, x, y, w, h, ui::SURFACE, 24);
     bool ccPanel = playerUI.panel == PlayerUI::CAPTIONS;
@@ -859,7 +861,7 @@ inline void UiContext::playerDraw(uint64_t now, double t, int optionCount, bool 
     hint(g, hx, y + 206, "B", XB, tr(K::Close));
   }
   if (nextAt) {
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.6f});
+    gfx::screenFill(g,{0, 0, 0, 0.6f});
     float w = 800, h = 300, x = (ui::W - w) / 2, y = (ui::H - h) / 2;
     gfx::shadow(g, x, y + 12, w, h, 24, 32, 0.6f);
     gfx::rect(g, x, y, w, h, ui::SURFACE, 24);

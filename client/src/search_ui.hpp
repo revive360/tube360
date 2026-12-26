@@ -134,7 +134,7 @@ struct SearchUI {
     }
     void draw(gfx::Gfx& g,Thumbs& thumbs,Worker& thumbsWorker,uint64_t frame,const std::string& query,const char* const* keys,i18n::Lang lang,i18n::Lang keyboard,bool music,bool railFocus,double t) {
         auto tr=[&](K key) { return i18n::get(lang,key); };
-        gfx::rect(g,0,0,ui::W,ui::H,ui::alpha(ui::BG,0.55f));
+        gfx::screenFill(g,ui::alpha(ui::BG,0.55f));
         gfx::textBox(g,ui::F_BIG,tr(K::Search),ui::X0,40,ui::W-200,ui::TEXT);
         if (!music) hint(g,ui::W-250,52,"LB",XG,tr(K::SearchFilters));
         float fx=ui::X0, fy=112, fw=ui::W-200;
@@ -198,7 +198,7 @@ struct SearchUI {
     }
     void drawFilters(gfx::Gfx& g,i18n::Lang lang) {
         auto tr=[&](K key) { return i18n::get(lang,key); };
-        gfx::rect(g,0,0,ui::W,720,{0,0,0,0.88f});
+        gfx::screenFill(g,{0,0,0,0.88f});
         float w=std::min(860.f,ui::W-160), x=(ui::W-w)/2;
         gfx::rect(g,x,54,w,612,ui::SURFACE,28);
         gfx::textBox(g,ui::F_BIG,tr(K::SearchFilters),x+32,80,w-64,ui::TEXT);
