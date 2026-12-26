@@ -41,7 +41,19 @@ inline void UiContext::homeInput(uint64_t now) {
     else if ((in.hit(Input::DOWN) || in.hit(Input::A)) && hasItems) zone = 0;
   } else {
     if (in.hit(Input::LEFT)) { if (grid.gridPosition(cur.sel)>0) grid.moveGrid(cur.sel,-1,0); else { railFocus = true; railSel = inResults ? 1 : 0; } }
-    if (in.hit(Input::RIGHT)) grid.moveGrid(cur.sel,1,0);
+    if (in.hit(Input::RIGHT) && hasItems) {
+      grid.moveGrid(cur.sel,1,0);
+      const auto& row = grid.rows[grid.gridRow(cur.sel)];
+      const auto& last = cur.feed.items[row.items.back()];
+      if (row.carousel && last.shelfMore && grid.gridPosition(cur.sel) + 3 >= (int)row.items.size()) {
+        if (!cur.feed.loadingMore && !cur.feed.loading) {
+          cur.feed.loadingMore = true;
+          cur.feed.pendingShelf = last.id;
+          requestFeed(cur, 0, false, n, true);
+        }
+        if (cur.feed.pendingShelf == last.id && cur.sel == previousSel) cur.feed.advanceShelf = true;
+      }
+    }
     if (in.hit(Input::DOWN)) grid.moveGrid(cur.sel,0,1);
     // rolagem sem fim: perto do fim da grade, pede a próxima página
     bool nearEnd=!hasItems || cur.sel>=n-8;

@@ -107,7 +107,7 @@ struct Player {
   std::string cacheBase, requestLanguage = "en";
   std::shared_ptr<yt::ConsoleAccount> memberAccount;
   bool memberVideo = false;
-  std::string accountRefusal;  // "private" | "age": o vídeo só abre pela conta e ela também não conseguiu; troca a mensagem de membros
+  std::string accountRefusal;  // "login" | "private" | "age": o vídeo só abre pela conta e ela também não conseguiu; troca a mensagem de membros
   // `client`: o cliente de quem chama (a Música tem o próprio e nenhum vídeo tocou antes); sem ele, o do vídeo.
   std::string memberResponse(yt::Client* client = nullptr) {
     if (!memberVideo || !memberAccount || !memberAccount->active()) return {};
@@ -118,7 +118,7 @@ struct Player {
     auto reply = memberAccount->request(path);
     return reply.ok() ? std::move(reply.body) : std::string{};
   }
-  // Resposta do player da conta para o retry de vídeo privado/idade: marca o vídeo como "da conta" só se ela respondeu (vazia = sem conta).
+  // Resposta do player da conta para o retry de login/privado/idade: marca o vídeo como "da conta" só se ela respondeu (vazia = sem conta).
   std::string memberResponse2(const std::string& refused) {
     memberVideo = true;
     auto body = memberResponse();

@@ -160,8 +160,8 @@ struct ItemGrid {
   }
 };
 
-struct Video { std::string id, channel, views, title, date, section; int dur = -1; double pos = 0; yt::Membership members = yt::Membership::None; bool shortForm = false, live = false; };
-struct Feed { std::string title; std::vector<Video> items; bool cached = false, loading = false; K error = K::None; std::string errorDetail; bool more = true, loadingMore = false, direct = false; size_t firstPage = 0; ItemGrid layout; };  // firstPage: itens da 1ª página (0 = não sabido); a atualização por trás só vale com o foco dentro dela
+struct Video { std::string id, channel, views, title, date, section; int dur = -1; double pos = 0; yt::Membership members = yt::Membership::None; bool shortForm = false, live = false, shelfMore = false; };
+struct Feed { std::string title; std::vector<Video> items; bool cached = false, loading = false; K error = K::None; std::string errorDetail; bool more = true, loadingMore = false, direct = false; size_t firstPage = 0; ItemGrid layout; std::string pendingShelf; bool advanceShelf = false; };  // firstPage: itens da 1ª página (0 = não sabido); a atualização por trás só vale com o foco dentro dela
 struct Shelf { std::string title, query; Feed feed; int sel = 0; std::string kind = "search"; uint64_t stamp = 0; uint64_t tryAt = 0; bool failed = false; };  // tryAt: quando o último pedido da lista saiu (ms); failed: ele falhou
 
 
@@ -188,6 +188,7 @@ static void parseFeed(const std::vector<uint8_t>& raw, Feed& feed) {
     if (f.size() > 7) v.shortForm = f[7] == "short";
     if (f.size() > 8) v.section = f[8];
     if (f.size() > 9) v.date = f[9];
+    v.shelfMore = f.size() > 10 && f[10] == "1";
     feed.items.push_back(v);
   }
 }
@@ -285,6 +286,7 @@ struct Worker {
       bool feedJob = j.kind == 0 || j.kind == 1 || j.kind == 3;
       if (feedJob) accountPath = "/api/feed?kind=" + j.feedKind + "&offset=" + std::to_string(j.offset) +
           "&fresh=" + (j.fresh ? "1" : "0") + "&lang=" + i18n::code(j.lang);
+      if (j.kind == 0 && !j.query.empty()) accountPath += "&shelf=" + j.query;
       bool accountRoute = consoleAccount && yt::ConsoleAccount::supports(accountPath);
       if (accountRoute && j.backend != consoleAccount->revision()) continue;
       r.accountRoute = accountRoute; r.backend = j.backend;
@@ -865,6 +867,7 @@ int run(int argc, char** argv) {
       for(const auto& e:shelf.kind=="local_later"?localUI.library.later:localUI.library.history){Video v;v.id=e.id;v.title=e.title;v.channel=e.channel;v.dur=e.duration;v.pos=localUI.library.position(e.id);shelf.feed.items.push_back(v);}return;
     }
     Job j{kind, shelf.query, shelf.stamp, fresh, offset}; j.lang = settings.lang; j.feedKind = shelf.kind;
+    if (offset) j.query = shelf.feed.pendingShelf; else shelf.feed.pendingShelf.clear();
     j.native = !offset && (shelf.kind == "search" || (shelf.kind == "home" && !account.signedIn()));
     worker.add(j, front);
   };
@@ -1206,8 +1209,9 @@ int run(int argc, char** argv) {
     mini = false; backTo = screen == PLAYER ? HOME : screen; screen = PLAYER; playerUI.reset(SDL_GetTicks());
     LOG("miniplayer: ampliado (%s, %.1f s)", playing.id.c_str(), pl.position());
   };
-  auto requestVideo = [&](const Video& v,double t=0) {
+  auto requestVideo = [&](const Video& v,double t=-1) {
     if (mini && v.id == playing.id && t <= 0) { miniExpand(); return; }  // o vídeo do quadro: amplia, não recomeça
+    if(t<0)t=std::isfinite(v.pos) && v.pos>0 && (v.dur<=0 || v.pos<v.dur)?v.pos:0;
     bool localPage=(screen==NAV && !nav.pages.empty() && (nav.page().kind=="local_later" || nav.page().kind=="local_history")) ||
         (screen==HOME && !inResults && (cats[cat].kind=="local_later" || cats[cat].kind=="local_history"));
     double pos=(!account.signedIn() || localPage)?localUI.library.position(v.id):0;
@@ -1265,9 +1269,25 @@ int run(int argc, char** argv) {
     stopVideo();
     if (!channelId.empty()) openNav("channel", channelId); else openChannelForVideo(videoId);
   };
+  // Voltar da busca à Home não deve ancorar a última fileira no topo.
+  // A volta direta do player à grade continua preservando o cartão escolhido.
+  auto homeTop = [&]() {
+    zone = 0;
+    scroll = 0;
+    auto& shelf = cats[cat];
+    shelf.sel = 0;
+    shelf.feed.layout.gridColumn = shelf.feed.layout.shortColumn = 0;
+    shelf.feed.advanceShelf = false;
+  };
   auto navBack = [&]() {
+    const bool leavingSearch = nav.pages.size() == 1 && nav.page().kind == "search";
     if (!nav.pages.empty()) nav.pages.pop_back();
-    if (nav.pages.empty()) { screen = navReturn; if (screen == SEARCH || screen == PLAYER) screen = HOME; railFocus = screen == HOME && navReturnRail; }
+    if (nav.pages.empty()) {
+      screen = navReturn;
+      if (screen == SEARCH || screen == PLAYER) screen = HOME;
+      railFocus = screen == HOME && navReturnRail;
+      if (leavingSearch && screen == HOME && !inResults) homeTop();
+    }
     else {screen = NAV;nav.localRevision=0;nav.refreshLocal(g,settings.lang);}
   };
   auto openSearch = [&]() {
@@ -1282,7 +1302,7 @@ int run(int argc, char** argv) {
     if (screen == SEARCH) screen = searchBack;
     openNav(searchMusic ? "music_search" : "search", "", q, searchMusic, searchMusic ? yt::search::Filters{} : searchUI.filters);
   };
-  auto goHome = [&]() { nav.pages.clear(); nav.musicSession = false; inResults = false; zone = 0; scroll = 0; railFocus = false; screen = HOME; };
+  auto goHome = [&]() { nav.pages.clear(); nav.musicSession = false; inResults = false; homeTop(); railFocus = false; screen = HOME; };
   uint64_t musicTokenRevision = ~uint64_t(0);
   bool musicAccountActive = false;
   std::string musicAccess;
@@ -1668,7 +1688,13 @@ int run(int argc, char** argv) {
     }
 #endif
     for (const xaminput::Event& ev : xamEvents) {
-      if (auto key = textinput::fromKeystroke(ev.key)) typing.push(std::move(*key));
+      // In search, typing owns Enter/Backspace/Escape. Elsewhere use the
+      // same navigation actions as a controller, including on the side rail.
+      if (screen == SEARCH && !searchUI.filterOpen) {
+        if (auto key = textinput::fromKeystroke(ev.key)) {
+          if (!railFocus || key->kind == textinput::Kind::Insert) typing.push(std::move(*key));
+        }
+      }
       if (ev.remoteAct) in.fired[ev.button] = true;
       if (ev.media != xaminput::Media::None && remoteMedia.size() < 16) remoteMedia.push_back(ev);
     }
@@ -1904,8 +1930,24 @@ int run(int argc, char** argv) {
       if (!target && r.stamp == instant.stamp && instant.stamp) target = &instant;  // busca instantânea (pedido mais novo; os velhos caem no `continue`)
       if (!target) continue;  // idioma, conta ou busca já mudou
       if (r.offset > 0) {
-        target->feed.loadingMore = false;
-        if (r.offset == (int)target->feed.items.size()) {
+        auto& feed = target->feed;
+        feed.loadingMore = false;
+        if (!feed.pendingShelf.empty()) {
+          auto card = std::find_if(feed.items.begin(), feed.items.end(), [&](const Video& v){ return v.id == feed.pendingShelf; });
+          if (r.feed.error != K::None) {
+            toast = pageErrorText(settings.lang); toastUntil = now + 4000;
+          } else if (card != feed.items.end() && r.offset == (int)feed.items.size()) {
+            int last = int(card - feed.items.begin());
+            card->shelfMore = false;
+            if (target->sel > last) target->sel += (int)r.feed.items.size();
+            else if (target->sel == last && feed.advanceShelf && !r.feed.items.empty() &&
+                     !inResults && target == &cats[cat] && zone == 0 && !railFocus) ++target->sel;
+            feed.items.insert(card + 1, r.feed.items.begin(), r.feed.items.end());
+            feed.more = r.feed.more;
+          }
+          feed.pendingShelf.clear();
+          feed.advanceShelf = false;
+        } else if (r.offset == (int)target->feed.items.size()) {
           if (r.feed.error == K::None) {
             target->feed.items.insert(target->feed.items.end(), r.feed.items.begin(), r.feed.items.end());
             target->feed.more = r.localAccount ? r.feed.more : r.feed.items.size() >= 24;

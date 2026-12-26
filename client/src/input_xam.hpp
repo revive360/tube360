@@ -325,8 +325,17 @@ class Selector {
     if (remoteFlag || remoteOnly || (pad && !padBusy && !orphanUp)) e.cls = Class::Remote;
     else e.cls = pad ? Class::Pad : Class::Keyboard;
     e.phase = up ? Phase::Up : repeat ? Phase::Repeat : Phase::Down;
-    if (e.cls == Class::Remote && !up) {
-      e.button = remoteButton(k.virtualKey);
+    if (e.cls != Class::Pad && !up) {
+      if (e.cls == Class::Remote) e.button = remoteButton(k.virtualKey);
+      else switch (k.virtualKey) {
+        case 0x25: e.button = LEFT; break;
+        case 0x26: e.button = UP; break;
+        case 0x27: e.button = RIGHT; break;
+        case 0x28: e.button = DOWN; break;
+        case textinput::VK_RETURN: e.button = A; break;
+        case textinput::VK_BACK:
+        case textinput::VK_ESCAPE: e.button = B; break;
+      }
       e.remoteAct = e.button != NONE && (!repeat || e.button <= RIGHT);
     }
     if (e.cls != Class::Pad) {
@@ -352,7 +361,7 @@ class Selector {
     // vk que o app não entende: um por código, para o teste final dizer o que o remote mandou. Texto digitado nunca entra (unicode imprimível).
     const bool text = textinput::printable(k.unicode) || k.virtualKey == textinput::VK_BACK || k.virtualKey == textinput::VK_RETURN ||
                       k.virtualKey == textinput::VK_ESCAPE || k.virtualKey == textinput::VK_SPACE;
-    if (!text && !pad && std::find(unknown_.begin(), unknown_.end(), k.virtualKey) == unknown_.end() && unknown_.size() < 64) {
+    if (!text && !pad && (k.virtualKey < 0x25 || k.virtualKey > 0x28) && std::find(unknown_.begin(), unknown_.end(), k.virtualKey) == unknown_.end() && unknown_.size() < 64) {
       unknown_.push_back(k.virtualKey);
       note("vk desconhecido 0x%04X (flags 0x%04X%s user 0x%X hid 0x%02X, variante %s, classe %s)", (unsigned)k.virtualKey, (unsigned)k.flags, extra,
            (unsigned)k.user, (unsigned)k.hid, v.name, className(e.cls));

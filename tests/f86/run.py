@@ -69,12 +69,35 @@ def prepare_case(case_dir, fixture=None, history_status=None, later_status=None,
     manifest = json.loads((work / 'replay/responses.json').read_text())
     rules = json.loads((accounts / 'responses.json').read_text())
     ids = []
-    if fixture == 'shelves':
+    if fixture == 'home-grid':
+        # Keep playlist results out of the first search slot so A opens the player.
+        search = json.loads((replay / 'search.json').read_text())
+        search['contents'] = [card for card in search['contents'] if 'videoRenderer' in card]
+        (replay / 'search-videos.json').write_text(json.dumps(search))
+        ids = [f'home{i:07d}' for i in range(45)]
+        cards = [{'videoRenderer': {'videoId': vid, 'title': {'simpleText': f'Video {i}'}}}
+                 for i, vid in enumerate(ids)]
+        (replay / 'home-grid.json').write_text(json.dumps({'contents': cards}))
+        for route in manifest['requests']:
+            if route.get('fields', {}).get('browseId') == 'FEwhat_to_watch':
+                route['file'] = 'home-grid.json'
+            elif route['file'] == 'search.json':
+                route['file'] = 'search-videos.json'
+    if fixture in ('shelves', 'paging'):
         sections = []
         for si, name in enumerate(['Recomendados', 'Continuar assistindo', 'Novidades dos seus canais']):
             tiles = [tile(f'f86h{si:02d}{ti:05d}', f'Vídeo {si + 1}.{ti + 1}') for ti in range(8)]
             ids += [t['tileRenderer']['contentId'] for t in tiles]
             sections.append(shelf(name, tiles))
+            if fixture == 'paging' and si < 2:
+                cursor = {'nextContinuationData': {'continuation': f'ROW{si}'}}
+                sections[-1]['shelfRenderer']['content']['horizontalListRenderer']['continuations'] = [cursor]
+                extra = [tile(f'f86h{si:02d}{ti:05d}', f'Extra {si + 1}.{ti + 1}') for ti in range(8, 12)]
+                ids.extend(t['tileRenderer']['contentId'] for t in extra)
+                # A repeated boundary card and cursor must not create duplicates or loop.
+                page = {'items': [tiles[-1]] + extra, 'continuations': [cursor]}
+                rules.insert(0, {'url': '/youtubei/v1/browse', 'contains': f'"continuation":"ROW{si}"',
+                                 'json': {'continuationContents': {'horizontalListContinuation': page}}})
         for r in rules:
             if r.get('contains') == '"browseId":"FEwhat_to_watch"': r['json'] = home_json(sections)
     wide = json.loads((replay / 'wide-player.json').read_text())
@@ -184,6 +207,20 @@ if case('peek'):
     check(art >= len(cells) * 0.6, f'Início da conta: o 5º cartão da prateleira aparece pela borda direita ({art}/{len(cells)} amostras com a capa)')
     _, scrolled = snap('shelf-peek-end', keys='.' + 'R' * 7, ms=5200, fixture='shelves')
     check(scrolled is not None, 'Início da conta rolado até o fim da prateleira continua desenhando')
+
+if case('home-return'):
+    log, image = snap('home-return', lang='en', signed=False, fixture='home-grid', ms=8500,
+                      keys='.....' + 'D' * 12 + 'YAS.....A.....B....B....D')
+    before, _, after = log.partition('navegacao: Navegacao -> Home')
+    check('foco 45/45' in before and 'Navegacao -> Player' in before and 'Player -> Navegacao' in before,
+          'Search opens a video after browsing to the last Home row')
+    check(image is not None and 'foco 5/45' in after, 'Down from Home after Search reaches row two')
+
+if case('paging'):
+    log, image = snap('shelf-paging', lang='en', mode='43', fixture='paging', ms=7800,
+                      keys='....' + 'R' * 12 + 'D' + 'R' * 12 + 'UL')
+    check(image is not None and 'foco 12/28' in log and 'foco 13/28' in log and 'foco 9/24' not in log, 'Recommended extends past its original eight videos')
+    check('foco 24/32' in log and 'foco 11/32' in log, 'Second row extends independently and Up restores the first column position')
 
 # ---- 4) Shorts: o canal acima do título que quebra em 2 linhas
 def text_bands(im, x0, x1, y0, y1, bright=200, need=3):

@@ -110,6 +110,7 @@ inline std::string shortDate(const std::string& iso, Lang lang) {
   X(TLSFailed, "Secure connection failed. Check for app updates.", "Falha na conexão segura. Confira as atualizações do app.", "Falló la conexión segura. Busca actualizaciones de la app.") \
   X(DNSFailed, "DNS failed. Check your network DNS settings.", "Falha no DNS. Confira o DNS nas configurações de rede.", "Falló el DNS. Revisa el DNS en los ajustes de red.") \
   X(NetworkFailed, "No connection. Check your cable or Wi-Fi.", "Sem conexão. Confira o cabo ou Wi-Fi.", "Sin conexión. Revisa el cable o Wi-Fi.") \
+  X(PlaybackLogin, "YouTube requires sign-in or account verification. Check your account and try again.", "O YouTube exige login ou verificação. Confira sua conta e tente de novo.", "YouTube requiere inicio de sesión o verificación. Revisa tu cuenta e inténtalo de nuevo.") \
   X(YouTubeRefused, "YouTube refused the request. Try again later.", "YouTube recusou o pedido. Tente mais tarde.", "YouTube rechazó la solicitud. Inténtalo más tarde.") \
   X(StartupTitle, "Tube360 could not start", "Tube360 não conseguiu iniciar", "Tube360 no pudo iniciar") \
   X(StartupSDL, "Controller or audio initialization failed.", "Falha ao iniciar o controle ou áudio.", "Falló el inicio del mando o audio.") \
@@ -625,6 +626,7 @@ inline Key playerError(const std::string& error) {
   if (error == "live_waiting") return Key::LiveWaiting;
   if (error == "manual_quality_unavailable") return Key::ManualQualityMissing;
   if (error == "manual_quality_failed") return Key::ManualQualityFailed;
+  if (error == "login_required") return Key::PlaybackLogin;
   if (error == "console") return Key::ConsoleVideoError;
   if (error == "members") return Key::VideoMembers;
   if (error == "private") return Key::VideoPrivate;

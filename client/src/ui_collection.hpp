@@ -78,7 +78,10 @@ inline void UiContext::navInput(uint64_t now) {
           nav.queueStart = item.id; nav.cancelQueue = false; nav.musicSession = true; nav.musicNow = false; nav.queueTitle = std::string(tr(K::MusicMixOf)) + " " + item.title;
           nav.action(navWorker,"/api/nav/play?kind=radio&id="+net::urlEncode(item.id)+"&lang="+i18n::code(settings.lang));
         }
-        else requestVideo(item.video());
+        else {
+          if (p.kind == "history") LOG("history: selected duration=%d bookmark=%.3f", item.duration, item.position);
+          requestVideo(item.video());
+        }
       } else if (item.type == "mixes") openNav("music", "", "mixes", true);
       else if (item.type == "history" || item.type == "later" || item.type == "uploads") openNav(item.type, "", "", p.music);
       else openNav(item.type == "playlist" && p.music ? "music_playlist" : item.type, item.id, "", p.music);

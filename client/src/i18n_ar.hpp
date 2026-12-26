@@ -350,6 +350,7 @@ inline const char* arabic(Key key) {
     case Key::TLSFailed: return "فشل الاتصال الآمن. تحقق من تحديثات التطبيق.";
     case Key::DNSFailed: return "فشل DNS. تحقق من إعدادات DNS للشبكة.";
     case Key::NetworkFailed: return "لا يوجد اتصال. تحقق من الكابل أو شبكة Wi-Fi.";
+    case Key::PlaybackLogin: return "يتطلب YouTube تسجيل الدخول أو التحقق من الحساب. تحقّق من حسابك وحاول مرة أخرى.";
     case Key::YouTubeRefused: return "رفض YouTube الطلب. حاول لاحقًا.";
     case Key::StartupTitle: return "تعذّر بدء Tube360";
     case Key::StartupSDL: return "فشلت تهيئة وحدة التحكم أو الصوت.";

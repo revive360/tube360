@@ -73,6 +73,19 @@ int main() {
   CHECK(names == "A E0 E1 E2 E3 D C B F " && layer2 == 2);
   for (int u = 0; u < 4; ++u) CHECK(VARIANTS[1 + u].id == 'E' && VARIANTS[1 + u].user == (uint32_t)u && VARIANTS[1 + u].flags == 0xFF);
 
+  {  // Real USB keyboard VKs from the living-room console, including repeats and releases.
+    Fake f; f.sees = "|A|";
+    f.q = {key(0x28,0),key(0x27,0),key(0x27,0,5),key(0x27,0,2),
+           key(0x0d,13),key(0x0d,13,5),key(0x1b,0),key(0x08,8),key(0x41,'a')};
+    Selector s; std::vector<Event> ev;
+    s.pump(f,ev,false);
+    const int expected[] = {DOWN,RIGHT,RIGHT,NONE,A,NONE,B,B,NONE};
+    CHECK(ev.size()==9);
+    for (size_t i=0; i<ev.size() && i<9; ++i) {
+      CHECK(ev[i].cls==Class::Keyboard);
+      CHECK((ev[i].remoteAct ? ev[i].button : NONE)==expected[i]);
+    }
+  }
   {  // só a A responde: escolhida no 1º quadro, tecla entregue uma vez
     Fake f; f.sees = "|A|"; f.q = {key(0x41, 'a'), key(0x41, 'a', 2)};
     Selector s; std::vector<Event> ev;

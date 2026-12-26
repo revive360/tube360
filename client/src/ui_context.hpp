@@ -208,7 +208,7 @@ struct UiContext {
   const char* tr(K key) const { return i18n::get(settings.lang, key); }
   void openNav(const std::string& kind, const std::string& id = "", const std::string& q = "", bool music = false, yt::search::Filters filters = {}) { openNavFn(kind, id, q, music, filters); }
   void startVideo(const Video& v, double t, bool fromRemote, std::string track = {}) { startVideoFn(v, t, fromRemote, std::move(track)); }
-  void requestVideo(const Video& v, double t = 0) { requestVideoFn(v, t); }
+  void requestVideo(const Video& v, double t = -1) { requestVideoFn(v, t); }
   void requestFeed(Shelf& shelf, int kind, bool fresh = false, int offset = 0, bool front = false) { requestFeedFn(shelf, kind, fresh, offset, front); }
   // ambiente: brilho grande e suave na cor do vídeo em foco, por cima do fundo e do destaque (assim não há emenda)
   void glow() {
