@@ -1672,7 +1672,13 @@ int run(int argc, char** argv) {
     }
 #endif
     for (const xaminput::Event& ev : xamEvents) {
-      if (auto key = textinput::fromKeystroke(ev.key)) typing.push(std::move(*key));
+      // In search, typing owns Enter/Backspace/Escape. Elsewhere use the
+      // same navigation actions as a controller, including on the side rail.
+      if (screen == SEARCH && !searchUI.filterOpen) {
+        if (auto key = textinput::fromKeystroke(ev.key)) {
+          if (!railFocus || key->kind == textinput::Kind::Insert) typing.push(std::move(*key));
+        }
+      }
       if (ev.remoteAct) in.fired[ev.button] = true;
       if (ev.media != xaminput::Media::None && remoteMedia.size() < 16) remoteMedia.push_back(ev);
     }

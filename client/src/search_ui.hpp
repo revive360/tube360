@@ -14,6 +14,9 @@ struct SearchUI {
     bool lastActive=false;
     uint64_t fontRevision=0;
     float listWidth=0;
+    std::string fieldQuery, fieldText;
+    uint64_t fieldFontRevision=0;
+    float fieldWidth=-1, fieldAdvance=0;
     i18n::Lang cachedLanguage=i18n::Lang::EN;
     std::string heading;
     // Resultados ao vivo (busca instantânea): main.cpp aponta para a lista do pedido que corre enquanto se digita; aqui ficam só os 3 primeiros
@@ -110,9 +113,9 @@ struct SearchUI {
             if (in.hit(Input::LEFT)) listFocus=false;
             if (in.hit(Input::A)) chosen=choose();
         } else {
-            int cols=keyRow<4 ? 10 : 3;
             if (in.hit(Input::UP) && keyRow>0) { if (keyRow==4) keyCol=keyCol*3+1; --keyRow; }
             if (in.hit(Input::DOWN) && keyRow<4) { ++keyRow; if (keyRow==4) keyCol=std::min(2,keyCol/4); }
+            int cols=keyRow<4 ? 10 : 3;
             if (in.hit(Input::LEFT) && keyCol>0) --keyCol;
             if (in.hit(Input::RIGHT)) {
                 if (keyCol+1<cols) ++keyCol;
@@ -140,10 +143,23 @@ struct SearchUI {
         float fx=ui::X0, fy=112, fw=ui::W-200;
         gfx::rect(g,fx,fy,fw,60,ui::SURFACE2,30);
         icon(g,1,fx+34,fy+30,ui::MUTED,ui::SURFACE2);
-        float width=fw-90;
-        if (query.empty()) gfx::textBox(g,ui::F_KEY,gfx::ellipsize(g,ui::F_KEY,tr(music ? K::MusicSearch : K::SearchPrompt),width),fx+62,fy+17,width,ui::FAINT);
-        else gfx::textBox(g,ui::F_KEY,gfx::ellipsize(g,ui::F_KEY,query,width),fx+62,fy+17,width,ui::TEXT);
-        if (std::fmod(t,1.0)<0.55) gfx::rect(g,g.rtlText ? fx+fw-18 : fx+fw-22,fy+16,3,28,ui::A1,1.5f);
+        const float textX=fx+62, width=fw-90, caretWidth=3, caretGap=3, caretReserve=8;
+        if (fieldQuery!=query || fieldWidth!=width || fieldFontRevision!=g.fontRevision) {
+            fieldQuery=query; fieldWidth=width; fieldFontRevision=g.fontRevision;
+            // Editing appends at the end: scroll the beginning away rather than hide the new text.
+            size_t first=0;
+            fieldText=query;
+            while ((fieldAdvance=gfx::textWidth(g,ui::F_KEY,fieldText))>width-caretReserve && first<query.size()) {
+                gfx::utf8(query,first);
+                fieldText=query.substr(first);
+            }
+        }
+        const bool rtl=g.rtlText || gfx::visualLine(g,fieldText,ui::F_KEY).rtl;
+        if (query.empty()) gfx::textBox(g,ui::F_KEY,gfx::ellipsize(g,ui::F_KEY,tr(music ? K::MusicSearch : K::SearchPrompt),width),textX,fy+17,width,ui::FAINT);
+        else gfx::textBox(g,ui::F_KEY,fieldText,textX+(rtl ? caretReserve : 0),fy+17,width-caretReserve,ui::TEXT);
+        float caretX=rtl ? textX+width-caretWidth : textX;
+        if (!query.empty()) caretX=rtl ? textX+width-fieldAdvance-caretGap-caretWidth : textX+fieldAdvance+caretGap;
+        if (std::fmod(t,1.0)<0.55) gfx::rect(g,caretX,fy+16,caretWidth,28,ui::A1,1.5f);
         const float kx=ui::X0, ky=200, kw=58, kh=54, kg=8;
         for (int rr=0;rr<4;++rr) {
             const char* row=keys[rr]; size_t i=0; int c=0;

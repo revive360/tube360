@@ -48,7 +48,7 @@ MUTANTS = [
     ('o KEYUP herdado vira remote', 'const bool orphanUp = pad && up && !seenDown;', 'const bool orphanUp = false;'),
     ('o eco do controle vira remote', 'if (remoteFlag || remoteOnly || (pad && !padBusy && !orphanUp)) e.cls = Class::Remote;', 'if (remoteFlag || remoteOnly || (pad && !orphanUp)) e.cls = Class::Remote;'),
     ('o bit REMOTE desconhecido (0) vale', 'const bool remoteFlag = remoteBit && (k.flags & remoteBit);', 'const bool remoteFlag = (k.flags & remoteBit) || !remoteBit;'),
-    ('soltar a tecla do remote age', 'if (e.cls == Class::Remote && !up) {', 'if (e.cls == Class::Remote) {'),
+    ('soltar a tecla do remote age', 'if (e.cls != Class::Pad && !up) {', 'if (e.cls != Class::Pad) {'),
     ('direcional para cima vira para baixo', 'case 0x5810: return UP;', 'case 0x5810: return DOWN;'),
     ('gatilho vira botao do remote', 'case 0x5815: return B;', 'case 0x5815: return B;\n    case 0x5806: return LT;'),
     ('o OK volta a ser o Menu', 'case 0x5814: return A;', 'case 0x5814: return START;'),
