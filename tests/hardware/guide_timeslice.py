@@ -63,13 +63,12 @@ with tempfile.TemporaryDirectory(prefix="tube360-guide-slice-") as tmp:
 typedef struct {uint32_t display_width,display_height,is_interlaced,is_widescreen;} VIDEO_MODE;
 static volatile uint32_t gpu_registers[0x2000];
 static bool is_open,scaler_applied,letterboxed,letterbox_forced;
-static bool tube360_display_boot,tube360_sd_geometry_owned;
+static bool tube360_display_boot;
 static uint32_t output_width,output_height,tube360_old_vline,tube360_old_vline_height;
-static unsigned surfaces,geometry_restores;
+static unsigned surfaces;
 static int old_surface;
 static void VdQueryVideoMode(VIDEO_MODE* v){*v=(VIDEO_MODE){1280,720,0,1};}
 static void xsdk_log_write(const char* text,...){(void)text;}
-static void tube360_sd_geometry(bool restore){assert(restore);++geometry_restores;}
 static int apply(const int* surface){assert(surface==&old_surface);++surfaces;return 0;}
 '''
     state = r'''
@@ -98,7 +97,7 @@ int main(void){
     tube360_old_vline=0x02a602a4;is_open=scaler_applied=true;
     xsdk_display_close();
     assert(gpu_registers[D1MODE_VLINE_START_END]==0x02a602a4);
-    assert(!is_open && surfaces==1 && geometry_restores==1);
+    assert(!is_open && surfaces==1);
     // An unsized SD/kernel session must not restore stale HD interrupt state.
     is_open=true;scaler_applied=false;gpu_registers[D1MODE_VLINE_START_END]=0x01c501c4;
     xsdk_display_close();assert(gpu_registers[D1MODE_VLINE_START_END]==0x01c501c4);
