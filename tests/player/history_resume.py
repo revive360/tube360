@@ -51,16 +51,23 @@ int main() {
  double opened=-1;auto startVideo=[&](const Video&,double t,bool){opened=t;};
 ''' + request + r'''
  UiRequest ui{requestVideo};
- auto open=[&](const std::string& bookmark,bool extended=true) {
-  NavPage page;
-  std::string body="ok\tHistory\t\t\t0\t0\t\t\t\t\nvideo\tvideo000001\tFixture\tFixture\t600\tvideo000001\t\t\t\t\t2026-12-07\t1\t123 views\tDescription";
+ auto open=[&](const std::string& bookmark,bool extended=true, std::string kind="history", std::string style="") {
+  NavPage page;page.kind=kind;
+  std::string body="ok\tHistory\t\t\t0\t0\t\t\t\t\nvideo\tvideo000001\tFixture\tFixture\t600\tvideo000001\t\t\t\t"+style+"\t2026-12-07\t1\t123 views\tDescription";
   if(extended)body+="\t"+bookmark;
   body+="\n";
   assert(Navigation::parse(body,page) && page.items.size()==1);
   assert(page.items[0].date=="2026-12-07" && page.items[0].verified);
+  if(kind=="uploads" && bookmark=="private")assert(page.items[0].privacy=="private");
   opened=-1;ui.requestVideo(page.items[0].video());return opened;
  };
  assert(open("300")==300 && "half-watched account history must resume at300");
+ assert(open("173")==173);
+ assert(open("173.5")==173.5);
+ assert(open("173",true,"history","short")==0);
+ assert(open("173",true,"uploads")==0);
+ assert(open("private",true,"uploads")==0);
+ assert(open("173junk")==0 && open("-1")==0);
  assert(open("600")==0); // Completed videos restart.
  assert(open("",false)==0); // Legacy rows omit the extension.
  assert(open("nan")==0); // Invalid positions cannot become a seek.

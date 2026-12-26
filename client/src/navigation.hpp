@@ -124,10 +124,10 @@ struct Navigation {
       if (f.size() > 11) item.verified = f[11] == "1";
       if (f.size() > 12) item.views = f[12];
       if (f.size() > 13) item.description = f[13];
-      if (f.size() > 14) {
+      if (p.kind == "history" && item.type == "video" && !item.shortForm && item.duration != 0 && f.size() > 14) {
         char* end=nullptr;
         double pos=std::strtod(f[14].c_str(),&end);
-        if(end!=f[14].c_str() && !*end && std::isfinite(pos) && pos>=0)item.position=pos;
+        if(end!=f[14].c_str() && !*end && std::isfinite(pos) && pos>0 && pos<=2147483647 && (item.duration<0 || pos<item.duration)) item.position=pos;
       }
       if (f.size() > 14 && (f[14] == "private" || f[14] == "unlisted")) item.privacy = f[14];
       p.offset++;
