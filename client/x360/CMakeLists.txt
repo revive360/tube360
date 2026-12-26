@@ -39,3 +39,20 @@ if("$ENV{TUBE360_STRIP_ELF}" STREQUAL "1")
   target_link_options(tube360-launcher PRIVATE -s)
 endif()
 xsdk_add_xex(tube360-launcher TITLE_ID 0x58545542 NAME "${APP_NAME}" VERSION 1.0.0.0)
+
+# A GOD volume is read-only. This optional entry point installs its verified
+# bundled release to writable storage, then runs that release's normal launcher.
+set(TUBE360_GOD_MANIFEST_SHA256 "" CACHE STRING "SHA256 of the exact bundled god-payload.json")
+if(TUBE360_GOD_MANIFEST_SHA256)
+  string(LENGTH "${TUBE360_GOD_MANIFEST_SHA256}" god_hash_length)
+  if(NOT god_hash_length EQUAL 64 OR NOT TUBE360_GOD_MANIFEST_SHA256 MATCHES "^[0-9a-f]+$")
+    message(FATAL_ERROR "TUBE360_GOD_MANIFEST_SHA256 must be 64 lowercase hex digits")
+  endif()
+  add_executable(tube360-god-bootstrap EXCLUDE_FROM_ALL ../src/god_x360.cpp)
+  target_compile_features(tube360-god-bootstrap PRIVATE cxx_std_17)
+  target_compile_options(tube360-god-bootstrap PRIVATE -O2 -Wall -Wno-missing-field-initializers)
+  target_compile_definitions(tube360-god-bootstrap PRIVATE
+    TUBE360_GOD_MANIFEST_SHA256="${TUBE360_GOD_MANIFEST_SHA256}")
+  target_link_libraries(tube360-god-bootstrap PRIVATE tube360-yt)
+  xsdk_add_xex(tube360-god-bootstrap TITLE_ID 0x58545542 NAME "${APP_NAME}" VERSION 1.0.0.0)
+endif()
