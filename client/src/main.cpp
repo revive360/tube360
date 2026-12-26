@@ -610,6 +610,7 @@ struct Input {
 #include "sponsorblock_ui.hpp"
 #include "search_ui.hpp"
 #include "input_xam.hpp"  // fila de teclas do XAM autodiagnosticada (Frente X)
+#include "playback_activity.hpp"
 #include "player_c123.hpp"  // C1 C2 C3
 #include "ui_context.hpp"
 #include "ui_home.hpp"
@@ -1083,6 +1084,7 @@ int run(int argc, char** argv) {
   if (const char* text=std::getenv("XT_SEARCH_TEXT")) query=text;
   if (g.win) SDL_StartTextInput(g.win);
 #endif
+  playback_activity::KeepAwake playbackAwake;
   uint64_t historyAt = 0; std::string historyVideo; bool historyStarted = false;
   auto recordLocal = [&]() {
     // Podcast guarda onde parou no histórico local só sem conta (com conta o YouTube guarda e a Biblioteca não enche de episódios); música não entra
@@ -2495,6 +2497,7 @@ int run(int argc, char** argv) {
     if (sleep.active && screen == PLAYER && nav.musicNow) {
       screens.musicSleepDraw(sleepLeft);
     }
+    playbackAwake.update(now, (screen == PLAYER || mini) && pl.state == player::PLAYING && !pl.paused.load() && !pl.playingAudio && !shutdownAt);
     if (mini) miniplayerDraw(g, settings.lang, dearrow::title(playing.id, !captions.title.empty() ? captions.title : pl.title.empty() ? playing.title : pl.title, true), pl.position(), pl.duration,
                              pl.paused, pl.waiting(), screen == HOME || screen == NAV, now, miniSince, t, ui::RAIL + (ui::large ? 270.f : 200.f) * railOpen);
     auto storageWarning=storageToast.update(now);
