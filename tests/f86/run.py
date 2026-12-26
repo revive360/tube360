@@ -69,12 +69,21 @@ def prepare_case(case_dir, fixture=None, history_status=None, later_status=None,
     manifest = json.loads((work / 'replay/responses.json').read_text())
     rules = json.loads((accounts / 'responses.json').read_text())
     ids = []
-    if fixture == 'shelves':
+    if fixture in ('shelves', 'paging'):
         sections = []
         for si, name in enumerate(['Recomendados', 'Continuar assistindo', 'Novidades dos seus canais']):
             tiles = [tile(f'f86h{si:02d}{ti:05d}', f'Vídeo {si + 1}.{ti + 1}') for ti in range(8)]
             ids += [t['tileRenderer']['contentId'] for t in tiles]
             sections.append(shelf(name, tiles))
+            if fixture == 'paging' and si < 2:
+                cursor = {'nextContinuationData': {'continuation': f'ROW{si}'}}
+                sections[-1]['shelfRenderer']['content']['horizontalListRenderer']['continuations'] = [cursor]
+                extra = [tile(f'f86h{si:02d}{ti:05d}', f'Extra {si + 1}.{ti + 1}') for ti in range(8, 12)]
+                ids.extend(t['tileRenderer']['contentId'] for t in extra)
+                # A repeated boundary card and cursor must not create duplicates or loop.
+                page = {'items': [tiles[-1]] + extra, 'continuations': [cursor]}
+                rules.insert(0, {'url': '/youtubei/v1/browse', 'contains': f'"continuation":"ROW{si}"',
+                                 'json': {'continuationContents': {'horizontalListContinuation': page}}})
         for r in rules:
             if r.get('contains') == '"browseId":"FEwhat_to_watch"': r['json'] = home_json(sections)
     wide = json.loads((replay / 'wide-player.json').read_text())
@@ -184,6 +193,12 @@ if case('peek'):
     check(art >= len(cells) * 0.6, f'Início da conta: o 5º cartão da prateleira aparece pela borda direita ({art}/{len(cells)} amostras com a capa)')
     _, scrolled = snap('shelf-peek-end', keys='.' + 'R' * 7, ms=5200, fixture='shelves')
     check(scrolled is not None, 'Início da conta rolado até o fim da prateleira continua desenhando')
+
+if case('paging'):
+    log, image = snap('shelf-paging', lang='en', mode='43', fixture='paging', ms=7800,
+                      keys='....' + 'R' * 12 + 'D' + 'R' * 12 + 'UL')
+    check(image is not None and 'foco 12/28' in log and 'foco 13/28' in log and 'foco 9/24' not in log, 'Recommended extends past its original eight videos')
+    check('foco 24/32' in log and 'foco 11/32' in log, 'Second row extends independently and Up restores the first column position')
 
 # ---- 4) Shorts: o canal acima do título que quebra em 2 linhas
 def text_bands(im, x0, x1, y0, y1, bright=200, need=3):

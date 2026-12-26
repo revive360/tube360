@@ -160,8 +160,8 @@ struct ItemGrid {
   }
 };
 
-struct Video { std::string id, channel, views, title, date, section; int dur = -1; double pos = 0; yt::Membership members = yt::Membership::None; bool shortForm = false, live = false; };
-struct Feed { std::string title; std::vector<Video> items; bool cached = false, loading = false; K error = K::None; std::string errorDetail; bool more = true, loadingMore = false, direct = false; size_t firstPage = 0; ItemGrid layout; };  // firstPage: itens da 1ª página (0 = não sabido); a atualização por trás só vale com o foco dentro dela
+struct Video { std::string id, channel, views, title, date, section; int dur = -1; double pos = 0; yt::Membership members = yt::Membership::None; bool shortForm = false, live = false, shelfMore = false; };
+struct Feed { std::string title; std::vector<Video> items; bool cached = false, loading = false; K error = K::None; std::string errorDetail; bool more = true, loadingMore = false, direct = false; size_t firstPage = 0; ItemGrid layout; std::string pendingShelf; bool advanceShelf = false; };  // firstPage: itens da 1ª página (0 = não sabido); a atualização por trás só vale com o foco dentro dela
 struct Shelf { std::string title, query; Feed feed; int sel = 0; std::string kind = "search"; uint64_t stamp = 0; uint64_t tryAt = 0; bool failed = false; };  // tryAt: quando o último pedido da lista saiu (ms); failed: ele falhou
 
 
@@ -188,6 +188,7 @@ static void parseFeed(const std::vector<uint8_t>& raw, Feed& feed) {
     if (f.size() > 7) v.shortForm = f[7] == "short";
     if (f.size() > 8) v.section = f[8];
     if (f.size() > 9) v.date = f[9];
+    v.shelfMore = f.size() > 10 && f[10] == "1";
     feed.items.push_back(v);
   }
 }
@@ -285,6 +286,7 @@ struct Worker {
       bool feedJob = j.kind == 0 || j.kind == 1 || j.kind == 3;
       if (feedJob) accountPath = "/api/feed?kind=" + j.feedKind + "&offset=" + std::to_string(j.offset) +
           "&fresh=" + (j.fresh ? "1" : "0") + "&lang=" + i18n::code(j.lang);
+      if (j.kind == 0 && !j.query.empty()) accountPath += "&shelf=" + j.query;
       bool accountRoute = consoleAccount && yt::ConsoleAccount::supports(accountPath);
       if (accountRoute && j.backend != consoleAccount->revision()) continue;
       r.accountRoute = accountRoute; r.backend = j.backend;
@@ -865,6 +867,7 @@ int run(int argc, char** argv) {
       for(const auto& e:shelf.kind=="local_later"?localUI.library.later:localUI.library.history){Video v;v.id=e.id;v.title=e.title;v.channel=e.channel;v.dur=e.duration;v.pos=localUI.library.position(e.id);shelf.feed.items.push_back(v);}return;
     }
     Job j{kind, shelf.query, shelf.stamp, fresh, offset}; j.lang = settings.lang; j.feedKind = shelf.kind;
+    if (offset) j.query = shelf.feed.pendingShelf; else shelf.feed.pendingShelf.clear();
     j.native = !offset && (shelf.kind == "search" || (shelf.kind == "home" && !account.signedIn()));
     worker.add(j, front);
   };
@@ -1905,8 +1908,24 @@ int run(int argc, char** argv) {
       if (!target && r.stamp == instant.stamp && instant.stamp) target = &instant;  // busca instantânea (pedido mais novo; os velhos caem no `continue`)
       if (!target) continue;  // idioma, conta ou busca já mudou
       if (r.offset > 0) {
-        target->feed.loadingMore = false;
-        if (r.offset == (int)target->feed.items.size()) {
+        auto& feed = target->feed;
+        feed.loadingMore = false;
+        if (!feed.pendingShelf.empty()) {
+          auto card = std::find_if(feed.items.begin(), feed.items.end(), [&](const Video& v){ return v.id == feed.pendingShelf; });
+          if (r.feed.error != K::None) {
+            toast = pageErrorText(settings.lang); toastUntil = now + 4000;
+          } else if (card != feed.items.end() && r.offset == (int)feed.items.size()) {
+            int last = int(card - feed.items.begin());
+            card->shelfMore = false;
+            if (target->sel > last) target->sel += (int)r.feed.items.size();
+            else if (target->sel == last && feed.advanceShelf && !r.feed.items.empty() &&
+                     !inResults && target == &cats[cat] && zone == 0 && !railFocus) ++target->sel;
+            feed.items.insert(card + 1, r.feed.items.begin(), r.feed.items.end());
+            feed.more = r.feed.more;
+          }
+          feed.pendingShelf.clear();
+          feed.advanceShelf = false;
+        } else if (r.offset == (int)target->feed.items.size()) {
           if (r.feed.error == K::None) {
             target->feed.items.insert(target->feed.items.end(), r.feed.items.begin(), r.feed.items.end());
             target->feed.more = r.localAccount ? r.feed.more : r.feed.items.size() >= 24;
