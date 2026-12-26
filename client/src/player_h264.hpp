@@ -102,7 +102,7 @@ inline void Player::decodeOriginal() {
     for (int i = 0; i < file->laneCount; ++i) file->lanes[i].net->rebind(&stop);
     return file;
   };
-  if (media.id != id || sourceLimit != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || cachedStable != stableOn || SDL_GetTicks() >= validUntil) {
+  if (media.status != "OK" || media.id != id || sourceLimit != cachedQuality || videoMode != cachedVideoMode || cachedAudio != audioSelection || cachedStable != stableOn || SDL_GetTicks() >= validUntil) {
     youtube->setLanguage(requestLanguage);
     media = youtube->player(id, quality, nullptr,videoMode,audioSelection,memberResponse(),stableOn);
     capSource();
@@ -123,18 +123,21 @@ inline void Player::decodeOriginal() {
     validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
   }
   if (stop) return;
-  // Vídeo privado do próprio dono: só quando o público recusou POR PRIVADO ou IDADE (pelo texto real da recusa; "confirm you're not a bot" e
-  // qualquer outro motivo seguem o caminho de sempre) e há conta de verdade conectada (token na sessão; `active()` é sempre verdadeiro).
-  // O link vem do player da conta, que enxerga o que ela enxerga. Sem resposta da conta (volta vazia) não repete a cadeia pública.
-  if (media.status != "OK" && !memberVideo && !stop && (media.reason == "private" || media.reason == "age") && memberAccount && !memberAccount->accessToken().empty()) {
-    const std::string refused = media.reason;
+  // After a public sign-in refusal, ask the already signed-in TV account once.
+  // Never send the token to the public client or replay a denied account response.
+  const bool loginRequired = media.status == "LOGIN_REQUIRED" && media.reason != "members";
+  if (media.status != "OK" && !memberVideo && !stop &&
+      (media.reason == "private" || media.reason == "age" || loginRequired) &&
+      memberAccount && memberAccount->active() && !memberAccount->accessToken().empty()) {
+    const std::string refused = media.reason == "private" || media.reason == "age" ? media.reason : "login";
     const std::string viaAccount = memberResponse2(refused);
+    if (stop) return;
     if (!viaAccount.empty()) {
       LOG("console: player recusou (%s/%s); tentando pelo player da conta", media.status.c_str(), refused.c_str());
       media = youtube->player(id, quality, nullptr,videoMode,audioSelection,viaAccount,stableOn);
       capSource();
       validUntil = SDL_GetTicks() + 1000ULL * (media.ttl - std::min(30,media.ttl/10));
-      if (media.status != "OK" && media.reason != "age" && media.reason != "private") media.reason = refused;
+      if (refused != "login" && media.status != "OK" && media.reason != "age" && media.reason != "private") media.reason = refused;
     }
   }
   if (stop) return;
@@ -160,6 +163,12 @@ inline void Player::decodeOriginal() {
     LOG("console: player %s, classe %s, cliente %s, %u pedidos: %s", media.status.c_str(), yt::failureName(media.failure),
         media.playerClient.c_str(), media.playerAttempts, media.reason.c_str());
     if (media.reason == "members" || media.reason == "private" || media.reason == "age") { error = media.reason; state = FAILED; return; }
+    if (media.status == "LOGIN_REQUIRED") {
+      error = "login_required";
+      renew = consoleFailure = false;
+      state = FAILED;
+      return;
+    }
     failureKind = failureKindOf(media.failure, media.status);
     directFailed(); return;
   }
