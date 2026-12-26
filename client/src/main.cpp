@@ -1219,10 +1219,14 @@ int run(int argc, char** argv) {
     playerUI.panel=PlayerUI::QUALITY;playerUI.panelSel=offeredQualities.index(settings.videoMode);playerUI.touch(SDL_GetTicks());
     qualityHelpLines=gfx::wrap(g,ui::F_SMALL,tr(K::ManualQualityHelp),648,2);
   };
-  auto sponsorSeek = [&](sponsorblock::Action action) {
+  auto sponsorSeek = [&](sponsorblock::Action action, bool automatic=false) {
     bool paused=pl.paused;
+    const PlayerUI previousControls=playerUI;
     LOG("SponsorBlock: %s %.3f -> %.3f",action.kind==sponsorblock::Action::UNDO ? "undo" : "skip",pl.position(),action.target);
     startVideo(playing,action.target,playerFromRemote); pl.setPaused(paused);
+    // An automatic skip is not an input event. Keep hidden controls hidden and
+    // retain an already open menu/deadline; manual skip/undo keeps normal feedback.
+    if(automatic)playerUI=previousControls;
   };
   auto stopVideo = [&]() {
     seekHold.cancel();
@@ -2122,7 +2126,7 @@ int run(int argc, char** argv) {
       LOG("SponsorBlock: %u trechos pos=%.3f estado=%d %s",(unsigned)sponsors.segments.size(),pl.position(),(int)pl.state,sponsorWorker.diagnostic.line().c_str());
     if ((screen==PLAYER||mini) && !pl.live && !nav.musicNow && !shutdownAt) {
       auto action=sponsors.update(pl.position(),pl.duration,now,settings.sponsorBlock,pl.state==player::PLAYING && !pl.paused);
-      if (action) sponsorSeek(action);
+      if (action) sponsorSeek(action,true);
     }
     int optionCount = behindLive ? PlayerUI::COUNT : PlayerUI::EDGE;
     if (playerUI.selected >= optionCount) playerUI.selected = PlayerUI::CHANNEL;
