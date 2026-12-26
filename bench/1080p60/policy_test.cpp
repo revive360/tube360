@@ -11,7 +11,12 @@ int main() {
     p=playback::h264Policy(1080,59.94,full,4,60);check(on ? p.spread : !p.spread,"59,94 fps");
     for(int present:{0,30}){p=playback::h264Policy(1080,60,full,4,present);check(p.threads==4 && !p.spread && !p.skipLoop,"1080p60 mostrado a 30 ou desconhecido: perfil antigo");}
     p=playback::h264Policy(1080,30,full,4,60);check(p.spread && p.threads==6 && p.skipLoop==!full,"1080p30 inalterado");
-    p=playback::h264Policy(720,60,full,4,60);check(p.threads==4 && !p.spread,"720p60 inalterado (spread720p60=false)");
+    for (int present : {0,30,60}) {
+      p=playback::h264Policy(720,60,full,4,present);
+      check(p.threads==6 && p.spread && p.skipLoop==!full,"720p60 source profile");
+      auto budget=video::decodeQueue(720,60,size_t(256)<<20,present);
+      check(budget.capacity==(present>30?16:10) && budget.startup==(present>30?8:6),"720p queue follows presentation");
+    }
     for(int h:{144,240,360,480,720})for(double f:{30.,60.}){p=playback::h264Policy(h,f,full,4,60);check(!p.spread || (h==720 && playback::spread720p60),"alturas menores inalteradas");}
   }
   auto q=video::decodeQueue(1080,60,size_t(256)<<20,60);
