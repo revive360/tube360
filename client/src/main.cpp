@@ -1269,9 +1269,25 @@ int run(int argc, char** argv) {
     stopVideo();
     if (!channelId.empty()) openNav("channel", channelId); else openChannelForVideo(videoId);
   };
+  // Voltar da busca à Home não deve ancorar a última fileira no topo.
+  // A volta direta do player à grade continua preservando o cartão escolhido.
+  auto homeTop = [&]() {
+    zone = 0;
+    scroll = 0;
+    auto& shelf = cats[cat];
+    shelf.sel = 0;
+    shelf.feed.layout.gridColumn = shelf.feed.layout.shortColumn = 0;
+    shelf.feed.advanceShelf = false;
+  };
   auto navBack = [&]() {
+    const bool leavingSearch = nav.pages.size() == 1 && nav.page().kind == "search";
     if (!nav.pages.empty()) nav.pages.pop_back();
-    if (nav.pages.empty()) { screen = navReturn; if (screen == SEARCH || screen == PLAYER) screen = HOME; railFocus = screen == HOME && navReturnRail; }
+    if (nav.pages.empty()) {
+      screen = navReturn;
+      if (screen == SEARCH || screen == PLAYER) screen = HOME;
+      railFocus = screen == HOME && navReturnRail;
+      if (leavingSearch && screen == HOME && !inResults) homeTop();
+    }
     else {screen = NAV;nav.localRevision=0;nav.refreshLocal(g,settings.lang);}
   };
   auto openSearch = [&]() {
@@ -1286,7 +1302,7 @@ int run(int argc, char** argv) {
     if (screen == SEARCH) screen = searchBack;
     openNav(searchMusic ? "music_search" : "search", "", q, searchMusic, searchMusic ? yt::search::Filters{} : searchUI.filters);
   };
-  auto goHome = [&]() { nav.pages.clear(); nav.musicSession = false; inResults = false; zone = 0; scroll = 0; railFocus = false; screen = HOME; };
+  auto goHome = [&]() { nav.pages.clear(); nav.musicSession = false; inResults = false; homeTop(); railFocus = false; screen = HOME; };
   uint64_t musicTokenRevision = ~uint64_t(0);
   bool musicAccountActive = false;
   std::string musicAccess;

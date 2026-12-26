@@ -69,6 +69,20 @@ def prepare_case(case_dir, fixture=None, history_status=None, later_status=None,
     manifest = json.loads((work / 'replay/responses.json').read_text())
     rules = json.loads((accounts / 'responses.json').read_text())
     ids = []
+    if fixture == 'home-grid':
+        # Keep playlist results out of the first search slot so A opens the player.
+        search = json.loads((replay / 'search.json').read_text())
+        search['contents'] = [card for card in search['contents'] if 'videoRenderer' in card]
+        (replay / 'search-videos.json').write_text(json.dumps(search))
+        ids = [f'home{i:07d}' for i in range(45)]
+        cards = [{'videoRenderer': {'videoId': vid, 'title': {'simpleText': f'Video {i}'}}}
+                 for i, vid in enumerate(ids)]
+        (replay / 'home-grid.json').write_text(json.dumps({'contents': cards}))
+        for route in manifest['requests']:
+            if route.get('fields', {}).get('browseId') == 'FEwhat_to_watch':
+                route['file'] = 'home-grid.json'
+            elif route['file'] == 'search.json':
+                route['file'] = 'search-videos.json'
     if fixture in ('shelves', 'paging'):
         sections = []
         for si, name in enumerate(['Recomendados', 'Continuar assistindo', 'Novidades dos seus canais']):
@@ -193,6 +207,14 @@ if case('peek'):
     check(art >= len(cells) * 0.6, f'Início da conta: o 5º cartão da prateleira aparece pela borda direita ({art}/{len(cells)} amostras com a capa)')
     _, scrolled = snap('shelf-peek-end', keys='.' + 'R' * 7, ms=5200, fixture='shelves')
     check(scrolled is not None, 'Início da conta rolado até o fim da prateleira continua desenhando')
+
+if case('home-return'):
+    log, image = snap('home-return', lang='en', signed=False, fixture='home-grid', ms=8500,
+                      keys='.....' + 'D' * 12 + 'YAS.....A.....B....B....D')
+    before, _, after = log.partition('navegacao: Navegacao -> Home')
+    check('foco 45/45' in before and 'Navegacao -> Player' in before and 'Player -> Navegacao' in before,
+          'Search opens a video after browsing to the last Home row')
+    check(image is not None and 'foco 5/45' in after, 'Down from Home after Search reaches row two')
 
 if case('paging'):
     log, image = snap('shelf-paging', lang='en', mode='43', fixture='paging', ms=7800,
