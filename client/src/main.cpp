@@ -1206,8 +1206,9 @@ int run(int argc, char** argv) {
     mini = false; backTo = screen == PLAYER ? HOME : screen; screen = PLAYER; playerUI.reset(SDL_GetTicks());
     LOG("miniplayer: ampliado (%s, %.1f s)", playing.id.c_str(), pl.position());
   };
-  auto requestVideo = [&](const Video& v,double t=0) {
+  auto requestVideo = [&](const Video& v,double t=-1) {
     if (mini && v.id == playing.id && t <= 0) { miniExpand(); return; }  // o vídeo do quadro: amplia, não recomeça
+    if(t<0)t=std::isfinite(v.pos) && v.pos>0 && (v.dur<=0 || v.pos<v.dur)?v.pos:0;
     bool localPage=(screen==NAV && !nav.pages.empty() && (nav.page().kind=="local_later" || nav.page().kind=="local_history")) ||
         (screen==HOME && !inResults && (cats[cat].kind=="local_later" || cats[cat].kind=="local_history"));
     double pos=(!account.signedIn() || localPage)?localUI.library.position(v.id):0;

@@ -20,7 +20,8 @@ struct NavItem {
   std::string date, views, description;
   std::string privacy;  // "private" | "unlisted": selo dos cartões de "Seus vídeos" (campo 14 da linha da lista)
   // Convenção de duração (CONTRATO): 0 = ao vivo, -1 = desconhecida, > 0 = segundos.
-  Video video() const { Video v; v.id = id; v.title = title; v.channel = channel; v.dur = std::max(0,duration); v.live = duration == 0; v.members = members; v.shortForm = shortForm; return v; }
+  double position = 0;
+  Video video() const { Video v; v.id = id; v.title = title; v.channel = channel; v.dur = std::max(0,duration); v.live = duration == 0; v.members = members; v.shortForm = shortForm; v.pos = position; return v; }
   bool pill() const { return type == "chip" && image.empty(); }  // chip de clima ou botão do Explorar (os atalhos da Biblioteca são "chip" com capa)
 };
 struct NavPage : ItemGrid {
@@ -123,6 +124,11 @@ struct Navigation {
       if (f.size() > 11) item.verified = f[11] == "1";
       if (f.size() > 12) item.views = f[12];
       if (f.size() > 13) item.description = f[13];
+      if (f.size() > 14) {
+        char* end=nullptr;
+        double pos=std::strtod(f[14].c_str(),&end);
+        if(end!=f[14].c_str() && !*end && std::isfinite(pos) && pos>=0)item.position=pos;
+      }
       if (f.size() > 14 && (f[14] == "private" || f[14] == "unlisted")) item.privacy = f[14];
       p.offset++;
       if ((p.kind == "subscriptions" || (p.kind == "search" && !p.music && !append && p.channels.empty())) && item.type == "channel") p.channels.push_back(item);
@@ -142,7 +148,7 @@ struct Navigation {
         p.title = p.query; p.subtitle = i18n::get(lang, K::Console); p.more = false;
         for (const auto& v : r.feed.items) {
           NavItem item{"video",v.id,v.title,v.channel,v.id,"","",v.live ? 0 : v.dur > 0 ? v.dur : -1,v.members};
-          item.shortForm=v.shortForm; p.items.push_back(std::move(item));
+          item.shortForm=v.shortForm; item.position=v.pos; p.items.push_back(std::move(item));
         }
         p.offset = (int)p.items.size();
       } else if (!parse(r.feed.title, p, !first) && p.error.empty()) p.error = i18n::get(lang, K::BadResponse);
