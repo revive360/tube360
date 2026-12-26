@@ -529,6 +529,26 @@ inline void rect(Gfx& g, float x, float y, float w, float h, Color c, float radi
   float p[4] = {w + 2 * m, h + 2 * m, std::min(radius, std::min(w, h) * 0.5f), feather};
   quad(g, SHAPE, g.white.set, p, x - m, y - m, w + 2 * m, h + 2 * m, c);
 }
+// Backdrops cover the physical framebuffer; only their dialog content uses
+// the calibrated safe area. Restore the transform before drawing that content.
+inline void screenFill(Gfx& g, Color color) {
+  const float scale=g.scale,scaleX=g.scaleX,x=g.insetX,y=g.insetY;
+  g.scale=g.scaleX=1;g.insetX=g.insetY=0;
+  rect(g,0,0,g.extent.width,g.extent.height,color);
+  g.scale=scale;g.scaleX=scaleX;g.insetX=x;g.insetY=y;
+}
+// Full-width backdrop band, with stops in framebuffer pixels. Callers can
+// anchor intermediate stops to calibrated content while extending the first
+// and last bands to the physical screen edges.
+inline void screenVgradBand(Gfx& g,float startY,float endY,Color top,Color bottom) {
+  const float scale=g.scale,scaleX=g.scaleX,x=g.insetX,y=g.insetY;
+  g.scale=g.scaleX=1;g.insetX=g.insetY=0;
+  vgrad(g,0,startY,g.extent.width,endY-startY,top,bottom);
+  g.scale=scale;g.scaleX=scaleX;g.insetX=x;g.insetY=y;
+}
+inline void screenVgrad(Gfx& g,float start,Color top,Color bottom) {
+  screenVgradBand(g,g.extent.height*start,g.extent.height,top,bottom);
+}
 // Fundo da tela inteira (o retângulo `bg` de w x h unidades de desenho): sai pela cor de limpeza do render pass em vez de um retângulo opaco.
 // O retângulo antigo tinha borda esfumada (distância assinada em unidades de desenho): em 1080p o pixel da borda saía misturado com a limpeza
 // antiga, e fora dele (margem de overscan) ficava a limpeza antiga. Para os pixels não mudarem em NENHUMA GPU, a faixa da borda e o que fica

@@ -50,12 +50,12 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
   if (speakerPicker.open && screen != SETTINGS) { gfx::rect(g, 0, 0, ui::W, ui::H, ui::BG); speakerPicker.draw(g, settings.lang, speakerChoice); }
   localUI.draw(g,settings.lang);
   if (nav.unsubscribe) {
-    gfx::rect(g, 0, 0, ui::W, 720, {0,0,0,0.8f}); gfx::rect(g, (ui::W-780)/2, 250, 780, 210, ui::SURFACE, 24);
+    gfx::screenFill(g,{0,0,0,0.8f}); gfx::rect(g, (ui::W-780)/2, 250, 780, 210, ui::SURFACE, 24);
     gfx::text(g, ui::F_H2, tr(K::SubscribeConfirm), (ui::W-700)/2, 290, ui::TEXT);
     float hx = hint(g, (ui::W-700)/2, 398, "A", XA, tr(K::Confirm)); hint(g, hx, 398, "B", XB, tr(K::Cancel));
   }
   if (quitPanel) {
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
+    gfx::screenFill(g,{0, 0, 0, 0.78f});
     float pw = 780, ph = 196, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
     gfx::shadow(g, px, py + 12, pw, ph, 28, 40, 0.7f);
     gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
@@ -69,7 +69,7 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
     gfx::text(g, ui::F_CHAN, tr(nav.actionPath.rfind("/api/nav/play?",0) == 0 ? K::StartingQueue : K::Saving), ui::W/2, 630, ui::TEXT, 1);
   }
   if (phonePanel) {
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.72f});
+    gfx::screenFill(g,{0, 0, 0, 0.72f});
     float pw = 820, ph = ui::large ? 500 : 418, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
     gfx::shadow(g, px, py + 10, pw, ph, 28, 40, 0.6f);
     gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
@@ -92,7 +92,7 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
     hint(g, hx, py + ph-52, "B", XB, tr(K::Back));
   }
   if (loginPanel || logoutPanel) {
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.78f});
+    gfx::screenFill(g,{0, 0, 0, 0.78f});
     float pw = 880, ph = logoutPanel ? 330 : 488, px = (ui::W - pw) / 2, py = (ui::H - ph) / 2;
     gfx::shadow(g, px, py + 12, pw, ph, 28, 40, 0.7f);
     gfx::rect(g, px, py, pw, ph, ui::SURFACE, 28);
@@ -121,7 +121,7 @@ inline void UiContext::overlaysDraw(uint64_t now, double t, bool sleepWarning, d
   if (searchUI.filterOpen) searchUI.drawFilters(g,settings.lang);
   playerNoticeDraw(now);
   if (sleepPanel || sleepWarning || shutdownAt) {
-    gfx::rect(g, 0, 0, ui::W, ui::H, {0, 0, 0, 0.65f});
+    gfx::screenFill(g,{0, 0, 0, 0.65f});
     float x = (ui::W-720)/2, y = sleepPanel && !sleepWarning && !shutdownAt ? 190 : 242, w = 720;
     float h = sleepPanel && !sleepWarning && !shutdownAt ? 252 : 226;
     gfx::shadow(g, x, y + 12, w, h, 24, 32, 0.6f);
