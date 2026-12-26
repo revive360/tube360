@@ -24,7 +24,7 @@ static void decode(const char* file,int height,bool full,int workers,int loop,do
     check(avcodec_send_packet(stream.video,p)>=0,"send packet");
     int r=0;
     while((r=avcodec_receive_frame(stream.video,stream.frame))>=0) {
-      check(!stream.frame->decode_error_flags,"frame decoded without error");
+      check(!stream.frame->decode_error_flags && !(stream.frame->flags & AV_FRAME_FLAG_CORRUPT),"frame decoded without error");
       check(int(stream.video->skip_loop_filter)==loop,"filter stable through GOPs");++frames;
     }
     check(r==AVERROR(EAGAIN) || r==AVERROR_EOF,"receive frame");
@@ -42,7 +42,7 @@ int main(int argc,char** argv) {
   // Exercise the real stream metadata and codec opening, not just the policy
   // helper. The former 1080p-only policy opens four/full-filter workers here.
   if(argc==3 && !std::strcmp(argv[1],"--720p60")) {
-    decode(argv[2],720,false,6,48,60);
+    decode(argv[2],720,false,6,AVDISCARD_NONREF,60);
     decode(argv[2],720,true,6,0,60);
     std::puts("PASS actual720p60 decoder profile and full-filter opt-out");
     return 0;
@@ -91,7 +91,7 @@ int main(int argc,char** argv) {
   check(restored.sponsorBlock==sponsorblock::AUTO && restored.lang==i18n::Lang::AR,"filter saving preserves SponsorBlock and Arabic");
   restored.h264FullFilter=false;check(restored.save(argv[3]),"save auto filter");settings.load(argv[3]);check(!settings.h264FullFilter,"reload auto filter");
   check(settings.sponsorBlock==sponsorblock::AUTO && settings.lang==i18n::Lang::AR,"other settings survive filter toggle");
-  decode(argv[1],1080,false,6,48);decode(argv[1],1080,true,6,0);decode(argv[2],720,false,4,0);
-  if(argc==5){int w60=playback::spread720p60?6:4;decode(argv[4],720,false,w60,48,60,60);decode(argv[4],720,false,w60,48,60,30);decode(argv[4],720,true,w60,0,60,60);}
+  decode(argv[1],1080,false,6,AVDISCARD_NONREF);decode(argv[1],1080,true,6,0);decode(argv[2],720,false,4,0);
+  if(argc==5){int w60=playback::spread720p60?6:4;decode(argv[4],720,false,w60,AVDISCARD_NONREF,60,60);decode(argv[4],720,false,w60,AVDISCARD_NONREF,60,30);decode(argv[4],720,true,w60,0,60,60);}
   std::puts("PASS policy, recovery/backoff/bandwidth, thread roles and persistent settings");
 }
